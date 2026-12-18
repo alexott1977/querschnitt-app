@@ -49,10 +49,10 @@
     .chipbtn { border-radius: 10px; padding: 8px 12px; font-size: 13px; background: #14203d; }
     .chipbtn.on, .chipbtn[aria-pressed=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
-    #map.pick { cursor: crosshair; }
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
+    .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
     #chart { width: 100%; display: block; border-radius: 14px; background: #070d1c; border: 1px solid var(--line); }
     .legendBtn { font-size: 12px; padding: 6px 12px; background: rgba(16,24,46,.9); }
     .legend { margin: 8px 0 0; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 16px; }
@@ -113,7 +113,6 @@
     <button id="go" class="primary" type="button">Route</button>
     <input id="wpIn" class="wide" type="text" placeholder="Wegpunkt: 47.52N,11.20E oder ICAO" autocomplete="off" aria-label="Wegpunkt hinzufügen">
     <button id="wpAdd" type="button">+ Wegpunkt</button>
-    <button id="pick" type="button" aria-pressed="false">Auf Karte tippen</button>
   </div>
   <div class="chips" id="chips"></div>
   <details class="settings" open>
@@ -142,6 +141,7 @@
 </header>
 
 <div id="map" role="region" aria-label="Karte"></div>
+<p class="maphint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 
 <main>
   <div class="zoombar" role="group" aria-label="Zoom Strecke">
@@ -199,7 +199,7 @@ const MODE_LAYERS = {
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), pick: $('pick'), chips: $('chips'),
+  route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), chips: $('chips'),
   tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
   gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'),
   legendBtn: $('legendBtn'), legend: $('legend'), status: $('status'), info: $('info'), mapEl: $('map'),
@@ -211,7 +211,6 @@ const state = {
   airports: new Map(), airList: [],
   tokens: [], route: null,
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
-  pick: false,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
@@ -504,11 +503,6 @@ function renderChips() {
   });
 }
 
-// Wegpunkt aus Kartenklick: Koordinaten als Token an die Route haengen
-function addCoordinate(lat, lon) {
-  const tok = `${lat.toFixed(4)},${lon.toFixed(4)}`;
-  setTokens([...tokenize(el.route.value), tok]);
-}
 
 function addWaypointFromInput() {
   const raw = el.wpIn.value.trim();
@@ -1842,8 +1836,7 @@ function initMap() {
   state.gpsLayer = L.layerGroup().addTo(state.map);
   state.map.on('zoomend', drawAirports);
   state.map.on('click', (e) => {
-    if (state.pick) addCoordinate(e.latlng.lat, e.latlng.lng);
-    else markCrossSection(e.latlng.lat, e.latlng.lng);
+    markCrossSection(e.latlng.lat, e.latlng.lng);
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
@@ -1930,7 +1923,6 @@ function drawRouteOnMap() {
   // Tippen auf die Linie setzt dort einen neuen Wegpunkt, den man danach verschieben kann
   const line = L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95, bubblingMouseEvents: false }).addTo(state.routeLayer);
   line.on('click', (e) => {
-    if (state.pick) { addCoordinate(e.latlng.lat, e.latlng.lng); return; }
     // Stelle auf der Linie markieren und einen Wegpunkt dort anbieten
     const ll = e.latlng;
     const mark = L.circleMarker(ll, { radius: 7, color: '#ffeb3b', weight: 3, fillColor: '#070d1c', fillOpacity: 1, interactive: false }).addTo(state.routeLayer);
@@ -2107,13 +2099,6 @@ function init() {
   el.route.addEventListener('keydown', (e) => { if (e.key === 'Enter') runRoute(); });
   el.wpAdd.addEventListener('click', addWaypointFromInput);
   el.wpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addWaypointFromInput(); });
-  el.pick.addEventListener('click', () => {
-    state.pick = !state.pick;
-    el.pick.setAttribute('aria-pressed', String(state.pick));
-    el.pick.classList.toggle('on', state.pick);
-    el.mapEl.classList.toggle('pick', state.pick);
-    setStatus(state.pick ? 'Auf die Karte tippen, um einen Wegpunkt zu setzen.' : 'Kartenklick-Modus aus.');
-  });
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); });
   initZoom();
