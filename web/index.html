@@ -1632,6 +1632,27 @@ function pointAt(s) {
   return { x: v.xz[lo].x + (v.xz[hi].x - v.xz[lo].x) * t, z: v.xz[lo].z + (v.xz[hi].z - v.xz[lo].z) * t };
 }
 
+// Breite und Länge auf der Strecke bei s (km), für die Karte
+function latLonAt(s) {
+  const sm = state.route.samples, n = sm.length;
+  if (s <= sm[0].s) return sm[0];
+  if (s >= sm[n - 1].s) return sm[n - 1];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (sm[mid].s <= s) lo = mid; else hi = mid; }
+  const t = (s - sm[lo].s) / ((sm[hi].s - sm[lo].s) || 1);
+  return { lat: sm[lo].lat + (sm[hi].lat - sm[lo].lat) * t, lon: sm[lo].lon + (sm[hi].lon - sm[lo].lon) * t };
+}
+
+// Gelber Punkt auf der Karte: die Position auf der Route (3D-Ansicht oder GPS)
+function drawPosition() {
+  if (!state.map || !state.route) return;
+  if (!state.posLayer) state.posLayer = L.layerGroup().addTo(state.map);
+  state.posLayer.clearLayers();
+  if (state.flyS == null) return;
+  const p = latLonAt(state.flyS);
+  L.circleMarker([p.lat, p.lon], { radius: 8, color: '#111', weight: 2, fillColor: '#ffeb3b', fillOpacity: 1, interactive: false }).addTo(state.posLayer);
+}
+
 // Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
 function buildTerrain(T) {
   const v = view3d;
@@ -1743,6 +1764,10 @@ function update3d() {
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
   const here = pointAt(s);
   v.marker.position.set(here.x, planKm, here.z);
+  // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
+  state.flyS = s;
+  drawPosition();
+  drawSection({ fromFly: true });
   if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
@@ -1785,7 +1810,7 @@ function schedule3d() {
   });
 }
 
-function drawSection() {
+function drawSection(opts = {}) {
   if (!state.route || !state.manifest) return;
   const canvas = el.chart;
   const dpr = window.devicePixelRatio || 1;
@@ -2168,9 +2193,23 @@ function drawSection() {
     ctx.fillText(`Karte: ${fmtNum(state.mark.s * NM_PER_KM, 1)} NM`, mx, padT - 8);
     ctx.restore();
   }
+  // Position auf der Strecke: gelbe Vertikale (3D-Ansicht oder GPS)
+  if (state.flyS != null && view3d.renderer) {
+    const x = xOf(state.flyS);
+    if (x >= padL - 1 && x <= padL + W + 1) {
+      ctx.save();
+      ctx.strokeStyle = '#ffeb3b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + H);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   updateInfo(sd, eta);
   if (!el.legend.hidden) renderLegend(sd);
-  schedule3d();
+  if (!opts.fromFly) schedule3d();
 }
 
 function meanComp(arr) {
