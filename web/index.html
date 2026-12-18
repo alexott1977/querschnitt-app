@@ -1859,8 +1859,18 @@ function drawRouteOnMap() {
   // Tippen auf die Linie setzt dort einen neuen Wegpunkt, den man danach verschieben kann
   const line = L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95, bubblingMouseEvents: false }).addTo(state.routeLayer);
   line.on('click', (e) => {
-    if (state.pick) addCoordinate(e.latlng.lat, e.latlng.lng);
-    else insertWaypointAt(e.latlng.lat, e.latlng.lng);
+    if (state.pick) { addCoordinate(e.latlng.lat, e.latlng.lng); return; }
+    // Stelle auf der Linie markieren und einen Wegpunkt dort anbieten
+    const ll = e.latlng;
+    const mark = L.circleMarker(ll, { radius: 7, color: '#ffeb3b', weight: 3, fillColor: '#070d1c', fillOpacity: 1, interactive: false }).addTo(state.routeLayer);
+    const box = document.createElement('div');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '+ Wegpunkt hier';
+    btn.addEventListener('click', () => { state.map.closePopup(); insertWaypointAt(ll.lat, ll.lng); });
+    box.appendChild(btn);
+    state.map.once('popupclose', () => mark.remove());
+    L.popup({ autoPan: false }).setLatLng(ll).setContent(box).openOn(state.map);
   });
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   state.route.waypoints.forEach((wp, k) => {
