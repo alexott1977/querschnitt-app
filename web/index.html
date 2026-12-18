@@ -182,6 +182,7 @@ const KM_PER_KT = 1.852;
 
 const BASES = {
   topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 15, attr: 'Kartendaten &copy; OpenStreetMap-Mitwirkende, SRTM &middot; Darstellung &copy; OpenTopoMap (CC-BY-SA)' },
+  light: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', sub: 'abcd', max: 19, attr: 'Kartendaten &copy; OpenStreetMap-Mitwirkende &middot; Darstellung &copy; CARTO' },
 };
 const AIRPORT_TYPES = new Set(['large_airport', 'medium_airport', 'small_airport']);
 const FLIGHT_COLORS = { VFR: '#2ecc40', MVFR: '#1e88ff', IFR: '#ff3b30', LIFR: '#ff00ff' };
@@ -254,7 +255,11 @@ function setStatus(text, isError = false) {
   el.status.classList.toggle('error', isError);
 }
 
-window.addEventListener('error', (e) => setStatus(`Fehler: ${e.message}`, true));
+window.addEventListener('error', (e) => {
+  // Harmloser Browser-Hinweis bei Größenänderungen, kein Fehler der App
+  if (/ResizeObserver loop/.test(e.message)) return;
+  setStatus(`Fehler: ${e.message}`, true);
+});
 window.addEventListener('unhandledrejection', (e) => setStatus(`Fehler: ${(e.reason && e.reason.message) || e.reason}`, true));
 
 /* ---------- Speicher (IndexedDB) ---------- */
@@ -1678,8 +1683,15 @@ function setBase(key, initial = false) {
   }
   if (initial) el.base.value = key;
   state.base = key;
-  // Topo-Karte liegt immer unten; openAIP ist eine transparente Ebene darüber (sonst bleibt nur Schwarz mit Symbolen)
-  if (!state.topoLayer) state.topoLayer = L.tileLayer(BASES.topo.url, { attribution: BASES.topo.attr, subdomains: BASES.topo.sub, maxZoom: BASES.topo.max }).addTo(state.map);
+  // Hintergrund: bei Luftfahrt eine helle, schlichte Karte, damit Lufträume gut sichtbar sind; sonst Topo.
+  // openAIP-Kacheln sind transparent und liegen als Ebene darüber.
+  const baseKey = key === 'openaip' ? 'light' : 'topo';
+  if (state.baseKey !== baseKey) {
+    if (state.baseLayer) state.map.removeLayer(state.baseLayer);
+    const b = BASES[baseKey];
+    state.baseLayer = L.tileLayer(b.url, { attribution: b.attr, subdomains: b.sub, maxZoom: b.max }).addTo(state.map);
+    state.baseKey = baseKey;
+  }
   if (state.oaLayer) { state.map.removeLayer(state.oaLayer); state.oaLayer = null; }
   if (key === 'openaip') state.oaLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max, opacity: 1 }).addTo(state.map);
   localStorage.setItem('querschnitt.base', key);
@@ -1925,7 +1937,15 @@ function init() {
     } catch (e) { /* ohne Zwischenspeicher trotzdem neu laden */ }
     location.replace(`${location.pathname}?neu=${Date.now()}`);
   });
-  new ResizeObserver(() => drawSection()).observe(el.chart);
+  // Nur bei echter Breitenänderung neu zeichnen, und erst im nächsten Frame (sonst Schleife mit der Canvas-Höhe)
+  let lastW = 0, raf = 0;
+  new ResizeObserver((entries) => {
+    const w = Math.round(entries[0].contentRect.width);
+    if (w === lastW) return;
+    lastW = w;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => drawSection());
+  }).observe(el.chart);
   window.addEventListener('online', () => loadData(false));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
