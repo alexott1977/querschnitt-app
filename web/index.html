@@ -1856,7 +1856,12 @@ function drawRouteOnMap() {
   if (!state.map || !state.route) return;
   state.routeLayer.clearLayers();
   const latlngs = state.route.samples.map((p) => [p.lat, p.lon]);
-  L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95 }).addTo(state.routeLayer);
+  // Tippen auf die Linie setzt dort einen neuen Wegpunkt, den man danach verschieben kann
+  const line = L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95, bubblingMouseEvents: false }).addTo(state.routeLayer);
+  line.on('click', (e) => {
+    if (state.pick) addCoordinate(e.latlng.lat, e.latlng.lng);
+    else insertWaypointAt(e.latlng.lat, e.latlng.lng);
+  });
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   state.route.waypoints.forEach((wp, k) => {
     const icon = L.divIcon({ className: 'wp-handle-wrap', html: '<div class="wp-handle"></div>', iconSize: [30, 30], iconAnchor: [15, 15] });
@@ -1875,6 +1880,29 @@ function drawRouteOnMap() {
   });
   if (state.noFit) return;
   state.map.fitBounds(L.latLngBounds(latlngs), { padding: [30, 30], maxZoom: 9 });
+}
+
+// Tippen auf die Routenlinie: neuer Wegpunkt an dieser Stelle, in der passenden Etappe
+function insertWaypointAt(lat, lon) {
+  if (!state.route) return;
+  const wps = state.route.waypoints;
+  const sm = state.route.samples;
+  const kx = Math.cos((lat * Math.PI) / 180);
+  let best = 0, bd = Infinity;
+  sm.forEach((p, j) => {
+    const d = (p.lat - lat) ** 2 + ((p.lon - lon) * kx) ** 2;
+    if (d < bd) { bd = d; best = j; }
+  });
+  const s = sm[best].s;
+  // k = letzter Stützpunkt vor der Stelle; der neue Wegpunkt kommt danach (Endpunkt bleibt am Ende)
+  let k = 0;
+  while (k + 1 < wps.length - 1 && wps[k + 1].s <= s) k++;
+  const tokens = state.route.tokens.slice();
+  tokens.splice(k + 1, 0, `${lat.toFixed(4)},${lon.toFixed(4)}`);
+  state.noFit = true;
+  setTokens(tokens);
+  state.noFit = false;
+  setStatus('Wegpunkt auf die Linie gesetzt. Er lässt sich jetzt auf der Karte verschieben.');
 }
 
 function drawGpsOnMap() {
