@@ -186,7 +186,7 @@ const KM_PER_KT = 1.852;
 
 const BASES = {
   topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 15, attr: 'Kartendaten &copy; OpenStreetMap-Mitwirkende, SRTM &middot; Darstellung &copy; OpenTopoMap (CC-BY-SA)' },
-  light: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', sub: 'abcd', max: 19, attr: 'Kartendaten &copy; OpenStreetMap-Mitwirkende &middot; Darstellung &copy; CARTO' },
+  light: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', sub: '', max: 16, attr: 'Darstellung &copy; Esri (Light Gray Canvas)' },
 };
 const AIRPORT_TYPES = new Set(['large_airport', 'medium_airport', 'small_airport']);
 const FLIGHT_COLORS = { VFR: '#2ecc40', MVFR: '#1e88ff', IFR: '#ff3b30', LIFR: '#ff00ff' };
@@ -1848,7 +1848,7 @@ function initMap() {
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
 
-// Helle Hintergrundkarte für die Luftfahrt (CARTO, ohne Schlüssel)
+// Helle Hintergrundkarte für die Luftfahrt (Esri Light Gray Canvas, ohne Schlüssel)
 function lightBase() {
   return { key: 'light', ...BASES.light };
 }
