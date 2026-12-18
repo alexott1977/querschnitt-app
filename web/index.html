@@ -61,6 +61,8 @@
     .flyctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
     .flyctl input[type=range] { flex: 1 1 180px; }
     .flyhint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+    .posdot { background: none; border: 0; }
+    .posdot-in { width: 16px; height: 16px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; box-sizing: border-box; cursor: grab; }
     .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
     .suggest button { margin-top: 6px; }
     .wxsw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; }
@@ -183,7 +185,7 @@
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild).</p>
+    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen 2× überhöht. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
@@ -1457,7 +1459,17 @@ function updateZoomInfo() {
 function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
-  let drag = null, pinch = null, planDrag = false, planRaf = 0;
+  let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false;
+  // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen
+  const nearPos = (e) => {
+    if (state.flyX == null || state.flyS == null) return false;
+    const r = c.getBoundingClientRect();
+    return Math.abs((e.clientX - r.left) - state.flyX) <= 14;
+  };
+  const setPosFromX = (clientX) => {
+    const v = viewNow();
+    setPosS(v.a + fracOf(clientX) * (v.b - v.a));
+  };
   // Plan-Linie nah am Zeiger? Dann wird die Flughöhe gezogen statt der Ausschnitt verschoben
   const nearPlan = (e) => {
     if (state.planY == null) return false;
@@ -1497,6 +1509,12 @@ function initZoom() {
       pinch = null;
       return;
     }
+    if (ptrs.size === 1 && nearPos(e)) {
+      posDrag = true;
+      drag = null;
+      pinch = null;
+      return;
+    }
     if (ptrs.size === 1) {
       drag = { x: e.clientX, a: v.a, span: v.b - v.a };
       pinch = null;
@@ -1512,6 +1530,7 @@ function initZoom() {
     if (!p || !state.layout || !state.route) return;
     p.x = e.clientX;
     if (planDrag && ptrs.size === 1) { setPlanFromY(e.clientY); return; }
+    if (posDrag && ptrs.size === 1) { setPosFromX(e.clientX); return; }
     if (ptrs.size === 1 && drag) {
       const sh = -(e.clientX - drag.x) / state.layout.W * drag.span;
       setView(drag.a + sh, drag.a + sh + drag.span);
@@ -1523,8 +1542,8 @@ function initZoom() {
   });
   const end = (e) => {
     ptrs.delete(e.pointerId);
-    if (ptrs.size === 0) planDrag = false;
-    if (ptrs.size === 1 && !planDrag) {
+    if (ptrs.size === 0) { planDrag = false; posDrag = false; }
+    if (ptrs.size === 1 && !planDrag && !posDrag) {
       const [p] = ptrs.values();
       const v = viewNow();
       drag = { x: p.x, a: v.a, span: v.b - v.a };
@@ -1559,7 +1578,12 @@ const view3d = {
   routeRef: null, xz: null, sS: null, extent: null, terrainGroup: null,
   trackKey: '', trackGroup: null, marker: null, raf: 0,
   s: 0, playing: false, last: 0, over: false,
+  ovKey: '', overlayGroup: null, posOverride: false,
 };
+
+// Vertikale Überhöhung: Gelände und Flugzeug werden gleich stark überhöht, damit Berge sichtbar werden.
+// Die Zahlen in der Info-Zeile bleiben real.
+const V3_VEX = 2;
 
 function load3d() {
   if (!view3d.loading) {
@@ -1644,13 +1668,43 @@ function latLonAt(s) {
 }
 
 // Gelber Punkt auf der Karte: die Position auf der Route (3D-Ansicht oder GPS)
+// Zum Verschieben: der Punkt rastet beim Loslassen auf der Route ein
 function drawPosition() {
   if (!state.map || !state.route) return;
-  if (!state.posLayer) state.posLayer = L.layerGroup().addTo(state.map);
-  state.posLayer.clearLayers();
-  if (state.flyS == null) return;
+  if (state.flyS == null) {
+    if (state.posMarker) { state.posMarker.remove(); state.posMarker = null; }
+    return;
+  }
   const p = latLonAt(state.flyS);
-  L.circleMarker([p.lat, p.lon], { radius: 8, color: '#111', weight: 2, fillColor: '#ffeb3b', fillOpacity: 1, interactive: false }).addTo(state.posLayer);
+  if (state.posMarker) { state.posMarker.setLatLng([p.lat, p.lon]); return; }
+  state.posMarker = L.marker([p.lat, p.lon], {
+    draggable: true, keyboard: false, zIndexOffset: 800,
+    icon: L.divIcon({ className: 'posdot', html: '<div class="posdot-in"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
+  }).addTo(state.map);
+  const moved = (e) => { const ll = e.target.getLatLng(); setPosS(routeSAtLatLng(ll.lat, ll.lng)); };
+  state.posMarker.on('drag', moved);
+  state.posMarker.on('dragend', (e) => { state.posDraggedAt = Date.now(); moved(e); });
+}
+
+// Position auf der Strecke von Hand setzen (gelbe Linie im Querschnitt oder Punkt auf der Karte)
+let posRaf = 0;
+function setPosS(s) {
+  const v = view3d;
+  v.s = clamp(s, 0, state.route.length);
+  v.posOverride = true;
+  if (!posRaf) posRaf = requestAnimationFrame(() => { posRaf = 0; update3d(); });
+}
+
+// Stützpunkt der Strecke, der einer Kartenposition am nächsten liegt: Strecke s (km)
+function routeSAtLatLng(lat, lon) {
+  const sm = state.route.samples, k = Math.cos((lat * Math.PI) / 180);
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < sm.length; i++) {
+    const dy = sm[i].lat - lat, dx = (sm[i].lon - lon) * k;
+    const d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return sm[best].s;
 }
 
 // Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
@@ -1677,7 +1731,7 @@ function buildTerrain(T) {
       const m = Number.isFinite(h) ? h : 0;
       const xz = toXY(lat, lon);
       const k = (j * (nx + 1) + i) * 3;
-      pos[k] = xz.x; pos[k + 1] = m / 1000; pos[k + 2] = xz.z;
+      pos[k] = xz.x; pos[k + 1] = (m / 1000) * V3_VEX; pos[k + 2] = xz.z;
       const rgb = heightRGB(m);
       col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
     }
@@ -1719,7 +1773,7 @@ function buildTrack(T, planKm) {
   const v = view3d;
   disposeGroup(v.trackGroup);
   v.trackGroup = new T.Group();
-  const pts = v.xz.map((p) => new T.Vector3(p.x, planKm, p.z));
+  const pts = v.xz.map((p) => new T.Vector3(p.x, planKm * V3_VEX, p.z));
   const curve = new T.CatmullRomCurve3(pts);
   const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.08, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb }));
   v.trackGroup.add(tube);
@@ -1727,9 +1781,10 @@ function buildTrack(T, planKm) {
   for (const wp of state.route.waypoints) {
     const xz = toXY(wp.lat, wp.lon);
     const ground = v.groundAt(wp.lat, wp.lon);
-    const h = Math.max(0.01, planKm - ground);
+    const gY = ground * V3_VEX;
+    const h = Math.max(0.01, planKm * V3_VEX - gY);
     const pillar = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, h, 6), pillarMat);
-    pillar.position.set(xz.x, ground + h / 2, xz.z);
+    pillar.position.set(xz.x, gY + h / 2, xz.z);
     v.trackGroup.add(pillar);
   }
   v.scene.add(v.trackGroup);
@@ -1753,17 +1808,19 @@ function update3d() {
     v.xz = state.route.samples.map((p) => toXY(p.lat, p.lon));
     buildTerrain(T);
     v.trackKey = '';
+    v.ovKey = '';
   }
   const planFt = Number(el.alt.value);
   const groundMax = Math.max(...state.route.samples.map((p) => v.groundAt(p.lat, p.lon)));
   const planKm = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M / 1000 : groundMax + 0.5;
   if (v.trackKey !== String(planKm)) buildTrack(T, planKm);
+  if (v.ovKey !== overlayKey()) rebuildOverlays(T);
 
   const total = state.route.length;
-  const useGps = state.pos && state.gpsInfo;
+  const useGps = state.pos && state.gpsInfo && !v.posOverride;
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
   const here = pointAt(s);
-  v.marker.position.set(here.x, planKm, here.z);
+  v.marker.position.set(here.x, planKm * V3_VEX, here.z);
   // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
   state.flyS = s;
   drawPosition();
@@ -1771,13 +1828,13 @@ function update3d() {
   if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
-    v.camera.position.set(e.cx, d * 0.85 + groundMax + 2, e.cz + d * 0.75);
-    v.camera.lookAt(e.cx, groundMax, e.cz);
+    v.camera.position.set(e.cx, d * 0.85 + groundMax * V3_VEX + 2, e.cz + d * 0.75);
+    v.camera.lookAt(e.cx, groundMax * V3_VEX, e.cz);
   } else {
     const back = pointAt(Math.max(0, s - 2.5));
     const ahead = pointAt(Math.min(total, s + 8));
-    v.camera.position.set(back.x, planKm + 0.35, back.z);
-    v.camera.lookAt(ahead.x, planKm - 0.05, ahead.z);
+    v.camera.position.set(back.x, planKm * V3_VEX + 0.35, back.z);
+    v.camera.lookAt(ahead.x, planKm * V3_VEX - 0.05, ahead.z);
   }
   render3d();
   // Schieber und Info
@@ -1786,6 +1843,125 @@ function update3d() {
   const near = nearestSampleAt(s);
   const aglFt = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${flLabel(planKm * 1000 * FT_PER_M)}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? ' · GPS' : ''}`;
+}
+
+// Schlüssel: ändert sich, wenn Zeitstufe, Luftraum- oder Wetter-Schalter wechseln
+function overlayKey() {
+  const as = state.asOn !== false && state.airspacesAll ? `as${state.airspacesAll.length}` : '-';
+  const wx = state.wxOn !== false ? 'wx' : '-';
+  return `${state.stepIdx}|${as}|${wx}`;
+}
+
+// Band entlang der Strecke: je Abschnitt Unter- und Oberkante an beiden Enden (m MSL)
+function addRibbons3d(T, parent, segs, color, opacity) {
+  if (!segs.length) return;
+  const v = view3d;
+  const pos = new Float32Array(segs.length * 12);
+  const idx = [];
+  segs.forEach((g, n) => {
+    const a = v.xz[g.j], b = v.xz[g.j + 1];
+    const corners = [[a.x, g.bA, a.z], [a.x, g.tA, a.z], [b.x, g.bB, b.z], [b.x, g.tB, b.z]];
+    corners.forEach(([x, y, z], q) => {
+      const k = (n * 4 + q) * 3;
+      pos[k] = x; pos[k + 1] = (y / 1000) * V3_VEX; pos[k + 2] = z;
+    });
+    const o = n * 4;
+    idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
+  parent.add(new T.Mesh(geo, mat));
+}
+
+// Wetter entlang der Strecke: Nebel bis 300 m über Grund, Niederschlag von der Wolkenbasis bis zum Boden, Föhn
+const WX3_STYLE = { nebel: [0xdfe6ee, 0.35], regen: [0x3b82d6, 0.3], schnee: [0xffffff, 0.4], gewitter: [0xffd600, 0.45], foehn: [0xff8c00, 0.25] };
+function addWeather3d(T, sd, parent) {
+  const bins = { nebel: [], regen: [], schnee: [], gewitter: [], foehn: [] };
+  for (let j = 0; j < sd.N - 1; j++) {
+    const k = wxKind(sd.wx.code[j]);
+    if (k && k !== 'dunst') {
+      const gA = sd.terrain[j], gB = sd.terrain[j + 1];
+      const nebel = k === 'nebel';
+      bins[k].push({
+        j, bA: gA, tA: nebel ? gA + 300 : precipTopM(sd, j),
+        bB: gB, tB: nebel ? gB + 300 : precipTopM(sd, j + 1),
+      });
+    }
+  }
+  if (sd.hang) {
+    const zF = sd.hang[0].z;
+    const fl = foehnFlags(sd);
+    for (let j = 0; j < sd.N - 1; j++) {
+      if (!fl[j] || sd.terrain[j] + 50 > zF) continue;
+      bins.foehn.push({ j, bA: sd.terrain[j], tA: zF, bB: sd.terrain[j + 1], tB: zF });
+    }
+  }
+  for (const key of Object.keys(bins)) {
+    const [color, opacity] = WX3_STYLE[key];
+    addRibbons3d(T, parent, bins[key], color, opacity);
+  }
+}
+
+// Lufträume als Wände von Unter- bis Oberkante, Ränder als Linien; höchstens 200 nahe der Route
+function addAirspaces3d(T, parent) {
+  const v = view3d;
+  const [minLat, maxLat, minLon, maxLon] = routeBox();
+  const m = 0.15;
+  let count = 0;
+  for (const a of state.airspacesAll) {
+    const b = a.bbox;
+    if (b[1] < minLat - m || b[0] > maxLat + m || b[3] < minLon - m || b[2] > maxLon + m) continue;
+    if (++count > 200) break;
+    const rgb = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
+    const col = new T.Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+    const ring = a.ring;
+    // Höhe über dem Meer in km (MSL), bei Bezug Gelände mit dem Gelände an dieser Stelle
+    const floorKm = ([lon, lat]) => (a.lo.agl ? v.groundAt(lat, lon) : 0) + a.lo.m / 1000;
+    const ceilKm = ([lon, lat]) => (a.hi.agl ? v.groundAt(lat, lon) : 0) + a.hi.m / 1000;
+    const E = ring.length - 1;
+    if (E < 1) continue;
+    const pos = new Float32Array(E * 12);
+    const idx = [];
+    for (let i = 0; i < E; i++) {
+      const P = ring[i], Q = ring[i + 1];
+      const corners = [[P, floorKm(P)], [P, ceilKm(P)], [Q, floorKm(Q)], [Q, ceilKm(Q)]];
+      corners.forEach(([p, h], q) => {
+        const xz = toXY(p[1], p[0]);
+        const k = (i * 4 + q) * 3;
+        pos[k] = xz.x; pos[k + 1] = h * V3_VEX; pos[k + 2] = xz.z;
+      });
+      const o = i * 4;
+      idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    parent.add(new T.Mesh(geo, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false })));
+    for (const hf of [ceilKm, floorKm]) {
+      const arr = new Float32Array(ring.length * 3);
+      ring.forEach((p, i) => {
+        const xz = toXY(p[1], p[0]);
+        arr[i * 3] = xz.x; arr[i * 3 + 1] = hf(p) * V3_VEX; arr[i * 3 + 2] = xz.z;
+      });
+      const lg = new T.BufferGeometry();
+      lg.setAttribute('position', new T.BufferAttribute(arr, 3));
+      parent.add(new T.Line(lg, new T.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9 })));
+    }
+  }
+}
+
+// Wetter- und Luftraum-Ebene neu aufbauen, wenn Zeitstufe oder Schalter wechseln
+function rebuildOverlays(T) {
+  const v = view3d;
+  disposeGroup(v.overlayGroup);
+  v.overlayGroup = new T.Group();
+  v.scene.add(v.overlayGroup);
+  const sd = stepData(state.stepIdx);
+  if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
+  if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
+  v.ovKey = overlayKey();
 }
 
 // Stützpunkt der Strecke nahe s (km)
@@ -2194,8 +2370,10 @@ function drawSection(opts = {}) {
     ctx.restore();
   }
   // Position auf der Strecke: gelbe Vertikale (3D-Ansicht oder GPS)
+  state.flyX = null;
   if (state.flyS != null && view3d.renderer) {
     const x = xOf(state.flyS);
+    state.flyX = x;
     if (x >= padL - 1 && x <= padL + W + 1) {
       ctx.save();
       ctx.strokeStyle = '#ffeb3b';
@@ -2350,6 +2528,8 @@ function initMap() {
   state.gpsLayer = L.layerGroup().addTo(state.map);
   state.map.on('zoomend', drawAirports);
   state.map.on('click', (e) => {
+    // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
+    if (Date.now() - (state.posDraggedAt || 0) < 400) return;
     markCrossSection(e.latlng.lat, e.latlng.lng);
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
@@ -2631,6 +2811,8 @@ function fillSteps() {
 function onFix(pos) {
   const c = pos.coords;
   state.pos = { lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, heading: c.heading, speed: c.speed };
+  // Ein neuer GPS-Fix übernimmt die Position wieder
+  if (view3d.posOverride) view3d.posOverride = false;
   drawGpsOnMap();
   if (state.route) drawSection();
 }
