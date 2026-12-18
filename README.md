@@ -1,0 +1,65 @@
+# Querschnitt Offline (v0.1, Motorflug)
+
+Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer ICAO-Route im Alpenraum.
+
+- **Wetter:** DWD ICON-D2 (2,2 km), Pakete werden per GitHub Actions alle 6 h neu gebaut.
+- **Offline:** Das Datenpaket wird im Browser gespeichert (IndexedDB). Die App-Oberfläche liegt im Service-Worker-Cache.
+- **GPS:** Live-Position wird als Marker auf dem Profil angezeigt (nur bei geöffneter App).
+- **Motorflug-Ebenen:** Wind (mit Wind entlang der Strecke), Feuchte/Wolken, Vereisungs-Indikator, Windscherung.
+- **Segelflug-Ebenen:** Vertikalwind in m/s (Steigen/Sinken, bis ca. 6,4 km MSL), Wind, Feuchte. Dazu Wolkenbasis und -obergrenze aus ICON-D2 sowie die Bewölkung an den Wegpunkten.
+- **Gleitschirm-Ebenen:** Hangaufwind (Schätzung aus Wind und Hangneigung, nur bis 1000 m über Gelände), Thermik (wie Segelflug), Wind. Die Hangneigung kommt aus den ICON-D2-Geländehöhen auf einem feinen Gitter (0,025°, ca. 2,8 km).
+
+## Aufbau
+
+```
+pipeline/build_pack.py     lädt ICON-D2 vom DWD, dekodiert GRIB2, schreibt das Paket
+pipeline/requirements.txt  Python-Abhängigkeiten
+web/                       die PWA (index.html, app.js, sw.js, Manifest)
+web/data/                  wird vom Build erzeugt (nicht im Repo)
+.github/workflows/         Cron-Job: Paket bauen und auf GitHub Pages veröffentlichen
+```
+
+## Einrichtung auf GitHub (einmalig, von dir)
+
+1. Ein **öffentliches** Repository anlegen. GitHub Pages ist im Gratis-Plan nur für öffentliche Repos verfügbar.
+2. Den Code hochladen (siehe unten).
+3. Im Repo unter **Settings → Pages → Build and deployment → Source** den Wert **GitHub Actions** wählen.
+4. Im Tab **Actions** den Workflow „Datenpaket bauen und veröffentlichen“ einmal manuell starten (**Run workflow**).
+5. Danach ist die App unter `https://<dein-name>.github.io/<repo>/` erreichbar. Auf dem Handy: im Browser öffnen und zum Home-Bildschirm hinzufügen.
+
+Hochladen aus diesem Ordner, PowerShell:
+
+```powershell
+git init -b main
+git add .
+git commit -m "Erste Version Querschnitt Offline"
+git remote add origin https://github.com/<dein-name>/<repo>.git
+git push -u origin main
+```
+
+## Lokal testen
+
+Voraussetzung: Python 3.12. Der Build braucht eine Internetverbindung zum DWD.
+
+```powershell
+cd pipeline
+pip install -r requirements.txt
+python build_pack.py --out ..\web\data
+cd ..\web
+python -m http.server 8000
+```
+
+Dann `http://localhost:8000` öffnen. Schnelltest mit weniger Daten: `--steps 0,3 --levels 85000,70000`.
+
+## Bekannte Grenzen (v0.1)
+
+- **Gitterauflösung:** 0,1° (ca. 11 km) statt 2,2 km. Das hält das Paket bei ca. 3,4 MB. Mit `--step-deg 0.05` ist es etwa viermal so groß. Feinere Auflösung ist der nächste Schritt, z. B. per Kacheln entlang der Route.
+- **Höhen:** Druckflächen werden mit der Standardatmosphäre in Höhen umgerechnet, nicht mit dem Modell-Geopotential. Die Abweichung ist bei großen Druckabweichungen spürbar. Für Planung ausreichend, für Gipfel-nahe Werte nicht.
+- **Ebenen sind Proxys:** Wolken aus relativer Feuchte, Vereisung aus Temperatur und Feuchte, Turbulenz aus Scherung. Keine validierten Vorhersagen.
+- **Segelflug-Grenzen:** Der Vertikalwind liegt nur auf Modellebenen vor und wird auf Höhen über MSL umgerechnet. Über ca. 6,4 km MSL gibt es keine Werte. Thermik-Bläschen unter ca. 2 km Gitterweite sind im Modell nur angedeutet. Es gibt keine Thermikstärke-Prognose (w*) und keinen Hangaufwind-Layer.
+- **Hangaufwind-Grenzen:** Hangneigung aus ICON-D2 (2,2 km Modell) glättet Gipfel und schmale Kämme. Die Schätzung beschreibt Hänge im Maßstab von einigen Kilometern, nicht einzelne Gipfel. Der Wind stammt aus den Druckflächen 850 hPa und 700 hPa. Bei Hängen unter ca. 1500 m MSL liefert das Modell eher den Wind über der Ebene.
+- **Nicht enthalten:** Luftraum (Datenquelle und Lizenz noch zu klären), Startplätze.
+- **Datenmenge:** Ein Paket ist ca. 5,9 MB, dazu kommen rund 450 DWD-Dateien pro Lauf im Build (ca. 4 Minuten).
+- **Noch nicht auf GitHub getestet:** Der Build wurde lokal mit einem Lauf gegen den DWD getestet. Workflow und Pages-Deployment sind noch nicht ausprobiert.
+- **Keine offizielle Quelle:** Die App ersetzt kein amtliches Briefing und keine NOTAM-Prüfung.
+- **iOS:** GPS funktioniert nur bei geöffneter App. iOS kann Speicher von Web-Apps löschen, wenn er knapp wird.

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Querschnitt Offline</title>
+  <meta name="theme-color" content="#0b1020">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; background: #0b1020; color: #e6edf7; }
+    main { max-width: 1100px; margin: 0 auto; padding: 12px; padding-bottom: env(safe-area-inset-bottom); }
+    h1 { font-size: 18px; margin: 4px 0 10px; font-weight: 600; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    input[type=text] { flex: 1 1 220px; min-width: 0; padding: 10px 12px; font: inherit; border-radius: 8px; border: 1px solid #334; background: #151b33; color: #fff; text-transform: uppercase; }
+    button, select { font: inherit; padding: 9px 12px; border-radius: 8px; border: 1px solid #3a4a7a; background: #1d2a52; color: #fff; }
+    button:active { transform: scale(0.98); }
+    button.primary { background: #2b6cb0; border-color: #2b6cb0; }
+    label { font-size: 13px; color: #aab; }
+    input[type=range] { flex: 1 1 200px; }
+    #stepLabel { font-size: 13px; color: #cfe; min-width: 230px; }
+    #chart { width: 100%; display: block; border-radius: 10px; background: #0b1020; }
+    #legend { font-size: 13px; color: #aab; margin: 8px 2px; }
+    #status { font-size: 13px; color: #9fd; margin: 6px 2px; }
+    #status.error { color: #ff8a80; }
+    #info { white-space: pre-line; font-size: 12px; color: #9ab; background: #121830; border-radius: 8px; padding: 8px 10px; }
+    .hint { font-size: 12px; color: #778; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Querschnitt Offline</h1>
+
+  <div class="row">
+    <input id="route" type="text" placeholder="z. B. EDDM LOWI" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes">
+    <button id="go" class="primary">Route zeichnen</button>
+    <button id="gps">GPS an</button>
+    <button id="refresh">Daten aktualisieren</button>
+  </div>
+
+  <div class="row">
+    <label for="layer">Ebene</label>
+    <select id="layer" aria-label="Ebene"></select>
+    <label for="mode">Modus</label>
+    <select id="mode">
+      <option value="Motorflug">Motorflug</option>
+      <option value="Segelflug">Segelflug</option>
+      <option value="Gleitschirm">Gleitschirm</option>
+    </select>
+  </div>
+
+  <div class="row">
+    <label for="step">Zeit</label>
+    <input id="step" type="range" min="0" max="6" value="0" step="1">
+    <span id="stepLabel"></span>
+  </div>
+
+  <div id="status" role="status">Starte …</div>
+  <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
+  <div id="legend"></div>
+  <div id="info"></div>
+  <p class="hint">Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetterdaten: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+/* Service Worker: App-Huelle offline verfuegbar machen.
+ * Wetterdaten (/data/) werden NICHT hier gecacht, sondern von app.js in IndexedDB gespeichert.
+ */
+const CACHE = 'querschnitt-shell-v1';
+const SHELL = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Netz zuerst (aktuelle Version), bei Offline-Betrieb aus dem Cache
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/data/')) return;
+  event.respondWith(
+    fetch(event.request)
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request).then((hit) => hit || caches.match('./index.html'))),
+  );
+});
