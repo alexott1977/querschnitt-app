@@ -70,6 +70,7 @@
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
     .asinfo { font-size: 13px; line-height: 1.5; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
@@ -94,7 +95,7 @@
     .wp-label { background: rgba(7,13,28,.85); color: #fff; border: 1px solid #e040fb; border-radius: 6px; font-weight: 800; font-size: 12px; padding: 1px 5px; box-shadow: none; }
     .wp-label::before { display: none; }
     .wp-handle-wrap { background: none; border: 0; }
-    .wp-handle { width: 30px; height: 30px; border-radius: 50%; background: rgba(224,64,251,.35); border: 2px solid #e040fb; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
+    .wp-handle { width: 44px; height: 44px; border-radius: 50%; background: rgba(224,64,251,.35); border: 2px solid #e040fb; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
     .wp-handle::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #e040fb; border: 2px solid #fff; }
   </style>
 </head>
@@ -130,6 +131,7 @@
       <option value="openaip">Luftfahrt (OpenAIP)</option>
     </select></label>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
+    <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
       <button id="oaSave" type="button">Speichern</button>
@@ -477,6 +479,7 @@ function runRoute() {
     drawSection();
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
     loadAirspaces();
+    loadNavaids();
   } catch (e) {
     setStatus(e.message, true);
   }
@@ -1031,6 +1034,72 @@ function pointInRing(x, y, ring) {
     if ((yi > y) !== (yk > y) && x < ((xk - xi) * (y - yi)) / (yk - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+/* ---------- IFR-Wegpunkte: openAIP-Navaids (Funkfeuer wie VOR, NDB) nahe der Route ---------- */
+function parseNav(it) {
+  const g = it.geometry;
+  if (!g || g.type !== 'Point') return null;
+  const [lon, lat] = g.coordinates;
+  const f = it.frequency ? Number(it.frequency.value) : NaN;
+  // openAIP-Einheit 1 = kHz (NDB), 2 = MHz (VOR)
+  const freq = Number.isFinite(f) ? (it.frequency.unit === 1 ? `${Math.round(f)} kHz` : `${f.toFixed(2)} MHz`) : '';
+  return { ident: it.identifier || it.name || '?', name: it.name || '', freq, lat, lon };
+}
+
+// Funkfeuer innerhalb von 25 km der Route, mit Stelle s (km) auf der Strecke
+function navRouteHits() {
+  if (state.navHits && state.navHitsRoute === state.route) return state.navHits;
+  const sm = state.route.samples;
+  const list = [];
+  for (const n of state.navAll || []) {
+    const kx = Math.cos((n.lat * Math.PI) / 180);
+    let best = Infinity, bj = 0;
+    for (let j = 0; j < sm.length; j++) {
+      const d = Math.hypot((sm[j].lon - n.lon) * 111.2 * kx, (sm[j].lat - n.lat) * 111.2);
+      if (d < best) { best = d; bj = j; }
+    }
+    if (best <= 25) list.push({ ...n, offKm: best, j: bj, s: sm[bj].s });
+  }
+  state.navHits = list;
+  state.navHitsRoute = state.route;
+  return list;
+}
+
+// Funkfeuer je Land einmal laden (mit dem openAIP-Schlüssel), dann auf der Karte zeigen
+async function loadNavaids() {
+  const key = localStorage.getItem('querschnitt.oaKey');
+  if (!key || !state.route) return;
+  state.navCountry = state.navCountry || {};
+  const need = countriesFor(routeBox()).filter((c) => !state.navCountry[c]);
+  for (const c of need) {
+    try {
+      const r = await fetch(`https://api.core.openaip.net/api/navaids?limit=1000&country=${c}&apiKey=${encodeURIComponent(key)}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+      state.navCountry[c] = (d.items || []).map(parseNav).filter(Boolean);
+    } catch (e) {
+      console.warn('Funkfeuer nicht geladen', c, e.message);
+      return;
+    }
+  }
+  state.navAll = Object.values(state.navCountry).flat();
+  state.navHits = null;
+  drawNavaids();
+  drawSection();
+}
+
+// Funkfeuer auf der Karte (Kreis mit Kennung und Frequenz)
+function drawNavaids() {
+  if (!state.map) return;
+  if (!state.navLayer) state.navLayer = L.layerGroup().addTo(state.map);
+  state.navLayer.clearLayers();
+  if (!state.navAll || state.navOn === false) return;
+  for (const n of navRouteHits()) {
+    L.circleMarker([n.lat, n.lon], { radius: 5, color: '#00e5ff', weight: 2, fillColor: '#070d1c', fillOpacity: 1, interactive: false })
+      .bindTooltip(`${n.ident}${n.freq ? ' · ' + n.freq : ''}`, { permanent: true, direction: 'right', className: 'wp-label', offset: [8, 0] })
+      .addTo(state.navLayer);
+  }
 }
 
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
@@ -1612,6 +1681,25 @@ function drawSection() {
   }
 
   ctx.restore();
+  // IFR-Wegpunkte im Querschnitt: Dreieck auf dem Boden mit Kennung und Frequenz
+  if (state.navOn !== false && state.navAll) {
+    ctx.save();
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const n of navRouteHits()) {
+      if (n.s < view.a || n.s > view.b) continue;
+      const x = xOf(n.s), gy = yOf(sd.terrain[n.j]);
+      ctx.fillStyle = '#00e5ff';
+      ctx.beginPath();
+      ctx.moveTo(x, gy - 9);
+      ctx.lineTo(x - 5, gy - 2);
+      ctx.lineTo(x + 5, gy - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillText(`${n.ident}${n.freq ? ' ' + n.freq : ''}`, x, gy - 13);
+    }
+    ctx.restore();
+  }
   // Markierung vom Kartenklick: senkrechte Linie an der Stelle auf der Strecke
   if (state.mark && state.mark.s >= view.a && state.mark.s <= view.b) {
     const mx = xOf(state.mark.s);
@@ -1650,6 +1738,9 @@ function renderLegend(sd) {
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
   if (state.asOn !== false && state.airspacesAll) {
     rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
+  }
+  if (state.navOn !== false && state.navAll) {
+    rows.push(row('<i class="navdot"></i>', 'IFR-Wegpunkte: Funkfeuer (VOR, NDB) nahe der Route, Kennung und Frequenz. Dreieck im Querschnitt'));
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der Wolkenschicht über dem Meeresspiegel'));
@@ -1854,7 +1945,7 @@ function drawRouteOnMap() {
   });
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   state.route.waypoints.forEach((wp, k) => {
-    const icon = L.divIcon({ className: 'wp-handle-wrap', html: '<div class="wp-handle"></div>', iconSize: [30, 30], iconAnchor: [15, 15] });
+    const icon = L.divIcon({ className: 'wp-handle-wrap', html: '<div class="wp-handle"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
     const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, title: `${wp.code}: verschieben` })
       .bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
@@ -2034,6 +2125,16 @@ function init() {
     state.asOn = asCb.checked;
     localStorage.setItem('querschnitt.asOn', state.asOn ? '1' : '0');
     if (state.asOn) loadAirspaces(); else drawSection();
+  });
+  // IFR-Wegpunkte: an oder aus, die Wahl wird gemerkt
+  state.navOn = localStorage.getItem('querschnitt.navOn') !== '0';
+  const navCb = document.getElementById('navOn');
+  navCb.checked = state.navOn;
+  navCb.addEventListener('change', () => {
+    state.navOn = navCb.checked;
+    localStorage.setItem('querschnitt.navOn', state.navOn ? '1' : '0');
+    drawNavaids();
+    drawSection();
   });
   el.base.addEventListener('change', () => {
     // Steht schon ein Schlüssel im Feld, wird er beim Wechsel auf Luftfahrt gleich übernommen
