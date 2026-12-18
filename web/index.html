@@ -69,6 +69,7 @@
     .sw .rampw { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(240,246,255,0), #f0f6ff); }
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
+    .asinfo { font-size: 13px; line-height: 1.5; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
@@ -149,6 +150,7 @@
   </div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
+    <div id="asInfo" class="asinfo" hidden></div>
     <div id="legend" class="legend" hidden></div>
   </div>
   <div class="row" style="margin-top:8px">
@@ -466,6 +468,8 @@ function runRoute() {
     state.tokens = tokenize(el.route.value);
     state.route = buildRoute(state.tokens);
     state.view = null;
+    state.mark = null;
+    showAirspaceInfo(null);
     state.stepCache.clear();
     localStorage.setItem('querschnitt.route', el.route.value);
     renderChips();
@@ -1016,7 +1020,7 @@ function parseAirspace(it) {
     minLon = Math.min(minLon, x); maxLon = Math.max(maxLon, x);
     minLat = Math.min(minLat, y); maxLat = Math.max(maxLat, y);
   }
-  return { name: name || 'Luftraum', type: it.type, cls: it.icaoClass, lo, hi, ring, bbox: [minLat, maxLat, minLon, maxLon] };
+  return { name: name || 'Luftraum', type: it.type, cls: it.icaoClass, lo, hi, loRaw: it.lowerLimit, hiRaw: it.upperLimit, ring, bbox: [minLat, maxLat, minLon, maxLon] };
 }
 
 // Punkt-im-Polygon (Strahlverfahren); Koordinaten als [lon, lat]
@@ -1139,7 +1143,12 @@ function drawAirspaces(ctx, sd, xOf, yOf, samples, planM) {
       ctx.closePath();
       ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},0.22)`;
       ctx.fill();
+      // Umriss in Pixeln, für den Klick auf den Luftraum
+      const poly = [];
+      r.forEach((j) => poly.push([xOf(samples[j].s), yOf(highAt(j))]));
+      for (let k = r.length - 1; k >= 0; k--) poly.push([xOf(samples[r[k]].s), yOf(lowAt(r[k]))]);
       const onRun = Number.isFinite(planM) && r.some((j) => planM >= lowAt(j) && planM <= highAt(j));
+      state.asBands.push({ a, poly, onRun });
       if (onRun) conflict = true;
       ctx.strokeStyle = onRun ? '#ffffff' : `rgba(${col[0]},${col[1]},${col[2]},0.85)`;
       ctx.lineWidth = onRun ? 2.5 : 1;
@@ -1174,6 +1183,63 @@ function viewNow() {
   const v = state.view;
   return v && v.b > v.a ? v : { a: 0, b: t };
 }
+const AS_CLASS_NAME = { 0: 'A', 1: 'B', 2: 'C', 3: 'D', 4: 'E', 5: 'F', 6: 'G', 8: 'ohne ICAO-Klasse' };
+const AS_DATUM = { 0: 'über Grund', 1: 'MSL', 2: 'STD' };
+function fmtAsLimit(l) {
+  if (!l) return '–';
+  const d = AS_DATUM[l.referenceDatum] || '';
+  if (l.unit === 6) return `FL ${l.value} ${d}`.trim();
+  if (l.unit === 1) return `${fmtInt(l.value)} ft ${d}`.trim();
+  if (l.unit === 0) return `${fmtInt(l.value)} m ${d}`.trim();
+  return `${l.value}`;
+}
+
+// Infofeld zum angetippten Luftraum; null blendet es aus
+function showAirspaceInfo(b) {
+  const box = document.getElementById('asInfo');
+  box.replaceChildren();
+  if (!b) { box.hidden = true; return; }
+  const a = b.a;
+  const col = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
+  const head = document.createElement('div');
+  head.style.fontWeight = '700';
+  const sw = document.createElement('i');
+  sw.style.cssText = `display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:rgb(${col.join(',')})`;
+  head.append(sw, a.name);
+  const texts = [
+    `ICAO-Klasse ${AS_CLASS_NAME[a.cls] || '–'} · Typ ${a.type ?? '–'}`,
+    `Von ${fmtAsLimit(a.loRaw)} bis ${fmtAsLimit(a.hiRaw)}`,
+    b.onRun
+      ? `⚠ Deine Plan-Höhe (${fmtInt(Number(el.alt.value))} ft) liegt in diesem Luftraum. Freigabe und NOTAM prüfen.`
+      : 'Deine Plan-Höhe liegt nicht in diesem Luftraum.',
+  ];
+  box.append(head, ...texts.map((t) => { const p = document.createElement('div'); p.textContent = t; return p; }));
+  box.hidden = false;
+}
+
+// Kartenklick: nächste Stelle der Strecke suchen und auf dem Querschnitt markieren
+function markCrossSection(lat, lon) {
+  if (!state.route) return;
+  const sm = state.route.samples;
+  const kx = Math.cos((lat * Math.PI) / 180);
+  let best = 0, bd = Infinity;
+  sm.forEach((p, j) => {
+    const d = (p.lat - lat) ** 2 + ((p.lon - lon) * kx) ** 2;
+    if (d < bd) { bd = d; best = j; }
+  });
+  const s = sm[best].s;
+  const offKm = Math.sqrt(bd) * 111.2;
+  state.mark = { s, offKm };
+  const v = viewNow();
+  if (s < v.a || s > v.b) {
+    const span = v.b - v.a;
+    setView(s - span / 2, s + span / 2);
+  } else {
+    drawSection();
+  }
+  setStatus(`Karte: Stelle bei ${fmtNum(s * NM_PER_KM, 1)} NM im Querschnitt markiert (${fmtNum(offKm * NM_PER_KM, 1)} NM neben der Route).`);
+}
+
 function setView(a, b) {
   const t = state.route.length;
   const span = clamp(b - a, Math.min(t, Math.max(2, t / 40)), t);
@@ -1255,6 +1321,17 @@ function initZoom() {
   document.getElementById('zIn').addEventListener('click', () => zoomAt(1 / 1.5, 0.5));
   document.getElementById('zOut').addEventListener('click', () => zoomAt(1.5, 0.5));
   document.getElementById('zAll').addEventListener('click', () => { if (state.route) setView(0, state.route.length); });
+  // Tippen (ohne Ziehen) auf einen Luftraum: Infos anzeigen
+  let downAt = null;
+  c.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+  c.addEventListener('pointerup', (e) => {
+    if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) { downAt = null; return; }
+    downAt = null;
+    const r = c.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const hit = (state.asBands || []).slice().reverse().find((b) => pointInRing(x, y, b.poly));
+    showAirspaceInfo(hit || null);
+  });
 }
 
 function drawSection() {
@@ -1376,6 +1453,7 @@ function drawSection() {
 
   // Lufträume (nur mit openAIP-Schlüssel und eingeschaltet)
   state.asOnPlan = [];
+  state.asBands = [];
   if (state.asOn !== false && state.airspacesAll) drawAirspaces(ctx, sd, xOf, yOf, samples, planM);
 
   // Gipfelhoehen
@@ -1534,6 +1612,24 @@ function drawSection() {
   }
 
   ctx.restore();
+  // Markierung vom Kartenklick: senkrechte Linie an der Stelle auf der Strecke
+  if (state.mark && state.mark.s >= view.a && state.mark.s <= view.b) {
+    const mx = xOf(state.mark.s);
+    ctx.save();
+    ctx.strokeStyle = '#ffeb3b';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(mx, padT);
+    ctx.lineTo(mx, padT + H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Karte: ${fmtNum(state.mark.s * NM_PER_KM, 1)} NM`, mx, padT - 8);
+    ctx.restore();
+  }
   updateInfo(sd, eta);
   if (!el.legend.hidden) renderLegend(sd);
 }
@@ -1553,7 +1649,7 @@ function renderLegend(sd) {
   rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL'));
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
   if (state.asOn !== false && state.airspacesAll) {
-    rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin'));
+    rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der Wolkenschicht über dem Meeresspiegel'));
@@ -1656,6 +1752,7 @@ function initMap() {
   state.map.on('zoomend', drawAirports);
   state.map.on('click', (e) => {
     if (state.pick) addCoordinate(e.latlng.lat, e.latlng.lng);
+    else markCrossSection(e.latlng.lat, e.latlng.lng);
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
