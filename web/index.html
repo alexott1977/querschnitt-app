@@ -53,6 +53,9 @@
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
     .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
+    #map.vector { background: transparent; }
+    .wp-handle-wrap.ghost .wp-handle { opacity: 0.7; border-style: dashed; }
+    #map .mlbox { position: absolute; inset: 0; pointer-events: none; }
     #chart { width: 100%; display: block; border-radius: 14px; background: #070d1c; border: 1px solid var(--line); }
     .legendBtn { font-size: 12px; padding: 6px 12px; background: rgba(16,24,46,.9); }
     .legend { margin: 8px 0 0; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 16px; }
@@ -1841,9 +1844,83 @@ function initMap() {
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
 
-// Helle Hintergrundkarte für die Luftfahrt (Esri Light Gray Canvas, ohne Schlüssel)
-function lightBase() {
-  return { key: 'light', ...BASES.light };
+// Vektorkarte von openAIP als Hintergrund: MapLibre liegt unter der Leaflet-Karte.
+// Der openAIP-Schlüssel wird erst beim Laden der Kacheln angehängt, nicht im Code.
+const OA_STYLE_URL = 'https://api.tiles.openaip.net/api/styles/openaip-default-style.json';
+let mlLoading = null;
+function loadMaplibre() {
+  if (window.maplibregl) return Promise.resolve();
+  if (!mlLoading) {
+    mlLoading = new Promise((resolve, reject) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'vendor/maplibre/maplibre-gl.css';
+      document.head.appendChild(css);
+      const s = document.createElement('script');
+      s.src = 'vendor/maplibre/maplibre-gl.js';
+      s.onload = () => resolve();
+      s.onerror = () => { mlLoading = null; reject(new Error('MapLibre nicht geladen')); };
+      document.head.appendChild(s);
+    });
+  }
+  return mlLoading;
+}
+
+function hideVectorBase() {
+  if (state.mlBox) state.mlBox.hidden = true;
+  el.mapEl.classList.remove('vector');
+}
+
+// Vektorkarte zeigen. Ohne MapLibre oder Style fällt die Karte auf eine helle Karte zurück.
+async function showVectorBase() {
+  try {
+    await loadMaplibre();
+    if (!state.mlBox) {
+      const box = document.createElement('div');
+      box.className = 'mlbox';
+      el.mapEl.prepend(box);
+      state.mlBox = box;
+    }
+    state.mlBox.hidden = false;
+    el.mapEl.classList.add('vector');
+    if (!state.ml) {
+      const style = await (await fetch(OA_STYLE_URL)).json();
+      // Nur der Hintergrund: die openAIP-Datenebenen kommen schon als Kacheln darüber
+      const dataSources = ['openaip-data', 'point-features', 'polygon-features', 'adhoc-polygon-features', 'terrain'];
+      style.layers = style.layers.filter((l) => !dataSources.includes(l.source));
+      for (const s of dataSources) delete style.sources[s];
+      delete style.terrain;
+      const c = state.map.getCenter();
+      state.ml = new maplibregl.Map({
+        container: state.mlBox,
+        style,
+        center: [c.lng, c.lat],
+        zoom: state.map.getZoom() - 1,
+        interactive: false,
+        attributionControl: false,
+        transformRequest: (url) => {
+          if (!url.startsWith('https://api.tiles.openaip.net/')) return { url };
+          const key = localStorage.getItem('querschnitt.oaKey') || '';
+          return { url: `${url}${url.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}` };
+        },
+      });
+      state.map.on('move', syncVectorBase);
+      state.map.on('resize', () => { if (state.ml) state.ml.resize(); });
+    }
+    syncVectorBase();
+  } catch (e) {
+    hideVectorBase();
+    state.baseKey = 'light';
+    state.baseLayer = L.tileLayer(BASES.light.url, { attribution: BASES.light.attr, maxZoom: BASES.light.max }).addTo(state.map);
+    setStatus('Die openAIP-Vektorkarte konnte nicht geladen werden. Es wird eine helle Karte gezeigt.', true);
+  }
+}
+
+// Die Vektorkarte folgt der Leaflet-Karte. MapLibre rechnet mit 512-px-Kacheln, daher eine Zoomstufe weniger.
+function syncVectorBase() {
+  if (!state.ml || !state.mlBox || state.mlBox.hidden) return;
+  const c = state.map.getCenter();
+  state.ml.jumpTo({ center: [c.lng, c.lat], zoom: state.map.getZoom() - 1 });
 }
 
 function setBase(key, initial = false) {
@@ -1861,7 +1938,7 @@ function setBase(key, initial = false) {
     cfg = {
       // Ohne Subdomain: a./b./c.api.tiles.openaip.net existieren nicht
       url: `https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(k)}`,
-      sub: '', max: 14, attr: 'Luftfahrtdaten &copy; openAIP (CC BY-NC 4.0)',
+      sub: '', max: 14, attr: 'Luftfahrtdaten &copy; openAIP (CC BY-NC 4.0) · Karte &copy; openAIP, Protomaps, OpenStreetMap',
     };
   } else {
     el.oaWrap.hidden = true;
@@ -1869,16 +1946,16 @@ function setBase(key, initial = false) {
   }
   if (initial) el.base.value = key;
   state.base = key;
-  // Hintergrund: bei Luftfahrt eine helle, schlichte Karte, damit Lufträume gut sichtbar sind; sonst Topo.
-  // openAIP-Kacheln sind transparent und liegen als Ebene darüber.
-  const lb = key === 'openaip' ? lightBase() : null;
-  const baseKey = lb ? lb.key : 'topo';
+  // Hintergrund: bei Luftfahrt die openAIP-Vektorkarte, sonst die Topo-Karte (Leaflet).
+  // Die openAIP-Kacheln sind transparent und liegen als Ebene darüber.
+  const vector = key === 'openaip';
+  const baseKey = vector ? 'vector' : 'topo';
   if (state.baseKey !== baseKey) {
-    if (state.baseLayer) state.map.removeLayer(state.baseLayer);
-    const b = lb || BASES.topo;
-    state.baseLayer = L.tileLayer(b.url, { attribution: b.attr, subdomains: b.sub, maxZoom: b.max }).addTo(state.map);
+    if (state.baseLayer) { state.map.removeLayer(state.baseLayer); state.baseLayer = null; }
+    if (!vector) state.baseLayer = L.tileLayer(BASES.topo.url, { attribution: BASES.topo.attr, subdomains: BASES.topo.sub, maxZoom: BASES.topo.max }).addTo(state.map);
     state.baseKey = baseKey;
   }
+  if (vector) showVectorBase(); else hideVectorBase();
   if (state.oaLayer) { state.map.removeLayer(state.oaLayer); state.oaLayer = null; }
   if (key === 'openaip') state.oaLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max, opacity: 1 }).addTo(state.map);
   localStorage.setItem('querschnitt.base', key);
@@ -1923,17 +2000,15 @@ function drawRouteOnMap() {
   // Tippen auf die Linie setzt dort einen neuen Wegpunkt, den man danach verschieben kann
   const line = L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95, bubblingMouseEvents: false }).addTo(state.routeLayer);
   line.on('click', (e) => {
-    // Stelle auf der Linie markieren und einen Wegpunkt dort anbieten
-    const ll = e.latlng;
-    const mark = L.circleMarker(ll, { radius: 7, color: '#ffeb3b', weight: 3, fillColor: '#070d1c', fillOpacity: 1, interactive: false }).addTo(state.routeLayer);
-    const box = document.createElement('div');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = '+ Wegpunkt hier';
-    btn.addEventListener('click', () => { state.map.closePopup(); insertWaypointAt(ll.lat, ll.lng); });
-    box.appendChild(btn);
-    state.map.once('popupclose', () => mark.remove());
-    L.popup({ autoPan: false }).setLatLng(ll).setContent(box).openOn(state.map);
+    // Tippen auf die Linie legt dort einen gelben Griff ab. Ziehen und loslassen fügt den Wegpunkt ein.
+    const icon = L.divIcon({ className: 'wp-handle-wrap ghost', html: '<div class="wp-handle"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+    const g = L.marker(e.latlng, { icon, draggable: true, title: 'Ziehen: Wegpunkt hier einfügen' }).addTo(state.routeLayer);
+    g.on('dragend', () => {
+      const p = g.getLatLng();
+      g.remove();
+      insertWaypointAt(p.lat, p.lng);
+    });
+    setStatus('Griff auf der Linie ziehen und loslassen, dann wird dort ein Wegpunkt eingefügt.');
   });
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   state.route.waypoints.forEach((wp, k) => {
