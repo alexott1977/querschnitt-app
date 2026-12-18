@@ -192,7 +192,7 @@
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -1790,6 +1790,30 @@ function disposeGroup(group) {
   if (group.parent) group.parent.remove(group);
 }
 
+// Kleines Flugzeug aus einfachen Formen: Rumpf, Flügel, Leitwerk. Nase zeigt nach +z (lookAt).
+// Vergrößert dargestellt (Spannweite 120 m), damit es auf dem Bildschirm erkennbar ist.
+function makePlane3d(T) {
+  const g = new T.Group();
+  const white = new T.MeshLambertMaterial({ color: 0xf5f5f5 });
+  const red = new T.MeshLambertMaterial({ color: 0xc62828 });
+  const body = new T.Mesh(new T.CylinderGeometry(0.006, 0.004, 0.1, 10), white);
+  body.rotation.x = Math.PI / 2;
+  g.add(body);
+  const nose = new T.Mesh(new T.SphereGeometry(0.006, 10, 6), white);
+  nose.position.z = 0.05;
+  g.add(nose);
+  const wing = new T.Mesh(new T.BoxGeometry(0.12, 0.002, 0.022), red);
+  wing.position.z = -0.005;
+  g.add(wing);
+  const tail = new T.Mesh(new T.BoxGeometry(0.04, 0.002, 0.014), red);
+  tail.position.z = -0.045;
+  g.add(tail);
+  const fin = new T.Mesh(new T.BoxGeometry(0.002, 0.018, 0.016), red);
+  fin.position.set(0, 0.009, -0.045);
+  g.add(fin);
+  return g;
+}
+
 // Strecke auf Plan-Höhe mit Lotlinien zu den Wegpunkten
 function buildTrack(T, planKm) {
   const v = view3d;
@@ -1797,7 +1821,7 @@ function buildTrack(T, planKm) {
   v.trackGroup = new T.Group();
   const pts = v.xz.map((p) => new T.Vector3(p.x, planKm * V3_VEX, p.z));
   const curve = new T.CatmullRomCurve3(pts);
-  const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.08, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb }));
+  const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.03, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb }));
   v.trackGroup.add(tube);
   const pillarMat = new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.75 });
   for (const wp of state.route.waypoints) {
@@ -1811,7 +1835,7 @@ function buildTrack(T, planKm) {
   }
   v.scene.add(v.trackGroup);
   if (!v.marker) {
-    v.marker = new T.Mesh(new T.SphereGeometry(0.15, 12, 8), new T.MeshBasicMaterial({ color: 0xffeb3b }));
+    v.marker = makePlane3d(T);
     v.scene.add(v.marker);
   }
   v.trackKey = String(planKm);
@@ -1842,7 +1866,11 @@ function update3d() {
   const useGps = state.pos && state.gpsInfo && !v.posOverride;
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
   const here = pointAt(s);
-  v.marker.position.set(here.x, planKm * V3_VEX, here.z);
+  v.marker.position.set(here.x, planKm * V3_VEX + 0.06, here.z);
+  // Flugzeug in Flugrichtung ausrichten; in der Übersicht etwas größer, damit man es sieht
+  const fwdA = pointAt(Math.max(0, s - 0.3)), fwdB = pointAt(Math.min(total, s + 0.3));
+  if (Math.hypot(fwdB.x - fwdA.x, fwdB.z - fwdA.z) > 1e-6) v.marker.lookAt(fwdB.x, planKm * V3_VEX, fwdB.z);
+  v.marker.scale.setScalar(v.over ? 3 : 1.8);
   // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
   state.flyS = s;
   drawPosition();
@@ -1853,9 +1881,9 @@ function update3d() {
     v.camera.position.set(e.cx, d * 0.85 + groundMax * V3_VEX + 2, e.cz + d * 0.75);
     v.camera.lookAt(e.cx, groundMax * V3_VEX, e.cz);
   } else {
-    const back = pointAt(Math.max(0, s - 2.5));
+    const back = pointAt(Math.max(0, s - 1.0));
     const ahead = pointAt(Math.min(total, s + 8));
-    v.camera.position.set(back.x, planKm * V3_VEX + 0.35, back.z);
+    v.camera.position.set(back.x, planKm * V3_VEX + 0.1, back.z);
     v.camera.lookAt(ahead.x, planKm * V3_VEX - 0.05, ahead.z);
   }
   render3d();
