@@ -54,6 +54,13 @@
     .chartwrap { position: relative; }
     .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
     #map.vector { background: transparent; }
+    .view3d { margin: 10px 0 4px; }
+    .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
+    .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
+    .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
+    .flyctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .flyctl input[type=range] { flex: 1 1 180px; }
+    .flyhint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
     .suggest button { margin-top: 6px; }
     .wxsw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; }
@@ -168,6 +175,16 @@
   <div class="row" style="margin-top:8px">
     <button id="legendBtn" class="legendBtn" type="button" aria-expanded="false">Legende</button>
   </div>
+  <section class="view3d" aria-label="3D-Ansicht der Strecke">
+    <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
+    <div class="flyctl">
+      <button id="flyPlay" type="button">▶ Abspielen</button>
+      <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
+      <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
+      <span id="flyInfo"></span>
+    </div>
+    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild).</p>
+  </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
@@ -1535,6 +1552,239 @@ function initZoom() {
   });
 }
 
+/* ---------- 3D-Ansicht: Gelände aus dem Datenpaket, Strecke auf Plan-Höhe, Kamera fliegt mit ---------- */
+// Koordinaten in km: x nach Osten, z nach Süden, y = Höhe über MSL
+const view3d = {
+  THREE: null, loading: null, renderer: null, scene: null, camera: null, host: null,
+  routeRef: null, xz: null, sS: null, extent: null, terrainGroup: null,
+  trackKey: '', trackGroup: null, marker: null, raf: 0,
+  s: 0, playing: false, last: 0, over: false,
+};
+
+function load3d() {
+  if (!view3d.loading) {
+    view3d.loading = import('./vendor/three/three.module.min.js').then((T) => { view3d.THREE = T; return T; });
+  }
+  return view3d.loading;
+}
+
+function init3d(T) {
+  if (view3d.renderer) return;
+  const host = document.getElementById('view3d');
+  host.textContent = '';
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  host.appendChild(renderer.domElement);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x9fc3e6);
+  scene.add(new T.AmbientLight(0xffffff, 0.55));
+  const sun = new T.DirectionalLight(0xffffff, 0.85);
+  sun.position.set(-1, 2, 1);
+  scene.add(sun);
+  const camera = new T.PerspectiveCamera(65, 1, 0.02, 2000);
+  Object.assign(view3d, { renderer, scene, camera, host });
+  new ResizeObserver(() => resize3d()).observe(host);
+  resize3d();
+}
+
+function resize3d() {
+  const v = view3d;
+  if (!v.renderer) return;
+  const w = Math.max(1, v.host.clientWidth), h = Math.max(1, v.host.clientHeight);
+  v.renderer.setSize(w, h, false);
+  v.camera.aspect = w / h;
+  v.camera.updateProjectionMatrix();
+  render3d();
+}
+
+function render3d() {
+  if (view3d.renderer) view3d.renderer.render(view3d.scene, view3d.camera);
+}
+
+// Höhenfarbe: Grün im Tal, Braun am Hang, Weiß im Hochgebirge
+const H3_RAMP = [[0, [63, 143, 74]], [800, [127, 176, 105]], [1500, [200, 178, 107]], [2500, [138, 109, 75]], [3200, [217, 210, 195]], [4000, [250, 250, 250]]];
+function heightRGB(m) {
+  if (m <= H3_RAMP[0][0]) return H3_RAMP[0][1];
+  for (let k = 1; k < H3_RAMP.length; k++) {
+    if (m <= H3_RAMP[k][0]) {
+      const [m0, c0] = H3_RAMP[k - 1], [m1, c1] = H3_RAMP[k];
+      const f = (m - m0) / (m1 - m0);
+      return c0.map((c, n) => (c + (c1[n] - c) * f) / 255);
+    }
+  }
+  return H3_RAMP[H3_RAMP.length - 1][1].map((c) => c / 255);
+}
+
+// Lokale Koordinaten (km) zu Breite und Länge
+function toXY(lat, lon) {
+  const c = view3d.center;
+  return { x: (lon - c.lon) * c.kx, z: -(lat - c.lat) * 111.2 };
+}
+
+// Route in Karten-Koordinaten (km) entlang der Strecke, Position nach Strecke s (km)
+function pointAt(s) {
+  const v = view3d, sm = v.sS, n = sm.length;
+  if (s <= sm[0]) return v.xz[0];
+  if (s >= sm[n - 1]) return v.xz[n - 1];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (sm[mid] <= s) lo = mid; else hi = mid; }
+  const t = (s - sm[lo]) / ((sm[hi] - sm[lo]) || 1);
+  return { x: v.xz[lo].x + (v.xz[hi].x - v.xz[lo].x) * t, z: v.xz[lo].z + (v.xz[hi].z - v.xz[lo].z) * t };
+}
+
+// Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
+function buildTerrain(T) {
+  const v = view3d;
+  const samples = state.route.samples;
+  let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
+  for (const p of samples) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
+  const pad = 0.2;
+  la0 -= pad; la1 += pad; lo0 -= pad; lo1 += pad;
+  const useFine = state.index.has('TERRAIN');
+  const arr = useFine ? field('TERRAIN') : field('HSURF');
+  const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
+  const nx = Math.min(180, Math.max(2, Math.ceil((lo1 - lo0) / g.dlon)));
+  const ny = Math.min(180, Math.max(2, Math.ceil((la1 - la0) / g.dlat)));
+  const dlat = (la1 - la0) / ny, dlon = (lo1 - lo0) / nx;
+  const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
+  const col = new Float32Array((nx + 1) * (ny + 1) * 3);
+  const idx = [];
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const lat = la0 + j * dlat, lon = lo0 + i * dlon;
+      const h = sampleGrid(arr, lat, lon, g);
+      const m = Number.isFinite(h) ? h : 0;
+      const xz = toXY(lat, lon);
+      const k = (j * (nx + 1) + i) * 3;
+      pos[k] = xz.x; pos[k + 1] = m / 1000; pos[k + 2] = xz.z;
+      const rgb = heightRGB(m);
+      col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
+    }
+  }
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + (nx + 1), d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+  disposeGroup(v.terrainGroup);
+  v.terrainGroup = new T.Group();
+  v.terrainGroup.add(mesh);
+  v.scene.add(v.terrainGroup);
+  // Ausdehnung für die Übersicht
+  let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
+  for (const p of v.xz) { xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x); zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); }
+  v.extent = { cx: (xmin + xmax) / 2, cz: (zmin + zmax) / 2, size: Math.max(xmax - xmin, zmax - zmin, 10) };
+  v.groundAt = (lat, lon) => { const h = sampleGrid(arr, lat, lon, g); return Number.isFinite(h) ? h / 1000 : 0; };
+}
+
+function disposeGroup(group) {
+  if (!group) return;
+  group.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+  if (group.parent) group.parent.remove(group);
+}
+
+// Strecke auf Plan-Höhe mit Lotlinien zu den Wegpunkten
+function buildTrack(T, planKm) {
+  const v = view3d;
+  disposeGroup(v.trackGroup);
+  v.trackGroup = new T.Group();
+  const pts = v.xz.map((p) => new T.Vector3(p.x, planKm, p.z));
+  const curve = new T.CatmullRomCurve3(pts);
+  const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.08, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb }));
+  v.trackGroup.add(tube);
+  const pillarMat = new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.75 });
+  for (const wp of state.route.waypoints) {
+    const xz = toXY(wp.lat, wp.lon);
+    const ground = v.groundAt(wp.lat, wp.lon);
+    const h = Math.max(0.01, planKm - ground);
+    const pillar = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, h, 6), pillarMat);
+    pillar.position.set(xz.x, ground + h / 2, xz.z);
+    v.trackGroup.add(pillar);
+  }
+  v.scene.add(v.trackGroup);
+  if (!v.marker) {
+    v.marker = new T.Mesh(new T.SphereGeometry(0.15, 12, 8), new T.MeshBasicMaterial({ color: 0xffeb3b }));
+    v.scene.add(v.marker);
+  }
+  v.trackKey = String(planKm);
+}
+
+function update3d() {
+  const v = view3d;
+  if (!v.THREE || !v.renderer || !state.route || !state.manifest) return;
+  const T = v.THREE;
+  if (v.routeRef !== state.route) {
+    v.routeRef = state.route;
+    v.sS = state.route.samples.map((p) => p.s);
+    const lats = state.route.samples.map((p) => p.lat), lons = state.route.samples.map((p) => p.lon);
+    const latC = (Math.min(...lats) + Math.max(...lats)) / 2, lonC = (Math.min(...lons) + Math.max(...lons)) / 2;
+    v.center = { lat: latC, lon: lonC, kx: 111.2 * Math.cos((latC * Math.PI) / 180) };
+    v.xz = state.route.samples.map((p) => toXY(p.lat, p.lon));
+    buildTerrain(T);
+    v.trackKey = '';
+  }
+  const planFt = Number(el.alt.value);
+  const groundMax = Math.max(...state.route.samples.map((p) => v.groundAt(p.lat, p.lon)));
+  const planKm = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M / 1000 : groundMax + 0.5;
+  if (v.trackKey !== String(planKm)) buildTrack(T, planKm);
+
+  const total = state.route.length;
+  const useGps = state.pos && state.gpsInfo;
+  const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
+  const here = pointAt(s);
+  v.marker.position.set(here.x, planKm, here.z);
+  if (v.over) {
+    const e = v.extent;
+    const d = e.size * 1.1 + 6;
+    v.camera.position.set(e.cx, d * 0.85 + groundMax + 2, e.cz + d * 0.75);
+    v.camera.lookAt(e.cx, groundMax, e.cz);
+  } else {
+    const back = pointAt(Math.max(0, s - 2.5));
+    const ahead = pointAt(Math.min(total, s + 8));
+    v.camera.position.set(back.x, planKm + 0.35, back.z);
+    v.camera.lookAt(ahead.x, planKm - 0.05, ahead.z);
+  }
+  render3d();
+  // Schieber und Info
+  const slider = document.getElementById('flyPos');
+  if (document.activeElement !== slider) slider.value = String(Math.round((s / total) * 1000));
+  const near = nearestSampleAt(s);
+  const aglFt = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
+  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${flLabel(planKm * 1000 * FT_PER_M)}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? ' · GPS' : ''}`;
+}
+
+// Stützpunkt der Strecke nahe s (km)
+function nearestSampleAt(s) {
+  const sm = state.route.samples;
+  let j = idxAt(s);
+  if (j > 0 && Math.abs(sm[j - 1].s - s) < Math.abs(sm[j].s - s)) j -= 1;
+  return sm[j];
+}
+
+function schedule3d() {
+  if (view3d.raf) return;
+  view3d.raf = requestAnimationFrame(() => {
+    view3d.raf = 0;
+    load3d()
+      .then((T) => { init3d(T); update3d(); })
+      .catch((err) => {
+        console.warn('3D-Ansicht nicht geladen', err);
+        const host = document.getElementById('view3d');
+        host.innerHTML = '<p class="view3dmsg">3D-Ansicht braucht eine Verbindung zum ersten Laden (Three.js).</p>';
+      });
+  });
+}
+
 function drawSection() {
   if (!state.route || !state.manifest) return;
   const canvas = el.chart;
@@ -1920,6 +2170,7 @@ function drawSection() {
   }
   updateInfo(sd, eta);
   if (!el.legend.hidden) renderLegend(sd);
+  schedule3d();
 }
 
 function meanComp(arr) {
@@ -2416,6 +2667,42 @@ function init() {
     localStorage.setItem('querschnitt.navOn', state.navOn ? '1' : '0');
     drawNavaids();
     drawSection();
+  });
+  // 3D-Ansicht: Abspielen, Übersicht, Schieber
+  const flyPos = document.getElementById('flyPos');
+  flyPos.addEventListener('input', () => {
+    if (!state.route) return;
+    view3d.s = (Number(flyPos.value) / 1000) * state.route.length;
+    update3d();
+  });
+  document.getElementById('flyOver').addEventListener('click', (e) => {
+    view3d.over = !view3d.over;
+    e.currentTarget.setAttribute('aria-pressed', String(view3d.over));
+    e.currentTarget.classList.toggle('on', view3d.over);
+    update3d();
+  });
+  document.getElementById('flyPlay').addEventListener('click', (e) => {
+    if (!state.route) return;
+    view3d.playing = !view3d.playing;
+    e.currentTarget.textContent = view3d.playing ? '❚❚ Pause' : '▶ Abspielen';
+    if (view3d.playing) {
+      if (view3d.s >= state.route.length) view3d.s = 0;
+      view3d.last = performance.now();
+      const step = (ts) => {
+        if (!view3d.playing) return;
+        const total = state.route.length;
+        const dt = Math.min(0.1, (ts - view3d.last) / 1000);
+        view3d.last = ts;
+        view3d.s = Math.min(total, view3d.s + (dt * total) / 40); // ganze Strecke in 40 s
+        if (view3d.s >= total) {
+          view3d.playing = false;
+          e.currentTarget.textContent = '▶ Abspielen';
+        }
+        update3d();
+        if (view3d.playing) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
   });
   // Flughöhe vorschlagen: zeigt die Empfehlung und übernimmt sie auf Knopfdruck
   document.getElementById('suggest').addEventListener('click', () => {
