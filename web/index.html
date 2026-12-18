@@ -4,141 +4,180 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Querschnitt Offline</title>
-  <meta name="theme-color" content="#0b1020">
+  <meta name="theme-color" content="#070d1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <style>
-    :root { color-scheme: dark; --bg: #0b1020; --panel: #131b33; --line: #26335a; --text: #e6edf7; --muted: #8fa0bf; --accent: #ffb347; }
+    :root { color-scheme: dark; --bg: #070d1c; --glass: rgba(16,24,46,0.88); --line: #24345e; --text: #e8eef9; --muted: #93a4c4; --mag: #e040fb; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
-    body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
-    h1 { font-size: 17px; font-weight: 700; margin: 0 6px 0 0; white-space: nowrap; }
-    .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    input[type=text], input[type=number] { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a4a7a; background: #0f1630; color: #fff; }
-    input[type=text] { width: 190px; text-transform: uppercase; }
-    input[type=number] { width: 96px; }
-    button, select { font: inherit; padding: 8px 11px; border-radius: 8px; border: 1px solid #3a4a7a; background: #1d2a52; color: #fff; cursor: pointer; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; }
+    body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header.top { background: var(--glass); border-bottom: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+    details.settings { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: rgba(20,32,61,.6); }
+    details.settings summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+    details.settings > .row, details.settings > .chips { margin-top: 6px; }
+    details.settings > .chips { margin-top: 6px; }
+    .brand { font-weight: 800; font-size: 15px; letter-spacing: .2px; }
+    .brand span { color: #7cc4ff; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .row label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+    input[type=text], input[type=number], input[type=password], select, button { font: inherit; border-radius: 8px; border: 1px solid #3a4c7e; background: #14203d; color: #fff; padding: 7px 10px; }
+    input[type=text] { width: 170px; text-transform: uppercase; }
+    input[type=text].wide { width: 230px; text-transform: none; }
+    input[type=number] { width: 84px; }
+    input[type=password] { width: 170px; }
+    button { cursor: pointer; }
     button:active { transform: scale(0.98); }
     button.primary { background: #2b6cb0; border-color: #2b6cb0; }
-    button.on { background: #b58a00; border-color: #b58a00; }
-    label { font-size: 13px; color: var(--muted); }
-    #map { height: 42vh; min-height: 260px; width: 100%; background: #0b1020; }
+    button.on, button[aria-pressed=true] { background: #7a2a9c; border-color: #b84fd6; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: linear-gradient(#2a3b66, #1b2847); border: 1px solid #3f5590; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .chip b { font-weight: 800; }
+    .chip small { color: var(--muted); }
+    .chipbtn { border-radius: 10px; padding: 8px 12px; font-size: 13px; background: #14203d; }
+    .chipbtn.on, .chipbtn[aria-pressed=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
+    #map.pick { cursor: crosshair; }
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
-    .timebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px 0; }
-    .timebar input[type=range] { flex: 1 1 220px; }
-    #stepLabel { font-size: 13px; color: #cfe; min-width: 240px; }
-    main { padding: 0 12px 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-    #status { font-size: 13px; color: #9fd; margin: 8px 2px 6px; }
+    main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+    .chartwrap { position: relative; }
+    #chart { width: 100%; display: block; border-radius: 14px; background: #070d1c; border: 1px solid var(--line); }
+    .legendBtn { font-size: 12px; padding: 6px 12px; background: rgba(16,24,46,.9); }
+    .legend { position: absolute; top: 10px; right: 10px; z-index: 2; width: min(260px, 70%); max-height: 80%; overflow: auto; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; }
+    .legend h3 { margin: 0 0 6px; font-size: 13px; }
+    .lrow { display: flex; gap: 8px; align-items: center; margin: 5px 0; color: #d4def0; }
+    .sw { display: inline-flex; gap: 2px; min-width: 40px; align-items: center; }
+    .sw i { display: inline-block; height: 10px; width: 14px; border-radius: 2px; }
+    .sw i.wide { width: 40px; }
+    .sw .terr { width: 40px; height: 12px; background: linear-gradient(#9c8a63, #2a2216); border-radius: 2px; }
+    .sw .plan { width: 40px; height: 3px; background: var(--mag); border-radius: 2px; }
+    .sw .dashed { width: 40px; height: 0; border-top: 2px dashed #7fd8ff; background: none; }
+    .sw .cloudsw { width: 40px; height: 14px; border-radius: 6px; background: linear-gradient(#fff, #bfcbe0); }
+    .sw .ramp { width: 40px; height: 10px; background: linear-gradient(90deg, #1e3a5f, #2c7fb8, #41b6c4, #fdae61, #d73027); }
+    .sw .rampw { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(240,246,255,0), #f0f6ff); }
+    .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
+    .sw .arrow { font-weight: 800; font-size: 14px; }
+    .steps { display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px 4px; }
+    .steps button { flex: 0 0 auto; text-align: center; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.2; }
+    .steps button span { display: block; color: var(--muted); font-size: 11px; }
+    .steps button.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    #status { font-size: 12px; color: #9fe3b0; margin: 6px 2px; min-height: 1.2em; }
     #status.error { color: #ff8a80; }
-    #chart { width: 100%; display: block; border-radius: 12px; background: #0b1020; }
-    #legend { font-size: 13px; color: var(--muted); margin: 8px 2px; min-height: 1.4em; }
-    #info { font-size: 13px; color: #c3cde0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; white-space: pre-line; line-height: 1.55; }
-    .hint { font-size: 12px; color: #778; margin: 10px 2px 0; }
-    /* Karte: Flugzeug-Marker, Wegpunkt-Beschriftung */
+    #info { font-size: 13px; color: #c7d3ea; background: rgba(16,24,46,.9); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; white-space: pre-line; line-height: 1.6; }
+    .hint { font-size: 11.5px; color: #7483a4; margin: 10px 2px 0; }
     .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #ffeb3b; border: 3px solid #111; box-shadow: 0 0 0 4px rgba(255,235,59,.25); position: relative; }
     .me-dot.h::before { content: ""; position: absolute; left: 4px; top: -12px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #ffeb3b; }
-    .wp-label { background: rgba(11,16,32,.8); color: #fff; border: 1px solid #ffb347; border-radius: 6px; font-weight: 700; font-size: 12px; padding: 1px 5px; box-shadow: none; }
+    .wp-label { background: rgba(7,13,28,.85); color: #fff; border: 1px solid #e040fb; border-radius: 6px; font-weight: 800; font-size: 12px; padding: 1px 5px; box-shadow: none; }
     .wp-label::before { display: none; }
-    .leaflet-container { font: inherit; }
   </style>
 </head>
 <body>
-<header>
-  <h1>Querschnitt Offline</h1>
-  <div class="grp">
-    <input id="route" type="text" placeholder="z. B. EDDM LOWI" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes">
-    <button id="go" class="primary" type="button">Route zeichnen</button>
+<header class="top">
+  <div class="row" style="justify-content:space-between">
+    <div class="brand">Quer<span>schnitt</span> Offline</div>
+    <div class="row">
+      <button id="gps" type="button">GPS an</button>
+      <button id="refresh" type="button">Daten</button>
+    </div>
   </div>
-  <div class="grp">
-    <label for="mode">Modus</label>
-    <select id="mode">
+  <div class="row">
+    <input id="route" type="text" placeholder="EDMG LIPB" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
+    <button id="go" class="primary" type="button">Route</button>
+    <input id="wpIn" class="wide" type="text" placeholder="Wegpunkt: 47.52N,11.20E oder ICAO" autocomplete="off" aria-label="Wegpunkt hinzufügen">
+    <button id="wpAdd" type="button">+ Wegpunkt</button>
+    <button id="pick" type="button" aria-pressed="false">Auf Karte tippen</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <details class="settings" open>
+  <summary>Flug, Karte und Ebenen</summary>
+  <div class="row">
+    <label>TAS <input id="tas" type="number" min="30" max="250" step="5" value="120" inputmode="numeric"> kt</label>
+    <label>Plan <input id="alt" type="number" min="0" max="25000" step="500" value="7500" inputmode="numeric"> ft</label>
+    <label>Modus <select id="mode">
       <option value="Motorflug">Motorflug</option>
       <option value="Segelflug">Segelflug</option>
       <option value="Gleitschirm">Gleitschirm</option>
-    </select>
-    <label for="layer">Ebene</label>
-    <select id="layer" aria-label="Ebene"></select>
-    <label for="alt">Plan-Höhe</label>
-    <input id="alt" type="number" min="0" max="25000" step="500" value="7500" inputmode="numeric" aria-label="Plan-Höhe in ft">
-    <span style="font-size:13px;color:var(--muted)">ft</span>
+    </select></label>
+    <label>Karte <select id="base">
+      <option value="topo">Topo (OpenTopoMap)</option>
+      <option value="openaip">Luftfahrt (OpenAIP)</option>
+    </select></label>
+    <span id="oaWrap" class="row" hidden>
+      <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
+      <button id="oaSave" type="button">Speichern</button>
+    </span>
   </div>
-  <div class="grp">
-    <button id="gps" type="button">GPS an</button>
-    <button id="refresh" type="button">Daten aktualisieren</button>
-  </div>
+  <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
+  </details>
 </header>
 
 <div id="map" role="region" aria-label="Karte"></div>
 
-<div class="timebar">
-  <label for="step">Zeit</label>
-  <input id="step" type="range" min="0" max="6" value="0" step="1">
-  <span id="stepLabel"></span>
-</div>
-
 <main>
+  <div class="chartwrap">
+    <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
+    <div id="legend" class="legend" hidden></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="legendBtn" class="legendBtn" type="button" aria-expanded="false">Legende</button>
+  </div>
+  <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
-  <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
-  <div id="legend"></div>
   <div id="info"></div>
-  <p class="hint">Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetterdaten: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Karte: OpenTopoMap, OpenStreetMap (benötigt Internet).</p>
+  <p class="hint">Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis, ohne Sichtweite. Niederschlag ist im Datenpaket nicht enthalten.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script>
 'use strict';
-/* Querschnitt Offline v0.4 - Motorflug, Segelflug, Gleitschirm.
- * Liest das vom Build-Skript erzeugte Datenpaket (data/), speichert es lokal (IndexedDB)
- * und zeichnet einen vertikalen Wetterquerschnitt entlang einer ICAO-Route, dazu eine Karte.
- * Die App-Logik steht bewusst inline in dieser Datei, damit kein zweites Skript nachgeladen werden muss.
+/* Querschnitt Offline v0.5 - Motorflug, Segelflug, Gleitschirm.
+ * Liest das vom Build-Skript erzeugte Datenpaket (data/), speichert es lokal (IndexedDB),
+ * zeichnet einen vertikalen Wetterquerschnitt entlang einer Route und zeigt eine Karte.
+ * Die App-Logik steht inline in dieser Datei, damit kein zweites Skript nachgeladen werden muss.
  */
 
-const ALT_MAX_M = 7650;     // oberste Anzeigegrenze (knapp ueber FL250)
-const ALT_STEP_M = 50;      // vertikale Aufloesung der Anzeige
+const ALT_MAX_M = 7650;
+const ALT_STEP_M = 50;
 const ROWS = Math.round(ALT_MAX_M / ALT_STEP_M) + 1;
-const SAMPLE_KM = 2;        // Abstand der Stuetzpunkte entlang der Route
-const RIDGE_BAND_M = 1000;  // Hangaufwind wird bis 1000 m ueber Gelaende gezeigt
+const SAMPLE_KM = 2;
+const RIDGE_BAND_M = 1000;
 const EARTH_KM = 6371.0088;
 const FT_PER_M = 3.28084;
 const KT_PER_MS = 1.943844;
 const NM_PER_KM = 0.539957;
-const TILE_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
-const TILE_ATTR = 'Kartendaten &copy; OpenStreetMap-Mitwirkende, SRTM &middot; Darstellung &copy; OpenTopoMap (CC-BY-SA)';
+const KM_PER_KT = 1.852;
+
+const BASES = {
+  topo: { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 15, attr: 'Kartendaten &copy; OpenStreetMap-Mitwirkende, SRTM &middot; Darstellung &copy; OpenTopoMap (CC-BY-SA)' },
+};
 const AIRPORT_TYPES = new Set(['large_airport', 'medium_airport', 'small_airport']);
+const FLIGHT_COLORS = { VFR: '#2ecc40', MVFR: '#1e88ff', IFR: '#ff3b30', LIFR: '#ff00ff' };
 
 const MODE_LAYERS = {
-  Motorflug: [['wind', 'Wind (kt)'], ['cloud', 'Feuchte (RH %)'], ['icing', 'Vereisung'], ['shear', 'Windscherung']],
-  Segelflug: [['lift', 'Steigen / Sinken (m/s)'], ['wind', 'Wind (kt)'], ['cloud', 'Feuchte (RH %)']],
-  Gleitschirm: [['hang', 'Hangaufwind (m/s)'], ['lift', 'Steigen / Sinken (m/s)'], ['wind', 'Wind (kt)']],
-};
-
-const LEGENDS = {
-  wind: 'Windgeschwindigkeit in kt (blau = schwach, rot = stark). Pfeile am Kopf der Ebene: grün = Rückenwind, rot = Gegenwind auf der Strecke.',
-  cloud: 'Relative Feuchte ab ca. 80 % weiß. Die Wolkenkörper (weiße Formen) kommen aus Modell-Wolkenbasis und -obergrenze; ihre Deckung bestimmt die Helligkeit.',
-  icing: 'Vereisungs-Indikator: gelb = möglich (−20 bis 0 °C, feucht), orange = wahrscheinlich. Grobe Ableitung aus Temperatur und Feuchte.',
-  shear: 'Windscherung über ±300 m. Hohe Werte = Turbulenz möglich. Kein offizieller Turbulenzwert.',
-  lift: 'Vertikalwind in m/s: rot/gelb = Steigen (Thermik), blau = Sinken. Gestrichelt = Wolkenbasis. Wolkenkörper zeigen Basis und Obergrenze.',
-  hang: 'Hangaufwind-Schätzung in m/s: Wind aus ICON-D2 mal Hangneigung (2,8 km Gelände). Rot = Wind drückt den Hang hinauf, blau = Lee. Nur bis 1000 m über Gelände. Schätzung, kein Ersatz für Sicht- und Windprüfung am Hang.',
+  Motorflug: [['wind', 'Wind'], ['cloud', 'Feuchte'], ['icing', 'Vereisung'], ['shear', 'Scherung']],
+  Segelflug: [['lift', 'Steigen / Sinken'], ['wind', 'Wind'], ['cloud', 'Feuchte']],
+  Gleitschirm: [['hang', 'Hangaufwind'], ['lift', 'Steigen / Sinken'], ['wind', 'Wind']],
 };
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  route: $('route'), go: $('go'), gps: $('gps'), refresh: $('refresh'), mode: $('mode'), layer: $('layer'),
-  alt: $('alt'), step: $('step'), stepLabel: $('stepLabel'), status: $('status'), chart: $('chart'),
-  legend: $('legend'), info: $('info'), mapEl: $('map'),
+  route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), pick: $('pick'), chips: $('chips'),
+  tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
+  gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'),
+  legendBtn: $('legendBtn'), legend: $('legend'), status: $('status'), info: $('info'), mapEl: $('map'),
 };
 
 const state = {
   manifest: null, bytes: null, index: null,
-  cache: new Map(),       // Feld-Schluessel -> Float32Array
-  stepCache: new Map(),   // Schrittindex -> Abschnittsdaten
-  airports: new Map(),    // Code -> Flugplatz
-  airList: [],
-  route: null,
-  gpsWatch: null, pos: null, gpsInfo: null, planStats: null, posCentered: false,
+  cache: new Map(), stepCache: new Map(),
+  airports: new Map(), airList: [],
+  tokens: [], route: null,
+  layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
+  pick: false,
+  gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
 
@@ -148,8 +187,10 @@ const toRad = (d) => (d * Math.PI) / 180;
 const toDeg = (r) => (r * 180) / Math.PI;
 const fmtInt = (x) => Math.round(x).toLocaleString('de-DE');
 const fmtNum = (x, d = 0) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const isaHeight = (p) => 44330.8 * (1 - Math.pow(p / 101325, 0.190263));
 const isaPressure = (z) => 101325 * Math.pow(1 - z / 44330.8, 1 / 0.190263);
+const isaHeight = (p) => 44330.8 * (1 - Math.pow(p / 101325, 0.190263));
+const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}min`; };
+const flLabel = (ft) => `FL${String(Math.round(ft / 100)).padStart(3, '0')}`;
 
 function haversineKm(lat1, lon1, lat2, lon2) {
   const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
@@ -183,7 +224,6 @@ function setStatus(text, isError = false) {
   el.status.classList.toggle('error', isError);
 }
 
-// Fehler im Skript sichtbar machen, statt dass die Seite stumm leer bleibt
 window.addEventListener('error', (e) => setStatus(`Fehler: ${e.message}`, true));
 window.addEventListener('unhandledrejection', (e) => setStatus(`Fehler: ${(e.reason && e.reason.message) || e.reason}`, true));
 
@@ -261,11 +301,10 @@ function usePack(entry) {
   state.stepCache.clear();
   state.airList = entry.airports;
   state.airports = new Map(entry.airports.map((a) => [a.code, a]));
-  el.step.max = String(entry.manifest.steps_h.length - 1);
   drawAirports();
+  fillSteps();
 }
 
-// Feld aus dem Paket holen und nach Float32 entpacken (Kein-Wert-Code -> NaN)
 function field(key) {
   let arr = state.cache.get(key);
   if (arr) return arr;
@@ -286,7 +325,6 @@ function field(key) {
   return arr;
 }
 
-// Bilineare Interpolation im Gitter g; fehlende Ecken werden ausgeblendet
 function sampleGrid(arr, lat, lon, g) {
   const fy = clamp((lat - g.lat0) / g.dlat, 0, g.nlat - 1);
   const fx = clamp((lon - g.lon0) / g.dlon, 0, g.nlon - 1);
@@ -312,45 +350,133 @@ function sampleKey(key, lat, lon) {
   return sampleGrid(field(key), lat, lon, state.manifest.grids[meta.grid]);
 }
 
-/* ---------- Route ---------- */
-function parseRoute(text) {
-  return text.toUpperCase().split(/[\s,\-–>]+/).filter(Boolean);
+/* ---------- Route: Flugplätze und Koordinaten ---------- */
+const COORD_RE = /^(\d{1,2}(?:\.\d+)?)([NS])?[,/](\d{1,3}(?:\.\d+)?)([EW])?$/;
+
+// Eingabe zerlegen: Leerzeichen, '>', '→' und '-' trennen Punkte; Koordinaten wie 47.52N,11.20E bleiben zusammen
+function tokenize(text) {
+  return text.toUpperCase().split(/\s+|>|→|-/).filter(Boolean);
 }
 
-function buildRoute(codes) {
-  const pts = codes.map((c) => {
-    const ap = state.airports.get(c);
-    if (!ap) throw new Error(`Flugplatz „${c}“ ist im Datenpaket nicht enthalten.`);
-    return ap;
-  });
-  if (pts.length < 2) throw new Error('Bitte mindestens zwei Flugplätze angeben, z. B. EDDM LOWI.');
+function parseToken(tok) {
+  const m = tok.match(COORD_RE);
+  if (m) {
+    let lat = parseFloat(m[1]), lon = parseFloat(m[3]);
+    if (m[2] === 'S') lat = -lat;
+    if (m[4] === 'W') lon = -lon;
+    return { kind: 'pt', lat, lon };
+  }
+  return { kind: 'icao', code: tok };
+}
+
+function dataBounds() {
+  const g = state.manifest.grids.coarse;
+  return { latMin: g.lat0, latMax: g.lat0 + g.dlat * (g.nlat - 1), lonMin: g.lon0, lonMax: g.lon0 + g.dlon * (g.nlon - 1) };
+}
+
+function buildRoute(tokens) {
+  const pts = [];
+  let wpN = 0;
+  const b = dataBounds();
+  for (const tok of tokens) {
+    const p = parseToken(tok);
+    if (p.kind === 'icao') {
+      const ap = state.airports.get(p.code);
+      if (!ap) throw new Error(`Flugplatz „${p.code}“ ist im Datenpaket nicht enthalten.`);
+      pts.push({ code: ap.code, lat: ap.lat, lon: ap.lon, token: tok });
+    } else {
+      if (p.lat < b.latMin || p.lat > b.latMax || p.lon < b.lonMin || p.lon > b.lonMax) {
+        throw new Error(`Wegpunkt ${tok} liegt außerhalb des Datenbereichs (Breite ${b.latMin}–${b.latMax}, Länge ${b.lonMin}–${b.lonMax}).`);
+      }
+      wpN++;
+      pts.push({ code: `WP${wpN}`, lat: p.lat, lon: p.lon, token: tok });
+    }
+  }
+  if (pts.length < 2) throw new Error('Bitte mindestens zwei Punkte angeben, z. B. EDMG LIPB.');
 
   const samples = [];
   const waypoints = [{ s: 0, code: pts[0].code, lat: pts[0].lat, lon: pts[0].lon }];
   let s = 0;
   for (let k = 0; k < pts.length - 1; k++) {
-    const a = pts[k], b = pts[k + 1];
-    const legKm = haversineKm(a.lat, a.lon, b.lat, b.lon);
+    const a = pts[k], c = pts[k + 1];
+    const legKm = haversineKm(a.lat, a.lon, c.lat, c.lon);
     const n = Math.max(1, Math.ceil(legKm / SAMPLE_KM));
     for (let i = 0; i < n; i++) {
       const f = i / n;
-      const p = slerp(a, b, f);
+      const p = slerp(a, c, f);
       samples.push({ lat: p.lat, lon: p.lon, s: s + f * legKm });
     }
     s += legKm;
-    waypoints.push({ s, code: b.code, lat: b.lat, lon: b.lon });
+    waypoints.push({ s, code: c.code, lat: c.lat, lon: c.lon });
   }
   const last = pts[pts.length - 1];
   samples.push({ lat: last.lat, lon: last.lon, s });
-
-  // Kurs je Stuetzpunkt (fuer den Wind entlang der Strecke)
   const lastIdx = samples.length - 1;
   for (let j = 0; j < samples.length; j++) {
     const from = j < lastIdx ? samples[j] : samples[j - 1] || samples[j];
     const to = j < lastIdx ? samples[j + 1] : samples[j];
     samples[j].track = bearingDeg(from.lat, from.lon, to.lat, to.lon);
   }
-  return { codes: pts.map((p) => p.code), samples, waypoints, length: s };
+  return { codes: pts.map((p) => p.code), tokens: pts.map((p) => p.token), samples, waypoints, length: s };
+}
+
+function setTokens(tokens) {
+  state.tokens = tokens;
+  el.route.value = tokens.join(' ');
+  runRoute();
+}
+
+function runRoute() {
+  try {
+    state.tokens = tokenize(el.route.value);
+    state.route = buildRoute(state.tokens);
+    state.stepCache.clear();
+    localStorage.setItem('querschnitt.route', el.route.value);
+    renderChips();
+    drawRouteOnMap();
+    drawSection();
+    setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
+  } catch (e) {
+    setStatus(e.message, true);
+  }
+}
+
+function renderChips() {
+  el.chips.innerHTML = '';
+  const r = state.route;
+  r.waypoints.forEach((wp, k) => {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    c.title = k === 0 ? 'Startpunkt' : 'Tippen, um diesen Punkt zu entfernen';
+    c.innerHTML = `<b>${wp.code}</b>${k > 0 ? ` <small>${fmtNum(wp.s * NM_PER_KM)} NM</small>` : ''}`;
+    if (k > 0 && r.tokens.length > 2) {
+      c.addEventListener('click', () => {
+        const t = state.tokens.slice();
+        t.splice(k, 1);
+        setTokens(t);
+      });
+    }
+    el.chips.appendChild(c);
+  });
+}
+
+// Wegpunkt aus Kartenklick: Koordinaten als Token an die Route haengen
+function addCoordinate(lat, lon) {
+  const tok = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  setTokens([...tokenize(el.route.value), tok]);
+}
+
+function addWaypointFromInput() {
+  const raw = el.wpIn.value.trim();
+  if (!raw) return;
+  const tok = tokenize(raw)[0];
+  const p = parseToken(tok);
+  if (p.kind === 'icao' && !state.airports.has(p.code)) {
+    setStatus(`„${tok}“ ist kein bekannter Flugplatz. Koordinaten schreiben, z. B. 47.52N,11.20E.`, true);
+    return;
+  }
+  setTokens([...tokenize(el.route.value), tok]);
+  el.wpIn.value = '';
 }
 
 /* ---------- Abschnittsdaten je Zeitschritt ---------- */
@@ -363,7 +489,6 @@ function stepData(stepIdx) {
   const N = samples.length;
   const gC = m.grids.coarse, gF = m.grids.fine;
 
-  // Gelaende: feines Gitter, falls vorhanden
   const terrain = state.index.has('TERRAIN')
     ? Float64Array.from(samples, (p) => sampleGrid(field('TERRAIN'), p.lat, p.lon, gF))
     : Float64Array.from(samples, (p) => sampleGrid(field('HSURF'), p.lat, p.lon, gC));
@@ -376,7 +501,6 @@ function stepData(stepIdx) {
     });
   }
 
-  // Hangaufwind (feines Gitter, je Druckflaeche)
   let hang = null;
   if (m.hang_levels_pa && state.index.has(`HANG|${step}|${m.hang_levels_pa[0]}`)) {
     hang = m.hang_levels_pa.map((lv) => {
@@ -385,7 +509,6 @@ function stepData(stepIdx) {
     });
   }
 
-  // Wolken und Vertikalwind (nur wenn im Paket vorhanden)
   let soar = null;
   if (state.index.has(`HBAS|${step}|-`)) {
     const hb = field(`HBAS|${step}|-`), ht = field(`HTOP|${step}|-`), cc = field(`CLCT|${step}|-`);
@@ -404,7 +527,6 @@ function stepData(stepIdx) {
   return sd;
 }
 
-// Felder auf Hoehenzeilen (ISA-Hoehe) umrechnen, lineare Interpolation in ln(p)
 function heightGrid(sd) {
   const lev = state.manifest.levels_pa;
   const N = sd.N;
@@ -432,7 +554,6 @@ function heightGrid(sd) {
     }
     out[v] = g;
   }
-  // Unterhalb des Gelaendes leer lassen
   for (let i = 0; i < ROWS; i++) {
     const z = i * ALT_STEP_M;
     for (let j = 0; j < N; j++) {
@@ -447,7 +568,6 @@ function getHg(sd) {
   return sd.hg;
 }
 
-// Vertikalwind (m/s) auf Hoehenzeilen, lineare Interpolation zwischen den Hoehen im Paket
 function liftGrid(sd) {
   const H = state.manifest.heights_m;
   const N = sd.N;
@@ -472,7 +592,6 @@ function liftGrid(sd) {
   return out;
 }
 
-// Hangaufwind (m/s): zwischen den zwei Druckflaechen interpolieren, nur bis 1000 m ueber Gelaende
 function hangGrid(sd) {
   const N = sd.N;
   const out = new Float32Array(ROWS * N).fill(NaN);
@@ -490,7 +609,6 @@ function hangGrid(sd) {
   return out;
 }
 
-// Anzeigewert je Zelle (Wind kt, Feuchte %, Vereisung 0-2, Scherung m/s je km)
 function layerValues(layer, sd) {
   const hg = getHg(sd);
   const N = sd.N;
@@ -526,6 +644,55 @@ function valuesFor(layer, sd) {
     sd.valCache.set(layer, v);
   }
   return sd.valCache.get(layer);
+}
+
+// Flugzeit mit Wind auf Plan-Hoehe: Bodengeschwindigkeit = TAS + Rueckenwind-Komponente
+function computeEta(sd, planM, tas) {
+  const samples = state.route.samples;
+  const N = samples.length;
+  const hg = Number.isFinite(planM) ? getHg(sd) : null;
+  const i = Number.isFinite(planM) ? Math.round(planM / ALT_STEP_M) : -1;
+  const t = new Float64Array(N);
+  const comp = new Float64Array(N);
+  let acc = 0;
+  for (let j = 0; j < N; j++) {
+    t[j] = acc;
+    let c = 0;
+    if (hg && i >= 0 && i < ROWS) {
+      const k = i * N + j;
+      const U = hg.U[k], V = hg.V[k];
+      if (Number.isFinite(U) && Number.isFinite(V)) {
+        const th = toRad(samples[j].track);
+        c = (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;
+      }
+    }
+    comp[j] = c;
+    if (j < N - 1) {
+      const ds = samples[j + 1].s - samples[j].s;
+      const gs = Math.max(40, tas + c);
+      acc += ds / (gs * KM_PER_KT);
+    }
+  }
+  return { t, comp, total: acc };
+}
+
+function idxAt(s) {
+  const samples = state.route.samples;
+  let j = 0;
+  while (j < samples.length - 1 && samples[j].s < s) j++;
+  return j;
+}
+
+// Flugkategorie aus Modell-Wolkenbasis ueber Gelaende (ohne Sichtweite, daher Schaetzung)
+function flightCat(sd, j) {
+  if (!sd.soar) return null;
+  const b = sd.soar.base[j], c = sd.soar.cloud[j];
+  if (!(Number.isFinite(b) && b > 0 && Number.isFinite(c) && c >= 60)) return 'VFR';
+  const agl = (b - sd.terrain[j]) * FT_PER_M;
+  if (agl < 500) return 'LIFR';
+  if (agl < 1000) return 'IFR';
+  if (agl < 3000) return 'MVFR';
+  return 'VFR';
 }
 
 /* ---------- Farben ---------- */
@@ -574,22 +741,39 @@ function smoothTo(path, pts) {
   path.lineTo(l.x, l.y);
 }
 
-function pill(ctx, text, x, y, color = '#fff', align = 'center') {
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+// Beschriftung mit Hintergrund; l2 optional (zweite Zeile)
+function tag(ctx, l1, l2, x, y, color) {
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
-  const w = ctx.measureText(text).width + 10;
-  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-  ctx.fillStyle = 'rgba(11,16,32,0.78)';
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(x0, y - 11, w, 16, 6); else ctx.rect(x0, y - 11, w, 16);
+  const w1 = ctx.measureText(l1).width;
+  ctx.font = '11px system-ui, sans-serif';
+  const w2 = l2 ? ctx.measureText(l2).width : 0;
+  const w = Math.max(w1, w2) + 14;
+  const h = l2 ? 32 : 18;
+  // Am Rand des Bildes innerhalb halten
+  const cw = ctx.canvas.clientWidth || ctx.canvas.width;
+  x = clamp(x, w / 2 + 2, cw - w / 2 - 2);
+  roundRectPath(ctx, x - w / 2, y - h, w, h, 6);
+  ctx.fillStyle = 'rgba(7,13,28,0.85)';
   ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.font = '700 12px system-ui, sans-serif';
   ctx.fillStyle = color;
-  ctx.textAlign = 'left';
-  ctx.fillText(text, x0 + 5, y);
+  ctx.fillText(l1, x, y - (l2 ? 18 : 5));
+  if (l2) {
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = '#c7d3ea';
+    ctx.fillText(l2, x, y - 5);
+  }
   ctx.restore();
 }
 
-// Wolkenkoerper: Flaeche zwischen Wolkenbasis und -obergrenze, oben mit kleinen Kuppen
 function drawCloudBodies(ctx, sd, xOf, yOf, samples) {
   const N = sd.N, base = sd.soar.base, top = sd.soar.top, cc = sd.soar.cloud;
   const runs = [];
@@ -605,12 +789,12 @@ function drawCloudBodies(ctx, sd, xOf, yOf, samples) {
   if ('filter' in ctx) ctx.filter = 'blur(1px)';
   for (const r of runs) {
     const cover = r.reduce((s, j) => s + (Number.isFinite(cc[j]) ? cc[j] : 60), 0) / r.length;
-    const a = 0.42 + 0.42 * clamp(cover / 100, 0, 1);
+    const a = 0.55 + 0.4 * clamp(cover / 100, 0, 1);
     const topMax = Math.max(...r.map((j) => top[j]));
     const baseMin = Math.min(...r.map((j) => base[j]));
     ctx.beginPath();
     r.forEach((j, k) => {
-      const x = xOf(samples[j].s), y = yOf(top[j] - 0.0);
+      const x = xOf(samples[j].s), y = yOf(top[j]);
       if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     for (let k = r.length - 1; k >= 0; k--) {
@@ -620,11 +804,9 @@ function drawCloudBodies(ctx, sd, xOf, yOf, samples) {
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, yOf(topMax), 0, yOf(baseMin));
     grad.addColorStop(0, `rgba(255,255,255,${a})`);
-    grad.addColorStop(1, `rgba(190,205,225,${a * 0.75})`);
+    grad.addColorStop(1, `rgba(186,202,226,${a * 0.7})`);
     ctx.fillStyle = grad;
     ctx.fill();
-
-    // Kuppen entlang der Oberkante
     ctx.fillStyle = `rgba(255,255,255,${a})`;
     r.forEach((j, k) => {
       if (k % 2 === 1) return;
@@ -634,13 +816,11 @@ function drawCloudBodies(ctx, sd, xOf, yOf, samples) {
       ctx.arc(x, yT + rad * 0.35, rad, 0, Math.PI * 2);
       ctx.fill();
     });
-    // Weicher Schein an der Basis, wirkt wie Sonnenlicht von oben
-    ctx.fillStyle = `rgba(255,255,255,${a * 0.35})`;
+    ctx.fillStyle = `rgba(255,255,255,${a * 0.3})`;
     for (let k = 0; k < r.length; k += 3) {
       const j = r[k];
-      const x = xOf(samples[j].s), yB = yOf(base[j]);
       ctx.beginPath();
-      ctx.ellipse(x, yB - 2, 10, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(xOf(samples[j].s), yOf(base[j]) - 2, 10, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -652,37 +832,40 @@ function drawSection() {
   const canvas = el.chart;
   const dpr = window.devicePixelRatio || 1;
   const cssW = canvas.clientWidth || 800;
-  const cssH = Math.round(clamp(cssW * 0.46, 260, 480));
+  const cssH = Math.round(clamp(cssW * 0.52, 300, 560));
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   canvas.style.height = `${cssH}px`;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const padL = 62, padR = 60, padT = 30, padB = 34;
+  const narrow = cssW < 520;
+  const padL = narrow ? 42 : 62, padR = narrow ? 40 : 62, padT = 56, padB = 56;
   const W = cssW - padL - padR, H = cssH - padT - padB;
-  const layer = el.layer.value;
+  const layer = state.layer;
   const mode = el.mode.value;
-  const sd = stepData(Number(el.step.value));
+  const sd = stepData(state.stepIdx);
   const N = sd.N;
   const samples = state.route.samples;
   const len = state.route.length;
   const xOf = (s) => padL + (s / len) * W;
   const yOf = (m) => padT + (1 - m / ALT_MAX_M) * H;
   const planFt = Number(el.alt.value);
-  const planM = Number.isFinite(planFt) ? planFt / FT_PER_M : NaN;
+  const planM = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M : NaN;
+  const tas = Math.max(30, Number(el.tas.value) || 120);
+  const eta = computeEta(sd, planM, tas);
+  state.eta = eta;
 
-  // Himmel: Verlauf von Dunkelblau oben zu Hellblau unten
-  ctx.fillStyle = '#0b1020';
+  ctx.fillStyle = '#070d1c';
   ctx.fillRect(0, 0, cssW, cssH);
   const sky = ctx.createLinearGradient(0, padT, 0, padT + H);
-  sky.addColorStop(0, '#0e1b36');
-  sky.addColorStop(0.55, '#223f6e');
-  sky.addColorStop(1, '#5a8cc2');
+  sky.addColorStop(0, '#0c1733');
+  sky.addColorStop(0.55, '#1f3d6c');
+  sky.addColorStop(1, '#4f82b8');
   ctx.fillStyle = sky;
   ctx.fillRect(padL, padT, W, H);
 
-  // Datenfeld als Bild, geglaettet auf den Plotbereich
+  // Datenfeld
   const vals = valuesFor(layer, sd);
   const off = document.createElement('canvas');
   off.width = N;
@@ -702,30 +885,27 @@ function drawSection() {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(off, padL, padT, W, H);
 
-  // Wolken: weiche Koerper aus Basis und Obergrenze
   if (sd.soar) drawCloudBodies(ctx, sd, xOf, yOf, samples);
 
-  // Hoehenlinien (ft links, m rechts)
+  // Hoehenlinien: ft links, m rechts
   ctx.save();
   ctx.setLineDash([2, 5]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 1;
   ctx.font = '11px system-ui, sans-serif';
-  ctx.fillStyle = '#dbe6f5';
   ctx.textAlign = 'right';
+  ctx.fillStyle = '#dbe6f5';
   for (let ft = 0; ft <= 25000; ft += 5000) {
     const y = yOf(ft / FT_PER_M);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
-    ctx.fillText(`${fmtInt(ft)} ft`, padL - 6, y + 4);
+    ctx.fillText(narrow ? `${ft / 1000}k` : `${fmtInt(ft)} ft`, padL - 6, y + 4);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = '#9fb3d1';
-  for (let m = 0; m <= 7500; m += 1500) {
-    ctx.fillText(`${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
-  }
+  for (let m = 0; m <= 7500; m += 1500) ctx.fillText(narrow ? fmtInt(m) : `${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
   ctx.restore();
 
-  // Gelaende: glatte Kurve, Verlauf von hell (Gipfel) bis dunkel (Tal)
+  // Gelaende
   const ground = samples.map((p, j) => ({ x: xOf(p.s), y: yOf(sd.terrain[j]) }));
   let maxT = 0;
   for (let j = 0; j < N; j++) maxT = Math.max(maxT, sd.terrain[j]);
@@ -736,7 +916,7 @@ function drawSection() {
   fillPath.lineTo(ground[N - 1].x, padT + H);
   fillPath.closePath();
   const tg = ctx.createLinearGradient(0, yOf(maxT), 0, padT + H);
-  tg.addColorStop(0, '#9c8a63');
+  tg.addColorStop(0, '#a08c62');
   tg.addColorStop(0.35, '#5f4f36');
   tg.addColorStop(1, '#2a2216');
   ctx.fillStyle = tg;
@@ -748,7 +928,7 @@ function drawSection() {
   ctx.lineWidth = 1.5;
   ctx.stroke(edge);
 
-  // Gipfelhoehen beschriften (lokale Maxima, nicht zu dicht)
+  // Gipfelhoehen
   const peaks = [];
   for (let j = 2; j < N - 2; j++) {
     const t = sd.terrain[j];
@@ -764,15 +944,13 @@ function drawSection() {
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.fillStyle = '#f5e7bf';
   ctx.textAlign = 'center';
-  for (const j of chosen) {
-    ctx.fillText(`▲ ${fmtInt(sd.terrain[j] * FT_PER_M)} ft`, xOf(samples[j].s), yOf(sd.terrain[j]) - 7);
-  }
+  for (const j of chosen) ctx.fillText(`▲ ${fmtInt(sd.terrain[j] * FT_PER_M)} ft`, xOf(samples[j].s), yOf(sd.terrain[j]) - 7);
 
-  // Hangaufwind-Band, Vertikalwind-Linien und Wolkenbasis
+  // Wolkenbasis (gestrichelt)
   if (sd.soar && mode !== 'Motorflug') {
     ctx.save();
     ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = 'rgba(120,220,255,0.95)';
+    ctx.strokeStyle = 'rgba(127,216,255,0.95)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     let pen = false;
@@ -788,86 +966,100 @@ function drawSection() {
     ctx.restore();
   }
 
-  // Wind-Pfeile entlang der Strecke (nur Ebene Wind)
+  // Wind-Pfeile (nur Ebene Wind)
   if (layer === 'wind') {
     const hg = getHg(sd);
-    const sStep = Math.max(1, Math.floor(N / 22));
-    for (let i = 0; i < ROWS; i += 22) {
-      const z = i * ALT_STEP_M;
-      if (z < 300) continue;
+    // Abstand so waehlen, dass sich die Pfeile nicht ueberlappen (ca. 60 px horizontal, 44 px vertikal)
+    const sStep = Math.max(1, Math.round(60 / (W / N)));
+    const rowM = Math.max(ALT_STEP_M, Math.ceil((44 * ALT_MAX_M / H) / ALT_STEP_M) * ALT_STEP_M);
+    for (let z = 500; z < ALT_MAX_M; z += rowM) {
+      const i = Math.round(z / ALT_STEP_M);
+      if (i >= ROWS) break;
       for (let j = 0; j < N; j += sStep) {
         const k = i * N + j;
         const U = hg.U[k], V = hg.V[k];
         if (!Number.isFinite(U)) continue;
         const th = toRad(samples[j].track);
-        const comp = (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS; // positiv = Rueckenwind
+        const c = (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;
         const x = xOf(samples[j].s), y = yOf(z);
-        const dx = clamp(comp * 0.6, -18, 18);
-        ctx.strokeStyle = comp >= 0 ? 'rgba(124,252,154,0.95)' : 'rgba(255,138,128,0.95)';
+        const dx = clamp(c * 0.6, -18, 18);
+        ctx.strokeStyle = c >= 0 ? 'rgba(124,252,154,0.95)' : 'rgba(255,138,128,0.95)';
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y); ctx.stroke();
         ctx.fillStyle = '#eaf2ff';
         ctx.font = '10px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${Math.round(comp)}`, x, y - 5);
+        ctx.fillText(`${Math.round(c)}`, x, y - 5);
       }
     }
   }
 
-  // Plan-Hoehe: gestrichelte Linie, rote Punkte wo es weniger als 1000 ft Abstand zum Gelaende gibt
+  // Flugweg auf Plan-Hoehe (magenta wie cloudpath), rote Punkte bei weniger als 1000 ft Abstand
   let minAgl = Infinity, minIdx = 0;
   if (Number.isFinite(planM)) {
+    const y = yOf(planM);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224,64,251,0.95)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
+    ctx.restore();
     for (let j = 0; j < N; j++) {
       const agl = (planM - sd.terrain[j]) * FT_PER_M;
       if (agl < minAgl) { minAgl = agl; minIdx = j; }
       if (agl < 1000) {
         ctx.fillStyle = '#ff5252';
-        ctx.beginPath(); ctx.arc(xOf(samples[j].s), yOf(planM), 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(xOf(samples[j].s), y, 3, 0, Math.PI * 2); ctx.fill();
       }
     }
-    const y = yOf(planM);
-    ctx.save();
-    ctx.setLineDash([10, 6]);
-    ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
-    ctx.restore();
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillStyle = '#ffd166';
-    ctx.textAlign = 'left';
-    ctx.fillText(`Plan ${fmtInt(planFt)} ft`, padL + 6, y - 6);
+    tag(ctx, `${flLabel(planFt)} · ${hm(eta.total)}`, `Ø Wind ${meanComp(eta.comp) >= 0 ? '+' : ''}${fmtInt(meanComp(eta.comp))} kt`, padL + W - 70, y - 4, '#f6b8ff');
     state.planStats = { minAgl, s: samples[minIdx].s, planFt };
   } else {
     state.planStats = null;
   }
 
-  // Wegpunkte: gestrichelte Linien, Kennungen oben
+  // Wegpunkte mit Strecke und Flugzeit
   ctx.save();
   ctx.setLineDash([3, 4]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 1;
   for (const wp of state.route.waypoints) {
     const x = xOf(wp.s);
     ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + H); ctx.stroke();
   }
   ctx.restore();
-  ctx.textAlign = 'center';
-  for (const wp of state.route.waypoints) pill(ctx, wp.code, xOf(wp.s), padT - 10);
+  for (const wp of state.route.waypoints) {
+    const j = idxAt(wp.s);
+    tag(ctx, wp.code, `${fmtNum(wp.s * NM_PER_KM)} NM / ${hm(eta.t[j])}`, xOf(wp.s), padT - 6, '#ffffff');
+  }
 
-  // Kilometer-Skala unten
+  // Kilometer-Skala und Flugkategorie-Leiste
   ctx.font = '11px system-ui, sans-serif';
   ctx.fillStyle = '#9fb3d1';
   ctx.textAlign = 'center';
-  const tickKm = len > 400 ? 100 : len > 150 ? 50 : 25;
-  for (let km = 0; km <= len; km += tickKm) ctx.fillText(`${km} km`, xOf(km), padT + H + 16);
+  // Kilometer-Abstand so waehlen, dass Beschriftungen mindestens 62 px auseinanderliegen
+  const tickKm = [10, 25, 50, 100, 200].find((k) => (k / len) * W >= 62) || 200;
+  for (let km = 0; km <= len; km += tickKm) ctx.fillText(`${km} km`, xOf(km), padT + H + 14);
 
-  // Eigene Position: Marke auf dem Profil, Hoehe per GPS
+  if (sd.soar) {
+    const yBar = padT + H + 24, hBar = 8;
+    for (let j = 0; j < N - 1; j++) {
+      const cat = flightCat(sd, j);
+      const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+      ctx.fillStyle = FLIGHT_COLORS[cat];
+      ctx.fillRect(x0, yBar, Math.max(1, x1 - x0 + 0.5), hBar);
+    }
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillStyle = '#c7d3ea';
+    ctx.textAlign = 'left';
+    ctx.fillText('Flugkategorie (Schätzung)', padL, yBar + hBar + 12);
+  }
+
+  // Eigene Position
   state.gpsInfo = null;
   if (state.pos) {
     let best = 0, bestD = Infinity;
     for (let j = 0; j < N; j++) {
-      const p = samples[j];
-      const d = haversineKm(state.pos.lat, state.pos.lon, p.lat, p.lon);
+      const d = haversineKm(state.pos.lat, state.pos.lon, samples[j].lat, samples[j].lon);
       if (d < bestD) { bestD = d; best = j; }
     }
     const s = samples[best].s;
@@ -887,39 +1079,76 @@ function drawSection() {
       ctx.strokeStyle = '#111';
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // Beschriftung oben im Profil, damit sie nicht die Plan-Linie oder das Gelaende ueberdeckt
-      pill(ctx, `Du · ${fmtInt(alt * FT_PER_M)} ft MSL`, Math.min(x + 10, padL + W - 130), padT + 16, '#ffeb3b', 'left');
+      tag(ctx, `Du · ${fmtInt(alt * FT_PER_M)} ft`, null, Math.min(Math.max(x, padL + 60), padL + W - 60), padT + 16, '#ffeb3b');
     } else {
-      pill(ctx, 'Du (keine Höhe)', Math.min(x + 10, padL + W - 110), padT + 16, '#ffeb3b', 'left');
+      tag(ctx, 'Du (keine Höhe)', null, Math.min(Math.max(x, padL + 60), padL + W - 60), padT + 16, '#ffeb3b');
     }
     state.gpsInfo = { s, bestD, alt, terrain: sd.terrain[best], idx: best };
   }
 
-  el.legend.textContent = LEGENDS[layer] || '';
-  updateInfo(sd);
+  updateInfo(sd, eta);
+  if (!el.legend.hidden) renderLegend(sd);
+}
+
+function meanComp(arr) {
+  let s = 0;
+  for (let j = 0; j < arr.length; j++) s += arr[j];
+  return arr.length ? s / arr.length : 0;
+}
+
+/* ---------- Legende ---------- */
+function renderLegend(sd) {
+  const mode = el.mode.value;
+  const row = (sw, label) => `<div class="lrow"><span class="sw">${sw}</span><span>${label}</span></div>`;
+  const rows = [];
+  rows.push(row('<i class="terr"></i>', 'Gelände'));
+  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe'));
+  if (sd.soar) {
+    rows.push(row('<i class="cloudsw"></i>', 'Wolkenkörper (Basis bis Obergrenze)'));
+    if (mode !== 'Motorflug') rows.push(row('<i class="dashed"></i>', 'Wolkenbasis'));
+    rows.push(row(`<span class="sw"><i style="background:${FLIGHT_COLORS.VFR}"></i><i style="background:${FLIGHT_COLORS.MVFR}"></i><i style="background:${FLIGHT_COLORS.IFR}"></i><i style="background:${FLIGHT_COLORS.LIFR}"></i></span>`, 'Flugkategorie grün VFR · blau MVFR · rot IFR · magenta LIFR (Schätzung)'));
+  }
+  if (state.pos) rows.push(row('<i class="dot"></i>', 'Deine Position'));
+  const L = state.layer;
+  if (L === 'wind') {
+    rows.push(row('<i class="ramp"></i>', 'Wind 0–80 kt (blau → rot)'));
+    rows.push(row('<span class="arrow" style="color:#7cfc9a">→</span>', 'Pfeil grün: Rückenwind auf der Strecke'));
+    rows.push(row('<span class="arrow" style="color:#ff8a80">→</span>', 'Pfeil rot: Gegenwind auf der Strecke'));
+  } else if (L === 'cloud') {
+    rows.push(row('<i class="rampw"></i>', 'Relative Feuchte 80–100 %'));
+  } else if (L === 'icing') {
+    rows.push(row('<i style="background:#ffd54f"></i>', 'Vereisung möglich (−20 bis 0 °C, feucht)'));
+    rows.push(row('<i style="background:#ff7043"></i>', 'Vereisung wahrscheinlich'));
+  } else if (L === 'shear') {
+    rows.push(row('<i class="ramp"></i>', 'Windscherung 0–10 m/s je km'));
+  } else if (L === 'lift' || L === 'hang') {
+    rows.push(row('<i style="background:#ff8c3c"></i>', 'Steigen (rot/gelb)'));
+    rows.push(row('<i style="background:#3c8cff"></i>', 'Sinken (blau)'));
+    if (L === 'hang') rows.push(row('<i class="terr"></i>', 'Bis 1000 m über Gelände, Schätzung'));
+  }
+  el.legend.innerHTML = `<h3>Legende</h3>${rows.join('')}`;
 }
 
 /* ---------- Info-Karte ---------- */
-function updateInfo(sd) {
+function updateInfo(sd, eta) {
   const m = state.manifest;
   const route = state.route;
   const validMs = Date.parse(m.run_iso) + sd.step * 3600e3;
   const valid = new Date(validMs);
   const utc = valid.toLocaleString('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const local = valid.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  el.stepLabel.textContent = `+${sd.step} h · gültig ${utc} UTC (${local} Ortszeit)`;
-
+  const local = valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const lines = [
     `Route    ${route.codes.join(' → ')}  ·  ${fmtNum(route.length)} km (${fmtNum(route.length * NM_PER_KM)} NM)`,
-    `Modell   ${m.model}  ·  Lauf ${m.run}`,
+    `Flugzeit ${hm(eta.total)} bei ${fmtInt(Number(el.tas.value) || 120)} kt TAS  ·  Ø Wind auf der Strecke ${meanComp(eta.comp) >= 0 ? '+' : ''}${fmtInt(meanComp(eta.comp))} kt (positiv = Rückenwind)`,
+    `Zeit     ${utc} UTC · ${local} Ortszeit  ·  Lauf ${m.run}`,
   ];
   const ps = state.planStats;
   if (ps) {
     let text;
-    if (ps.minAgl < 0) text = `Gelände liegt bis ${fmtInt(-ps.minAgl)} ft über der Plan-Höhe (bei ${fmtNum(ps.s)} km) ⚠`;
-    else if (ps.minAgl < 1000) text = `kleinster Abstand zum Gelände ${fmtInt(ps.minAgl)} ft bei ${fmtNum(ps.s)} km ⚠ knapp`;
-    else text = `kleinster Abstand zum Gelände ${fmtInt(ps.minAgl)} ft bei ${fmtNum(ps.s)} km`;
-    lines.push(`Plan     ${fmtInt(ps.planFt)} ft  ·  ${text}`);
+    if (ps.minAgl < 0) text = `Gelände liegt bis ${fmtInt(-ps.minAgl)} ft über der Plan-Höhe (bei ${fmtNum(ps.s * NM_PER_KM)} NM) ⚠`;
+    else if (ps.minAgl < 1000) text = `geringster Abstand zum Gelände ${fmtInt(ps.minAgl)} ft bei ${fmtNum(ps.s * NM_PER_KM)} NM ⚠ knapp`;
+    else text = `geringster Abstand zum Gelände ${fmtInt(ps.minAgl)} ft bei ${fmtNum(ps.s * NM_PER_KM)} NM`;
+    lines.push(`Plan     ${flLabel(ps.planFt)} · ${text}`);
   }
   if (sd.soar) {
     const cloudAt = route.waypoints.map((wp) => {
@@ -931,12 +1160,10 @@ function updateInfo(sd) {
   const g = state.gpsInfo;
   if (g) {
     const frac = Math.round((g.s / route.length) * 100);
-    lines.push(`Position  ${fmtNum(g.bestD, 1)} km neben der Route · ${fmtNum(g.s)} km von ${fmtNum(route.length)} km (${frac} %) · noch ${fmtNum(route.length - g.s)} km`);
-    if (g.alt !== null) {
-      lines.push(`Höhe      ${fmtInt(g.alt * FT_PER_M)} ft MSL  ·  ${fmtInt((g.alt - g.terrain) * FT_PER_M)} ft über Gelände`);
-    } else {
-      lines.push('Höhe      kein GPS-Höhenwert (Gerät liefert keine Höhe)');
-    }
+    lines.push(`Position  ${fmtNum(g.bestD, 1)} km neben der Route · ${fmtNum(g.s * NM_PER_KM)} NM von ${fmtNum(route.length * NM_PER_KM)} NM (${frac} %)`);
+    lines.push(g.alt !== null
+      ? `Höhe      ${fmtInt(g.alt * FT_PER_M)} ft MSL  ·  ${fmtInt((g.alt - g.terrain) * FT_PER_M)} ft über Gelände`
+      : 'Höhe      kein GPS-Höhenwert (Gerät liefert keine Höhe)');
     if (state.pos && Number.isFinite(state.pos.speed) && state.pos.speed >= 0) {
       lines.push(`Speed     ${fmtInt(state.pos.speed * KT_PER_MS)} kt über Grund  ·  GPS-Genauigkeit ±${fmtInt(state.pos.acc || 0)} m`);
     }
@@ -952,37 +1179,72 @@ function initMap() {
     return;
   }
   state.map = L.map(el.mapEl, { zoomControl: true, attributionControl: true }).setView([46.6, 10.5], 6);
-  L.tileLayer(TILE_URL, { attribution: TILE_ATTR, subdomains: 'abc', maxZoom: 15 }).addTo(state.map);
   state.canvasRenderer = L.canvas({ padding: 0.3 });
   state.airLayer = L.layerGroup().addTo(state.map);
-  state.map.on('zoomend', drawAirports);
   state.routeLayer = L.layerGroup().addTo(state.map);
   state.gpsLayer = L.layerGroup().addTo(state.map);
+  state.map.on('zoomend', drawAirports);
+  state.map.on('click', (e) => {
+    if (state.pick) addCoordinate(e.latlng.lat, e.latlng.lng);
+  });
+  setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
+}
+
+function setBase(key, initial = false) {
+  if (!state.map) return;
+  let cfg;
+  if (key === 'openaip') {
+    const k = localStorage.getItem('querschnitt.oaKey');
+    el.oaWrap.hidden = false;
+    if (!k) {
+      setStatus('Für die Luftfahrtkarte brauchst du einen eigenen OpenAIP-Schlüssel. Ihn einmal oben eintragen und speichern.', true);
+      el.base.value = state.base;
+      return;
+    }
+    cfg = {
+      url: `https://{s}.api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(k)}`,
+      sub: 'abc', max: 14, attr: 'Luftfahrtdaten &copy; openAIP (CC BY-NC 4.0)',
+    };
+  } else {
+    el.oaWrap.hidden = true;
+    cfg = BASES.topo;
+  }
+  if (initial) el.base.value = key;
+  state.base = key;
+  if (state.tiles) state.map.removeLayer(state.tiles);
+  state.tiles = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max }).addTo(state.map);
+  localStorage.setItem('querschnitt.base', key);
 }
 
 function drawAirports() {
   if (!state.map) return;
   state.airLayer.clearLayers();
-  // Kleine Plaetze nur ab Zoomstufe 9, sonst wird die Karte zu voll
   const showSmall = state.map.getZoom() >= 9;
   for (const a of state.airList) {
     if (!AIRPORT_TYPES.has(a.type) || (a.type === 'small_airport' && !showSmall)) continue;
     L.circleMarker([a.lat, a.lon], {
       renderer: state.canvasRenderer, radius: 3, weight: 1, color: '#a9bcd9', fillColor: '#2b3a57', fillOpacity: 0.9,
+      bubblingMouseEvents: false,
     }).bindTooltip(`${a.code}${a.name ? ' · ' + a.name : ''}`)
-      .on('click', () => addToRoute(a.code))
+      .on('click', () => addAirport(a.code))
       .addTo(state.airLayer);
   }
+}
+
+function addAirport(code) {
+  const t = tokenize(el.route.value);
+  if (t[t.length - 1] !== code) t.push(code);
+  setTokens(t);
 }
 
 function drawRouteOnMap() {
   if (!state.map || !state.route) return;
   state.routeLayer.clearLayers();
   const latlngs = state.route.samples.map((p) => [p.lat, p.lon]);
-  L.polyline(latlngs, { color: '#ffb347', weight: 3, opacity: 0.95 }).addTo(state.routeLayer);
+  L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95 }).addTo(state.routeLayer);
   for (const wp of state.route.waypoints) {
     L.circleMarker([wp.lat, wp.lon], {
-      renderer: state.canvasRenderer, radius: 6, weight: 2, color: '#fff', fillColor: '#ffb347', fillOpacity: 1,
+      renderer: state.canvasRenderer, radius: 6, weight: 2, color: '#fff', fillColor: '#e040fb', fillOpacity: 1,
     }).bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -6] })
       .addTo(state.routeLayer);
   }
@@ -1015,43 +1277,44 @@ function drawGpsOnMap() {
   }
 }
 
-function addToRoute(code) {
-  const codes = parseRoute(el.route.value);
-  if (codes[codes.length - 1] !== code) codes.push(code);
-  el.route.value = codes.join(' ');
-  runRoute();
-}
-
-/* ---------- Modus und Ebenen ---------- */
-function fillLayers(resetToFirst) {
+/* ---------- Ebenen und Zeitschritte ---------- */
+function fillLayers(reset) {
   const options = MODE_LAYERS[el.mode.value] || MODE_LAYERS.Motorflug;
-  const keep = el.layer.value;
-  el.layer.innerHTML = '';
+  if (reset || !options.some(([v]) => v === state.layer)) state.layer = options[0][0];
+  el.layers.innerHTML = '';
   for (const [value, label] of options) {
-    const opt = document.createElement('option');
-    opt.value = value;
-    opt.textContent = label;
-    el.layer.appendChild(opt);
-  }
-  const stillValid = options.some(([v]) => v === keep);
-  el.layer.value = !resetToFirst && stillValid ? keep : options[0][0];
-}
-
-/* ---------- Route & GPS ---------- */
-function runRoute() {
-  try {
-    const codes = parseRoute(el.route.value);
-    state.route = buildRoute(codes);
-    state.stepCache.clear();
-    localStorage.setItem('querschnitt.route', el.route.value);
-    drawRouteOnMap();
-    drawSection();
-    setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
-  } catch (e) {
-    setStatus(e.message, true);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chipbtn';
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(value === state.layer));
+    b.addEventListener('click', () => { state.layer = value; fillLayers(false); drawSection(); });
+    el.layers.appendChild(b);
   }
 }
 
+function fillSteps() {
+  if (!state.manifest) return;
+  const m = state.manifest;
+  el.steps.innerHTML = '';
+  m.steps_h.forEach((h, i) => {
+    const valid = new Date(Date.parse(m.run_iso) + h * 3600e3);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.classList.toggle('on', i === state.stepIdx);
+    const t = valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    b.innerHTML = `${t}<span>+${h} h</span>`;
+    b.addEventListener('click', () => {
+      state.stepIdx = i;
+      for (const c of el.steps.children) c.classList.remove('on');
+      b.classList.add('on');
+      drawSection();
+    });
+    el.steps.appendChild(b);
+  });
+}
+
+/* ---------- GPS ---------- */
 function onFix(pos) {
   const c = pos.coords;
   state.pos = { lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, heading: c.heading, speed: c.speed };
@@ -1097,16 +1360,41 @@ async function loadData(force = false) {
 }
 
 function init() {
-  el.route.value = localStorage.getItem('querschnitt.route') || 'EDDM LOWI';
+  el.route.value = localStorage.getItem('querschnitt.route') || 'EDMG LIPB';
   el.alt.value = localStorage.getItem('querschnitt.alt') || '7500';
+  el.tas.value = localStorage.getItem('querschnitt.tas') || '120';
+  el.oaKey.value = localStorage.getItem('querschnitt.oaKey') || '';
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
   el.go.addEventListener('click', runRoute);
   el.route.addEventListener('keydown', (e) => { if (e.key === 'Enter') runRoute(); });
-  el.layer.addEventListener('change', drawSection);
-  el.step.addEventListener('input', drawSection);
+  el.wpAdd.addEventListener('click', addWaypointFromInput);
+  el.wpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addWaypointFromInput(); });
+  el.pick.addEventListener('click', () => {
+    state.pick = !state.pick;
+    el.pick.setAttribute('aria-pressed', String(state.pick));
+    el.pick.classList.toggle('on', state.pick);
+    el.mapEl.classList.toggle('pick', state.pick);
+    setStatus(state.pick ? 'Auf die Karte tippen, um einen Wegpunkt zu setzen.' : 'Kartenklick-Modus aus.');
+  });
+  el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); });
+  el.base.addEventListener('change', () => setBase(el.base.value));
+  el.oaSave.addEventListener('click', () => {
+    const k = el.oaKey.value.trim();
+    if (!k) { setStatus('Kein Schlüssel eingetragen.', true); return; }
+    localStorage.setItem('querschnitt.oaKey', k);
+    el.base.value = 'openaip';
+    setBase('openaip');
+    setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
+  });
+  el.legendBtn.addEventListener('click', () => {
+    const open = el.legend.hidden;
+    el.legend.hidden = !open;
+    el.legendBtn.setAttribute('aria-expanded', String(open));
+    if (open && state.route) renderLegend(stepData(state.stepIdx));
+  });
   el.gps.addEventListener('click', toggleGps);
   el.refresh.addEventListener('click', () => loadData(true));
   new ResizeObserver(() => drawSection()).observe(el.chart);

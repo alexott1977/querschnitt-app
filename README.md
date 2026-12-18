@@ -1,8 +1,12 @@
-# Querschnitt Offline (v0.4)
+# Querschnitt Offline (v0.5)
 
-Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer ICAO-Route im Alpenraum.
+Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer Route im Alpenraum.
 
-- **Karte:** Route, Wegpunkte und Flugplätze auf einer topografischen Karte (OpenTopoMap). Klick auf einen Flugplatz hängt ihn an die Route an.
+- **Karte:** Route, Wegpunkte und Flugplätze. Basiskarte wählbar: topografisch (OpenTopoMap, Standard) oder Luftfahrtkarte (openAIP). Die Luftfahrtkarte braucht einen eigenen openAIP-Schlüssel, den du oben einträgst. Er wird nur im Browser gespeichert und steht nicht im Repo.
+- **Route:** ICAO-Codes (z. B. `EDMG LIPB`) und Wegpunkte als Koordinaten (z. B. `47.52N,11.20E`, auch ohne Buchstaben als `47.52,11.20`). Ein Klick auf „Auf Karte tippen“ setzt einen Wegpunkt. Tippen auf eine Route-Pille entfernt den Punkt. Klick auf einen Flugplatz hängt ihn an.
+- **Flugzeit:** TAS einstellbar. Die Bodengeschwindigkeit berücksichtigt den Wind auf der Plan-Höhe, pro Wegpunkt stehen Strecke und Flugzeit.
+- **Flugkategorie:** farbige Leiste unter dem Profil (VFR, MVFR, IFR, LIFR). Das ist eine Schätzung aus der Modell-Wolkenbasis über Gelände, ohne Sichtweite.
+- **Legende:** ein-/ausklappbar über dem Profil, passend zur gewählten Ebene.
 - **Wetter:** DWD ICON-D2 (2,2 km), Pakete werden per GitHub Actions alle 6 h neu gebaut.
 - **Offline:** Das Datenpaket wird im Browser gespeichert (IndexedDB). Die App-Oberfläche liegt im Service-Worker-Cache. Die Karte braucht Internet, die Kacheln werden nicht offline gespeichert.
 - **GPS:** Position als Marker auf Karte und Profil, mit Abstand zur Route, Anteil der Strecke und Höhe über Gelände (wenn das Gerät eine Höhe liefert).
@@ -68,6 +72,9 @@ Dann `http://localhost:8000` öffnen. Schnelltest mit weniger Daten: `--steps 0,
 - **Datenmenge:** Ein Paket ist ca. 5,9 MB, dazu kommen rund 450 DWD-Dateien pro Lauf im Build (ca. 4 Minuten).
 - **Karte:** OpenTopoMap verlangt eine faire Nutzung. Bei sehr vielen Aufrufen sollte man auf eine eigene Kachelquelle wechseln. Die Kacheln werden nicht offline gespeichert.
 - **Gelände-Lizenz:** Die Karte nennt OpenStreetMap und SRTM (CC-BY-SA). Diese Angabe muss in der App stehen bleiben.
+- **openAIP:** Die Kachel-Adresse `https://{s}.api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=…` stammt aus Community-Quellen. Die offizielle Dokumentation war beim Bau nicht lesbar und ist nicht geprüft. Der Schlüssel steht in der Adresse, also sichtbar in den Browser-Anfragen. Die Daten sind CC BY-NC 4.0, also nicht kommerziell. Für eine kommerzielle Nutzung braucht es eine andere Lizenz.
+- **Niederschlag:** nicht im Datenpaket. Der Build holt ihn bisher nicht.
+- **Flugkategorie:** nur geschätzt aus Wolkenbasis und Bedeckung. Sicht und Nebel sind nicht berücksichtigt.
 - **GPS im Test:** Die Anzeige wurde mit simulierten Positionen geprüft. Ein echter GPS-Test am Gerät steht noch aus.
 - **Keine offizielle Quelle:** Die App ersetzt kein amtliches Briefing und keine NOTAM-Prüfung.
 - **iOS:** GPS funktioniert nur bei geöffneter App. iOS kann Speicher von Web-Apps löschen, wenn er knapp wird.
