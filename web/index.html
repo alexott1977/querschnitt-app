@@ -57,6 +57,8 @@
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
     .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
+    .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
+    .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
     .flyctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
     .flyctl input[type=range] { flex: 1 1 180px; }
@@ -191,6 +193,8 @@
       <span id="flyInfo"></span>
     </div>
     <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
+    <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
@@ -1855,12 +1859,93 @@ function update3d() {
     v.camera.lookAt(ahead.x, planKm * V3_VEX - 0.05, ahead.z);
   }
   render3d();
+  drawElev(s);
   // Schieber und Info
   const slider = document.getElementById('flyPos');
   if (document.activeElement !== slider) slider.value = String(Math.round((s / total) * 1000));
   const near = nearestSampleAt(s);
   const aglFt = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${flLabel(planKm * 1000 * FT_PER_M)}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? ' · GPS' : ''}`;
+}
+
+// Höhenprofil: Gelände entlang der Strecke (Zeitstufe), Plan-Höhe, rot wo das Gelände darüber liegt, und die Position
+function drawElev(s) {
+  const cv = document.getElementById('elev');
+  if (!cv || !state.route || !state.manifest) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 600, h = 180;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const sd = stepData(state.stepIdx);
+  const sm = state.route.samples, N = sm.length, total = state.route.length;
+  const planM = (Number(el.alt.value) || 0) / FT_PER_M;
+  let maxT = 0, minClear = Infinity;
+  for (let j = 0; j < N; j++) {
+    maxT = Math.max(maxT, sd.terrain[j]);
+    minClear = Math.min(minClear, planM - sd.terrain[j]);
+  }
+  const yMax = Math.max(planM, maxT) * 1.08 + 100;
+  const padL = 46, padR = 10, padT = 10, padB = 22;
+  const W = w - padL - padR, H = h - padT - padB;
+  const X = (x) => padL + (x / total) * W;
+  const Y = (m) => padT + H - (m / yMax) * H;
+  // Gelände als Fläche
+  ctx.beginPath();
+  ctx.moveTo(X(0), Y(0));
+  for (let j = 0; j < N; j++) ctx.lineTo(X(sm[j].s), Y(sd.terrain[j]));
+  ctx.lineTo(X(total), Y(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(127,176,105,0.4)';
+  ctx.fill();
+  ctx.beginPath();
+  for (let j = 0; j < N; j++) (j ? ctx.lineTo : ctx.moveTo).call(ctx, X(sm[j].s), Y(sd.terrain[j]));
+  ctx.strokeStyle = '#b5d99c';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Stellen, an denen das Gelände über der Plan-Höhe liegt
+  ctx.fillStyle = 'rgba(255,90,90,0.55)';
+  for (let j = 0; j < N - 1; j++) {
+    if (sd.terrain[j] <= planM && sd.terrain[j + 1] <= planM) continue;
+    const x0 = X(sm[j].s), x1 = X(sm[j + 1].s);
+    const top = Y(Math.max(sd.terrain[j], sd.terrain[j + 1]));
+    ctx.fillRect(x0, top, Math.max(1, x1 - x0), Y(planM) - top);
+  }
+  // Plan-Höhe
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = '#e040fb';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padL, Y(planM));
+  ctx.lineTo(padL + W, Y(planM));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Position
+  const x = X(clamp(s, 0, total));
+  const gnd = sd.terrain[idxAt(clamp(s, 0, total))];
+  ctx.strokeStyle = '#ffeb3b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, padT);
+  ctx.lineTo(x, padT + H);
+  ctx.stroke();
+  ctx.fillStyle = '#ffeb3b';
+  ctx.beginPath();
+  ctx.arc(x, Y(planM), 4, 0, Math.PI * 2);
+  ctx.fill();
+  // Achsen
+  ctx.fillStyle = '#9fb3d1';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  for (const m of [0, yMax / 2]) ctx.fillText(`${fmtInt(m * FT_PER_M)} ft`, padL - 6, Y(m) + 4);
+  ctx.textAlign = 'center';
+  ctx.fillText('0 NM', padL, h - 6);
+  ctx.fillText(`${fmtNum(total * NM_PER_KM / 2)} NM`, padL + W / 2, h - 6);
+  ctx.fillText(`${fmtNum(total * NM_PER_KM)} NM`, padL + W, h - 6);
+  document.getElementById('elevInfo').textContent =
+    `Höchstes Gelände ${fmtInt(maxT * FT_PER_M)} ft · Plan ${flLabel(planM * FT_PER_M)} · Gelände an der Position ${fmtInt(gnd * FT_PER_M)} ft · Mindestabstand über Gelände ${fmtInt(minClear * FT_PER_M)} ft`;
 }
 
 // Schlüssel: ändert sich, wenn Zeitstufe, Luftraum- oder Wetter-Schalter wechseln
