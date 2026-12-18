@@ -31,7 +31,13 @@
     input[type=password] { width: 170px; }
     button { cursor: pointer; }
     button:active { transform: scale(0.98); }
-    button.primary { background: #2b6cb0; border-color: #2b6cb0; }
+    button.primary { background: linear-gradient(#3d82d6, #2b6cb0); border-color: #4a8ad8; font-weight: 700; }
+    header.top { background: linear-gradient(#11203f, #0b1530); }
+    input[type=text]:focus, input[type=number]:focus, input[type=password]:focus, select:focus { outline: 2px solid #7aa8ff; outline-offset: 1px; }
+    #chart { box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+    #info { display: block; }
+    .hint { line-height: 1.5; }
+    @media (max-width: 699px) { input[type=text].wide { width: 100%; } .row > input[type=text] { flex: 1 1 140px; } }
     button.on, button[aria-pressed=true] { background: #7a2a9c; border-color: #b84fd6; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip { background: linear-gradient(#2a3b66, #1b2847); border: 1px solid #3f5590; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
@@ -685,17 +691,6 @@ function idxAt(s) {
   return j;
 }
 
-// Zufallszahlen mit fester Saat, damit das Wolkenbild beim Neuzeichnen gleich bleibt
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 // Wolkenstaerke 0..1 je Zelle aus der relativen Feuchte (80 % = Anfang, 100 % = voll)
 function cloudStrength(sd) {
   if (sd.cstr) return sd.cstr;
@@ -732,39 +727,99 @@ function cloudBT(sd) {
   return sd.bt;
 }
 
-// Wolkenfeld als eigenes Bild, mit Schatten an der Unterseite und hellen Kuppen
+// Wertrauschen mit fester Saat: gleiche Eingabe, gleiches Bild
+function hash2(ix, iy, seed) {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x, y, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed);
+  const c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+// Mehrere Oktaven: grobe Kuppen plus feine Ausfransungen
+function fbm(x, y, seed) {
+  let s = 0, amp = 0.5, norm = 0;
+  for (let o = 0; o < 4; o++) {
+    s += amp * vnoise(x, y, seed + o * 17);
+    norm += amp;
+    x *= 2.03; y *= 2.03; amp *= 0.5;
+  }
+  return s / norm;
+}
+
+// Wolkenfeld als Rasterbild in Gerätepixeln. Dichte = Feuchte (bilinear) + Rauschen,
+// Licht von oben: Oberseiten hell, Unterseiten grau. Einmal je Zeitschritt berechnet.
 function cloudTexture(sd, g) {
   const key = [g.cssW, g.cssH, g.padL, g.padT, g.W, g.H, g.len, g.dpr].join('|');
   if (sd.tex && sd.texKey === key) return sd.tex;
   const cs = cloudStrength(sd);
   const N = sd.N, samples = state.route.samples;
-  const colPx = g.W / N;
-  const rowPx = (g.H / (ROWS - 1)) * 2;
-  const rnd = rng(1000 + sd.step);
-  const puffs = [];
-  for (let i = 0; i < ROWS; i += 2) {
-    for (let j = 0; j < N; j++) {
-      const v = cs[i * N + j];
-      if (v < 0.15) continue;
-      const x = g.padL + (samples[j].s / g.len) * g.W + (rnd() - 0.5) * colPx;
-      const y = g.padT + (1 - (i * ALT_STEP_M) / ALT_MAX_M) * g.H + (rnd() - 0.5) * rowPx * 0.6;
-      const r = clamp(Math.max(colPx, rowPx) * (0.9 + 0.6 * rnd()), 4, 22);
-      puffs.push([x, y, r, v]);
+  const dpr = g.dpr;
+  const W = Math.max(2, Math.round(g.cssW * dpr)), H = Math.max(2, Math.round(g.cssH * dpr));
+
+  // Spalte -> fraktionaler Stützpunkt-Index entlang der Route
+  const jfOf = new Float32Array(W);
+  let j = 0;
+  for (let x = 0; x < W; x++) {
+    const sx = ((x / dpr) - g.padL) / g.W * g.len;
+    while (j < N - 2 && samples[j + 1].s < sx) j++;
+    const s0 = samples[j].s, s1 = samples[j + 1].s;
+    jfOf[x] = j + clamp((sx - s0) / Math.max(1e-6, s1 - s0), 0, 1);
+  }
+  // Zeile -> fraktionaler Höhenindex
+  const riOf = new Float32Array(H);
+  for (let y = 0; y < H; y++) {
+    const z = (1 - ((y / dpr) - g.padT) / g.H) * ALT_MAX_M;
+    riOf[y] = clamp(z / ALT_STEP_M, 0, ROWS - 1);
+  }
+  const at = (ri, jf) => {
+    const i0 = Math.floor(ri), j0 = Math.floor(jf);
+    const i1 = Math.min(ROWS - 1, i0 + 1), j1 = Math.min(N - 1, j0 + 1);
+    const fi = ri - i0, fj = jf - j0;
+    const a = cs[i0 * N + j0], b = cs[i0 * N + j1], c = cs[i1 * N + j0], d = cs[i1 * N + j1];
+    return (a + (b - a) * fj) * (1 - fi) + (c + (d - c) * fj) * fi;
+  };
+
+  const seed = 1000 + sd.step;
+  const D = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const yc = y / dpr;
+    const outY = yc < g.padT || yc > g.padT + g.H;
+    for (let x = 0; x < W; x++) {
+      // Außerhalb des Diagramms (Ränder, Achsen) keine Wolke
+      const xc = x / dpr;
+      if (outY || xc < g.padL || xc > g.padL + g.W) { D[y * W + x] = 0; continue; }
+      const base = at(riOf[y], jfOf[x]);
+      // Ohne Feuchte keine Wolke: Rauschen allein erzeugt dort keine Wolke
+      D[y * W + x] = base < 0.02 ? base : base + (fbm(x / dpr / 42, y / dpr / 42, seed) - 0.5) * 0.7;
     }
   }
+
   const c = document.createElement('canvas');
-  c.width = Math.round(g.cssW * g.dpr);
-  c.height = Math.round(g.cssH * g.dpr);
+  c.width = W; c.height = H;
   const ctx = c.getContext('2d');
-  ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
-  for (const [x, y, r, v] of puffs) {
-    ctx.fillStyle = `rgba(150,172,205,${v * 0.4})`;
-    ctx.beginPath(); ctx.arc(x, y + 3, r, 0, Math.PI * 2); ctx.fill();
+  const img = ctx.createImageData(W, H);
+  const px = img.data;
+  for (let y = 0; y < H; y++) {
+    const yu = Math.max(0, y - 3) * W, yd = Math.min(H - 1, y + 3) * W;
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      const a = clamp((D[k] - 0.42) / 0.22, 0, 1);
+      if (a <= 0) continue;
+      // Oberseite (Dichte nimmt nach unten zu) hell, Unterseite grau
+      const light = clamp(0.6 + 2.2 * (D[yd + x] - D[yu + x]), 0.25, 1);
+      px[k * 4] = 150 + 105 * light;
+      px[k * 4 + 1] = 165 + 90 * light;
+      px[k * 4 + 2] = 190 + 65 * light;
+      px[k * 4 + 3] = 255 * a * 0.93;
+    }
   }
-  for (const [x, y, r, v] of puffs) {
-    ctx.fillStyle = `rgba(255,255,255,${v * 0.55})`;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
+  ctx.putImageData(img, 0, 0);
   sd.tex = c;
   sd.texKey = key;
   return c;
@@ -898,59 +953,6 @@ function tag(ctx, l1, l2, x, y, color) {
   ctx.restore();
 }
 
-function drawCloudBodies(ctx, sd, xOf, yOf, samples) {
-  const N = sd.N, base = sd.soar.base, top = sd.soar.top, cc = sd.soar.cloud;
-  const runs = [];
-  let run = [];
-  for (let j = 0; j < N; j++) {
-    const b = base[j], t = top[j];
-    if (Number.isFinite(b) && Number.isFinite(t) && b > 0 && t > b + 60) run.push(j);
-    else { if (run.length) runs.push(run); run = []; }
-  }
-  if (run.length) runs.push(run);
-
-  ctx.save();
-  if ('filter' in ctx) ctx.filter = 'blur(1px)';
-  for (const r of runs) {
-    const cover = r.reduce((s, j) => s + (Number.isFinite(cc[j]) ? cc[j] : 60), 0) / r.length;
-    const a = 0.55 + 0.4 * clamp(cover / 100, 0, 1);
-    const topMax = Math.max(...r.map((j) => top[j]));
-    const baseMin = Math.min(...r.map((j) => base[j]));
-    ctx.beginPath();
-    r.forEach((j, k) => {
-      const x = xOf(samples[j].s), y = yOf(top[j]);
-      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    for (let k = r.length - 1; k >= 0; k--) {
-      const j = r[k];
-      ctx.lineTo(xOf(samples[j].s), yOf(base[j]));
-    }
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, yOf(topMax), 0, yOf(baseMin));
-    grad.addColorStop(0, `rgba(255,255,255,${a})`);
-    grad.addColorStop(1, `rgba(186,202,226,${a * 0.7})`);
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.fillStyle = `rgba(255,255,255,${a})`;
-    r.forEach((j, k) => {
-      if (k % 2 === 1) return;
-      const x = xOf(samples[j].s), yT = yOf(top[j]), yB = yOf(base[j]);
-      const rad = clamp((yB - yT) * 0.22, 4, 22);
-      ctx.beginPath();
-      ctx.arc(x, yT + rad * 0.35, rad, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.fillStyle = `rgba(255,255,255,${a * 0.3})`;
-    for (let k = 0; k < r.length; k += 3) {
-      const j = r[k];
-      ctx.beginPath();
-      ctx.ellipse(xOf(samples[j].s), yOf(base[j]) - 2, 10, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-}
-
 function drawSection() {
   if (!state.route || !state.manifest) return;
   const canvas = el.chart;
@@ -1009,9 +1011,8 @@ function drawSection() {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(off, padL, padT, W, H);
 
-  // Wolken aus der Feuchte (weich, mit Kuppen) und dazu die Konvektions-Wolken des Modells
+  // Wolken aus Feuchte mit Rauschen für Kuppen und Ausfransungen
   ctx.drawImage(cloudTexture(sd, { cssW, cssH, dpr, padL, padT, W, H, len }), 0, 0, cssW, cssH);
-  if (sd.soar) drawCloudBodies(ctx, sd, xOf, yOf, samples);
 
   // Hoehenlinien: ft links, m rechts
   ctx.save();
@@ -1318,8 +1319,9 @@ function setBase(key, initial = false) {
     const k = localStorage.getItem('querschnitt.oaKey');
     el.oaWrap.hidden = false;
     if (!k) {
-      setStatus('Für die Luftfahrtkarte brauchst du einen eigenen OpenAIP-Schlüssel. Ihn einmal oben eintragen und speichern.', true);
+      setStatus('Für die Luftfahrtkarte fehlt noch der OpenAIP-Schlüssel. Ihn in das Feld eintragen und auf „Speichern“ tippen. Danach erscheint die Karte.', true);
       el.base.value = state.base;
+      document.getElementById('oaKey').focus();
       return;
     }
     cfg = {
@@ -1524,6 +1526,9 @@ function init() {
     setBase('openaip');
     setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
   });
+  // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
+  const settingsEl = document.querySelector('details.settings');
+  if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
   // Auf breiten Bildschirmen die Legende gleich offen zeigen
   if (window.innerWidth >= 700) {
     el.legend.hidden = false;
