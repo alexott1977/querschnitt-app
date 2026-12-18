@@ -46,8 +46,8 @@
     .chartwrap { position: relative; }
     #chart { width: 100%; display: block; border-radius: 14px; background: #070d1c; border: 1px solid var(--line); }
     .legendBtn { font-size: 12px; padding: 6px 12px; background: rgba(16,24,46,.9); }
-    .legend { position: absolute; top: 10px; right: 10px; z-index: 2; width: min(260px, 70%); max-height: 80%; overflow: auto; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; }
-    .legend h3 { margin: 0 0 6px; font-size: 13px; }
+    .legend { margin: 8px 0 0; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 16px; }
+    .legend h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 13px; }
     .lrow { display: flex; gap: 8px; align-items: center; margin: 5px 0; color: #d4def0; }
     .sw { display: inline-flex; gap: 2px; min-width: 40px; align-items: center; }
     .sw i { display: inline-block; height: 10px; width: 14px; border-radius: 2px; }
@@ -60,6 +60,8 @@
     .sw .rampw { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(240,246,255,0), #f0f6ff); }
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
+    .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
+    .lrow svg { display: block; flex: none; }
     .steps { display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px 4px; }
     .steps button { flex: 0 0 auto; text-align: center; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.2; }
     .steps button span { display: block; color: var(--muted); font-size: 11px; }
@@ -793,6 +795,37 @@ function ramp(t) {
   return RAMP[RAMP.length - 1][1];
 }
 
+// Windbarbe: der Strich zeigt entlang der Strecke, woher der Wind kommt (Rückenwind = Strich nach hinten).
+// Fahnen und Federn zeigen die Gesamtstärke: Fahne 50 kt, Feder 10 kt, halbe Feder 5 kt.
+function drawBarb(ctx, x, y, c, sp) {
+  const col = c >= 0 ? '#7cfc9a' : '#ff8a80';
+  const off = c >= 0 ? -1 : 1;          // Lage des Strich-Endes relativ zur Station
+  const L = 18;
+  const ex = x + off * L;
+  const toSt = -off;                     // Richtung vom Strich-Ende zur Station
+  const P = (q) => ex + toSt * q;
+  const H = 9;
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, y); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+  if (sp < 2.5) return;
+  const n50 = Math.floor(sp / 50);
+  let rem = sp - n50 * 50;
+  const n10 = Math.floor(rem / 10);
+  rem -= n10 * 10;
+  const n5 = rem >= 5 ? 1 : 0;
+  let p = 0;
+  for (let k = 0; k < n50; k++) {
+    ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p + 6), y); ctx.lineTo(P(p) - toSt * 4, y - H); ctx.closePath(); ctx.fill();
+    p += 6;
+  }
+  for (let k = 0; k < n10; k++) {
+    ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p) - toSt * 4, y - H); ctx.stroke();
+    p += 3.5;
+  }
+  if (n5) { ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p) - toSt * 2, y - H / 2); ctx.stroke(); }
+}
+
 function pixelFor(layer, v) {
   if (!Number.isFinite(v)) return null;
   if (layer === 'lift' || layer === 'hang') {
@@ -801,7 +834,14 @@ function pixelFor(layer, v) {
     return v > 0 ? [255, Math.round(200 - 140 * clamp(v / 3, 0, 1)), 60, a] : [60, 140, 255, a];
   }
   if (layer === 'wind') return [...ramp(v / 80), 225];
-  if (layer === 'shear') return [...ramp(v / 10), 225];
+  if (layer === 'shear') {
+    // Scherung in m/s je km: unter 0,5 unsichtbar, dann gelb → orange → kräftig rot
+    if (v < 1) return null;
+    const t = clamp((v - 1) / 9, 0, 1);
+    const mix = (a, b, f) => a.map((c, n) => Math.round(c + (b[n] - c) * f));
+    const col = t < 0.5 ? mix([255, 235, 59], [255, 140, 0], t * 2) : mix([255, 140, 0], [215, 25, 28], (t - 0.5) * 2);
+    return [...col, Math.round(120 + 135 * t)];
+  }
   if (layer === 'cloud') {
     const t = clamp((v - 80) / 20, 0, 1);
     const a = t * t * (3 - 2 * t);
@@ -1053,30 +1093,23 @@ function drawSection() {
     ctx.restore();
   }
 
-  // Wind-Pfeile (nur Ebene Wind)
+  // Windbarben (nur Ebene Wind): Richtung, aus der der Wind kommt, und Staerke
   if (layer === 'wind') {
     const hg = getHg(sd);
-    // Abstand so waehlen, dass sich die Pfeile nicht ueberlappen (ca. 60 px horizontal, 44 px vertikal)
-    const sStep = Math.max(1, Math.round(60 / (W / N)));
-    const rowM = Math.max(ALT_STEP_M, Math.ceil((44 * ALT_MAX_M / H) / ALT_STEP_M) * ALT_STEP_M);
-    for (let z = 500; z < ALT_MAX_M; z += rowM) {
+    // Abstand so waehlen, dass die Barben sich nicht ueberlappen (ca. 56 px horizontal, 46 px vertikal)
+    const sStep = Math.max(1, Math.round(56 / (W / N)));
+    const rowM = Math.max(ALT_STEP_M, Math.ceil((46 * ALT_MAX_M / H) / ALT_STEP_M) * ALT_STEP_M);
+    for (let z = 300; z < ALT_MAX_M; z += rowM) {
       const i = Math.round(z / ALT_STEP_M);
       if (i >= ROWS) break;
       for (let j = 0; j < N; j += sStep) {
+        if (z < sd.terrain[j] + 150) continue;
         const k = i * N + j;
         const U = hg.U[k], V = hg.V[k];
         if (!Number.isFinite(U)) continue;
         const th = toRad(samples[j].track);
         const c = (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;
-        const x = xOf(samples[j].s), y = yOf(z);
-        const dx = clamp(c * 0.6, -18, 18);
-        ctx.strokeStyle = c >= 0 ? 'rgba(124,252,154,0.95)' : 'rgba(255,138,128,0.95)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y); ctx.stroke();
-        ctx.fillStyle = '#eaf2ff';
-        ctx.font = '10px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${Math.round(c)}`, x, y - 5);
+        drawBarb(ctx, xOf(samples[j].s), yOf(z), c, Math.hypot(U, V) * KT_PER_MS);
       }
     }
   }
@@ -1190,24 +1223,25 @@ function renderLegend(sd) {
   const rows = [];
   rows.push(row('<i class="terr"></i>', 'Gelände'));
   rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe'));
+  rows.push(row('<i class="cloudsw"></i>', 'Wolken (weiß, aus Feuchte ab 80 %)'));
+  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis'));
   if (sd.soar) {
-    rows.push(row('<i class="cloudsw"></i>', 'Wolkenkörper (Basis bis Obergrenze)'));
-    if (mode !== 'Motorflug') rows.push(row('<i class="dashed"></i>', 'Wolkenbasis'));
     rows.push(row(`<span class="sw"><i style="background:${FLIGHT_COLORS.VFR}"></i><i style="background:${FLIGHT_COLORS.MVFR}"></i><i style="background:${FLIGHT_COLORS.IFR}"></i><i style="background:${FLIGHT_COLORS.LIFR}"></i></span>`, 'Flugkategorie grün VFR · blau MVFR · rot IFR · magenta LIFR (Schätzung)'));
   }
   if (state.pos) rows.push(row('<i class="dot"></i>', 'Deine Position'));
   const L = state.layer;
   if (L === 'wind') {
-    rows.push(row('<i class="ramp"></i>', 'Wind 0–80 kt (blau → rot)'));
-    rows.push(row('<span class="arrow" style="color:#7cfc9a">→</span>', 'Pfeil grün: Rückenwind auf der Strecke'));
-    rows.push(row('<span class="arrow" style="color:#ff8a80">→</span>', 'Pfeil rot: Gegenwind auf der Strecke'));
+    rows.push(row('<i class="ramp"></i>', 'Windstärke 0–80 kt (blau → rot)'));
+    rows.push(row('<svg width="44" height="22" viewBox="0 0 44 22"><path d="M40 20H22M28 20l-4-9" fill="none" stroke="#7cfc9a" stroke-width="1.6" stroke-linecap="round"/><polygon points="22,20 28,20 18,11" fill="#7cfc9a"/><circle cx="40" cy="20" r="1.8" fill="#7cfc9a"/></svg>', 'Grün: Rückenwind. Der Strich zeigt nach hinten, woher der Wind kommt'));
+    rows.push(row('<svg width="44" height="22" viewBox="0 0 44 22"><path d="M4 20H22M16 20l4-9" fill="none" stroke="#ff8a80" stroke-width="1.6" stroke-linecap="round"/><polygon points="22,20 16,20 26,11" fill="#ff8a80"/><circle cx="4" cy="20" r="1.8" fill="#ff8a80"/></svg>', 'Rot: Gegenwind. Der Strich zeigt nach vorn, woher der Wind kommt'));
+    rows.push(row('<span class="barb">Fahne 50 kt · Feder 10 kt · halbe Feder 5 kt</span>', 'Anzahl der Fahnen und Federn = Stärke'));
   } else if (L === 'cloud') {
     rows.push(row('<i class="rampw"></i>', 'Relative Feuchte 80–100 %'));
   } else if (L === 'icing') {
     rows.push(row('<i style="background:#ffd54f"></i>', 'Vereisung möglich (−20 bis 0 °C, feucht)'));
     rows.push(row('<i style="background:#ff7043"></i>', 'Vereisung wahrscheinlich'));
   } else if (L === 'shear') {
-    rows.push(row('<i class="ramp"></i>', 'Windscherung 0–10 m/s je km'));
+    rows.push(row('<i class="shearramp"></i>', 'Windscherung in m/s je km: gelb ab 1, rot ab 10'));
   } else if (L === 'lift' || L === 'hang') {
     rows.push(row('<i style="background:#ff8c3c"></i>', 'Steigen (rot/gelb)'));
     rows.push(row('<i style="background:#3c8cff"></i>', 'Sinken (blau)'));
@@ -1298,9 +1332,27 @@ function setBase(key, initial = false) {
   }
   if (initial) el.base.value = key;
   state.base = key;
-  if (state.tiles) state.map.removeLayer(state.tiles);
-  state.tiles = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max }).addTo(state.map);
+  // Topo-Karte liegt immer unten; openAIP ist eine transparente Ebene darüber (sonst bleibt nur Schwarz mit Symbolen)
+  if (!state.topoLayer) state.topoLayer = L.tileLayer(BASES.topo.url, { attribution: BASES.topo.attr, subdomains: BASES.topo.sub, maxZoom: BASES.topo.max }).addTo(state.map);
+  if (state.oaLayer) { state.map.removeLayer(state.oaLayer); state.oaLayer = null; }
+  if (key === 'openaip') state.oaLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max, opacity: 1 }).addTo(state.map);
   localStorage.setItem('querschnitt.base', key);
+  if (key === 'openaip') {
+    // Laden die Kacheln nicht, zeigen wir den Grund und fallen auf die Topo-Karte zurueck (statt schwarzer Flaeche)
+    let reported = false;
+    state.oaLayer.on('tileerror', (e) => {
+      if (reported || state.base !== 'openaip') return;
+      reported = true;
+      const src = e.tile && e.tile.src;
+      fetch(src, { mode: 'cors' })
+        .then((r) => (r.ok ? null : `HTTP ${r.status}`))
+        .catch(() => 'Verbindung oder Freigabe blockiert')
+        .then((what) => {
+          if (!what) { setStatus('Eine Kachel fehlt. Die Karte bleibt aktiv.'); return; }
+          setStatus(`OpenAIP-Kacheln laden nicht (${what}). Schlüssel prüfen. Die Topo-Karte bleibt sichtbar.`, true);
+        });
+    });
+  }
 }
 
 function drawAirports() {
@@ -1476,6 +1528,11 @@ function init() {
     setBase('openaip');
     setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
   });
+  // Auf breiten Bildschirmen die Legende gleich offen zeigen
+  if (window.innerWidth >= 700) {
+    el.legend.hidden = false;
+    el.legendBtn.setAttribute('aria-expanded', 'true');
+  }
   el.legendBtn.addEventListener('click', () => {
     const open = el.legend.hidden;
     el.legend.hidden = !open;
