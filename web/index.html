@@ -1467,8 +1467,8 @@ function setBase(key, initial = false) {
     const k = localStorage.getItem('querschnitt.oaKey');
     el.oaWrap.hidden = false;
     if (!k) {
-      setStatus('Für die Luftfahrtkarte fehlt noch der OpenAIP-Schlüssel. Ihn in das Feld eintragen und auf „Speichern“ tippen. Danach erscheint die Karte.', true);
-      el.base.value = state.base;
+      // Auswahl bleibt auf Luftfahrt stehen; die Karte zeigt bis dahin die Topo-Karte
+      setStatus('Luftfahrtkarte gewählt, aber noch kein Schlüssel gespeichert. Trag ihn in das Feld „OpenAIP-Schlüssel“ ein und tippe auf „Speichern“ (oder Enter). Bis dahin bleibt die Topo-Karte sichtbar.', true);
       document.getElementById('oaKey').focus();
       return;
     }
@@ -1677,15 +1677,23 @@ function init() {
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); });
   initZoom();
-  el.base.addEventListener('change', () => setBase(el.base.value));
-  el.oaSave.addEventListener('click', () => {
+  el.base.addEventListener('change', () => {
+    // Steht schon ein Schlüssel im Feld, wird er beim Wechsel auf Luftfahrt gleich übernommen
+    if (el.base.value === 'openaip' && el.oaKey.value.trim() && !localStorage.getItem('querschnitt.oaKey')) {
+      localStorage.setItem('querschnitt.oaKey', el.oaKey.value.trim());
+    }
+    setBase(el.base.value);
+  });
+  const saveOaKey = () => {
     const k = el.oaKey.value.trim();
-    if (!k) { setStatus('Kein Schlüssel eingetragen.', true); return; }
+    if (!k) { setStatus('Kein Schlüssel eingetragen. Trag deinen OpenAIP-Schlüssel in das Feld ein.', true); el.oaKey.focus(); return; }
     localStorage.setItem('querschnitt.oaKey', k);
     el.base.value = 'openaip';
     setBase('openaip');
     setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
-  });
+  };
+  el.oaSave.addEventListener('click', saveOaKey);
+  el.oaKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveOaKey(); });
   // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
   const settingsEl = document.querySelector('details.settings');
   if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
