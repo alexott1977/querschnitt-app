@@ -133,6 +133,8 @@
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
       <button id="oaSave" type="button">Speichern</button>
+      <input id="mbKey" type="password" placeholder="Mapbox-Token (optional, für den Hintergrund)" autocomplete="off" aria-label="Mapbox-Token">
+      <button id="mbSave" type="button">Mapbox speichern</button>
     </span>
   </div>
   <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
@@ -1757,6 +1759,19 @@ function initMap() {
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
 
+// Helle Hintergrundkarte für die Luftfahrt: Mapbox, wenn ein Token gespeichert ist, sonst CARTO (ohne Schlüssel)
+function lightBase() {
+  const mb = localStorage.getItem('querschnitt.mbKey');
+  if (mb && !state.mbFailed) {
+    return {
+      key: 'mapbox',
+      url: `https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/256/{z}/{x}/{y}{r}?access_token=${encodeURIComponent(mb)}`,
+      sub: '', max: 18, attr: 'Darstellung &copy; Mapbox &middot; Daten &copy; OpenStreetMap-Mitwirkende',
+    };
+  }
+  return { key: 'light', ...BASES.light };
+}
+
 function setBase(key, initial = false) {
   if (!state.map) return;
   let cfg;
@@ -1782,12 +1797,23 @@ function setBase(key, initial = false) {
   state.base = key;
   // Hintergrund: bei Luftfahrt eine helle, schlichte Karte, damit Lufträume gut sichtbar sind; sonst Topo.
   // openAIP-Kacheln sind transparent und liegen als Ebene darüber.
-  const baseKey = key === 'openaip' ? 'light' : 'topo';
+  const lb = key === 'openaip' ? lightBase() : null;
+  const baseKey = lb ? lb.key : 'topo';
   if (state.baseKey !== baseKey) {
     if (state.baseLayer) state.map.removeLayer(state.baseLayer);
-    const b = BASES[baseKey];
+    const b = lb || BASES.topo;
     state.baseLayer = L.tileLayer(b.url, { attribution: b.attr, subdomains: b.sub, maxZoom: b.max }).addTo(state.map);
     state.baseKey = baseKey;
+    if (baseKey === 'mapbox') {
+      // Lehnt Mapbox das Token ab, bleibt die CARTO-Karte stehen
+      state.baseLayer.on('tileerror', () => {
+        if (state.mbFailed) return;
+        state.mbFailed = true;
+        state.baseKey = null;
+        setBase(state.base);
+        setStatus('Mapbox-Kacheln konnten nicht geladen werden (Token prüfen). Es wird die CARTO-Karte gezeigt.', true);
+      });
+    }
   }
   if (state.oaLayer) { state.map.removeLayer(state.oaLayer); state.oaLayer = null; }
   if (key === 'openaip') state.oaLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max, opacity: 1 }).addTo(state.map);
@@ -2009,6 +2035,21 @@ function init() {
   };
   el.oaSave.addEventListener('click', saveOaKey);
   el.oaKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveOaKey(); });
+  // Mapbox-Token: nur für die helle Hintergrundkarte der Luftfahrt
+  const mbEl = document.getElementById('mbKey');
+  const saveMbKey = () => {
+    const k = mbEl.value.trim();
+    if (k) localStorage.setItem('querschnitt.mbKey', k); else localStorage.removeItem('querschnitt.mbKey');
+    mbEl.value = '';
+    mbEl.placeholder = k ? 'Mapbox-Token gespeichert' : 'Mapbox-Token (optional, für den Hintergrund)';
+    state.mbFailed = false;
+    state.baseKey = null;
+    if (state.base === 'openaip') setBase('openaip');
+    setStatus(k ? 'Mapbox-Token gespeichert. Der Hintergrund der Luftfahrtkarte ist jetzt Mapbox.' : 'Mapbox-Token entfernt. Der Hintergrund ist wieder die CARTO-Karte.');
+  };
+  document.getElementById('mbSave').addEventListener('click', saveMbKey);
+  mbEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveMbKey(); });
+  if (localStorage.getItem('querschnitt.mbKey')) mbEl.placeholder = 'Mapbox-Token gespeichert';
   // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
   const settingsEl = document.querySelector('details.settings');
   if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
