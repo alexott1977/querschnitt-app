@@ -946,7 +946,7 @@ function cloudTexture(sd, g) {
   // Zeile -> fraktionaler Höhenindex
   const riOf = new Float32Array(H);
   for (let y = 0; y < H; y++) {
-    const z = (1 - ((y / dpr) - g.padT) / g.H) * ALT_MAX_M;
+    const z = (1 - ((y / dpr) - g.padT) / g.H) * ALT_MAX_M / V3_VEX;
     riOf[y] = clamp(z / ALT_STEP_M, 0, ROWS - 1);
   }
   const at = (ri, jf) => {
@@ -1489,7 +1489,7 @@ function initZoom() {
     const L = state.layout;
     if (!L || !L.H) return;
     const y = clientY - c.getBoundingClientRect().top;
-    const m = (1 - (y - L.padT) / L.H) * ALT_MAX_M;
+    const m = (1 - (y - L.padT) / L.H) * ALT_MAX_M / V3_VEX;
     const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, 25000);
     el.alt.value = String(ft);
     localStorage.setItem('querschnitt.alt', el.alt.value);
@@ -2144,7 +2144,8 @@ function drawSection(opts = {}) {
   const xOf = (s) => padL + ((s - vA) / len) * W;
   state.layout = { padL, W, padT, H };
   updateZoomInfo();
-  const yOf = (m) => padT + (1 - m / ALT_MAX_M) * H;
+  // Gleiche Überhöhung wie in der 3D-Ansicht: Höhen werden mit V3_VEX gestreckt, die Beschriftung bleibt real
+  const yOf = (m) => padT + (1 - (m * V3_VEX) / ALT_MAX_M) * H;
   const planFt = Number(el.alt.value);
   const planM = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M : NaN;
   const tas = Math.max(30, Number(el.tas.value) || 120);
@@ -2195,14 +2196,14 @@ function drawSection(opts = {}) {
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = '#dbe6f5';
-  for (let ft = 0; ft <= 25000; ft += 5000) {
+  for (let ft = 0; ft <= 25000 / V3_VEX; ft += 5000) {
     const y = yOf(ft / FT_PER_M);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
     ctx.fillText(narrow ? `${ft / 1000}k` : `${fmtInt(ft)} ft`, padL - 6, y + 4);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = '#9fb3d1';
-  for (let m = 0; m <= 7500; m += 1500) ctx.fillText(narrow ? fmtInt(m) : `${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
+  for (let m = 0; m <= 7500 / V3_VEX; m += 1500) ctx.fillText(narrow ? fmtInt(m) : `${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
   ctx.restore();
 
   // Ab hier nur innerhalb des Diagramms zeichnen (Zoom schneidet links und rechts ab)
@@ -2351,8 +2352,8 @@ function drawSection(opts = {}) {
     const hg = getHg(sd);
     // Abstand so waehlen, dass die Barben sich nicht ueberlappen (ca. 56 px horizontal, 46 px vertikal)
     const sStep = Math.max(1, Math.round(56 / (W / N)));
-    const rowM = Math.max(ALT_STEP_M, Math.ceil((46 * ALT_MAX_M / H) / ALT_STEP_M) * ALT_STEP_M);
-    for (let z = 300; z < ALT_MAX_M; z += rowM) {
+    const rowM = Math.max(ALT_STEP_M, Math.ceil((46 * ALT_MAX_M / (H * V3_VEX)) / ALT_STEP_M) * ALT_STEP_M);
+    for (let z = 300; z < ALT_MAX_M / V3_VEX; z += rowM) {
       const i = Math.round(z / ALT_STEP_M);
       if (i >= ROWS) break;
       for (let j = 0; j < N; j += sStep) {
