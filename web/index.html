@@ -1656,6 +1656,7 @@ async function loadData(force = false) {
 }
 
 function init() {
+  // Standardroute EDMG LIPB, wenn noch keine gespeichert ist
   el.route.value = localStorage.getItem('querschnitt.route') || 'EDMG LIPB';
   el.alt.value = localStorage.getItem('querschnitt.alt') || '7500';
   el.tas.value = localStorage.getItem('querschnitt.tas') || '120';
@@ -1709,7 +1710,16 @@ function init() {
     if (open && state.route) renderLegend(stepData(state.stepIdx));
   });
   el.gps.addEventListener('click', toggleGps);
-  el.refresh.addEventListener('click', () => loadData(true));
+  // „Daten“: die ganze Seite neu laden. Zwischenspeicher der App (Service Worker, Caches) werden geleert,
+  // das Wetterpaket bleibt lokal erhalten und wird danach neu geprüft.
+  el.refresh.addEventListener('click', async () => {
+    setStatus('Seite wird komplett neu geladen …');
+    try {
+      if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+      if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    } catch (e) { /* ohne Zwischenspeicher trotzdem neu laden */ }
+    location.replace(`${location.pathname}?neu=${Date.now()}`);
+  });
   new ResizeObserver(() => drawSection()).observe(el.chart);
   window.addEventListener('online', () => loadData(false));
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
