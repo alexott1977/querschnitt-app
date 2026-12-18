@@ -88,6 +88,9 @@
     .me-dot.h::before { content: ""; position: absolute; left: 4px; top: -12px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #ffeb3b; }
     .wp-label { background: rgba(7,13,28,.85); color: #fff; border: 1px solid #e040fb; border-radius: 6px; font-weight: 800; font-size: 12px; padding: 1px 5px; box-shadow: none; }
     .wp-label::before { display: none; }
+    .wp-handle-wrap { background: none; border: 0; }
+    .wp-handle { width: 30px; height: 30px; border-radius: 50%; background: rgba(224,64,251,.35); border: 2px solid #e040fb; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
+    .wp-handle::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #e040fb; border: 2px solid #fff; }
   </style>
 </head>
 <body>
@@ -143,7 +146,7 @@
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis, ohne Sichtweite. Niederschlag ist im Datenpaket nicht enthalten.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis, ohne Sichtweite. Niederschlag ist im Datenpaket nicht enthalten.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -1395,12 +1398,23 @@ function drawRouteOnMap() {
   state.routeLayer.clearLayers();
   const latlngs = state.route.samples.map((p) => [p.lat, p.lon]);
   L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95 }).addTo(state.routeLayer);
-  for (const wp of state.route.waypoints) {
-    L.circleMarker([wp.lat, wp.lon], {
-      renderer: state.canvasRenderer, radius: 6, weight: 2, color: '#fff', fillColor: '#e040fb', fillOpacity: 1,
-    }).bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -6] })
+  // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
+  state.route.waypoints.forEach((wp, k) => {
+    const icon = L.divIcon({ className: 'wp-handle-wrap', html: '<div class="wp-handle"></div>', iconSize: [30, 30], iconAnchor: [15, 15] });
+    const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, title: `${wp.code}: verschieben` })
+      .bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
-  }
+    m.on('dragend', () => {
+      const ll = m.getLatLng();
+      const tokens = state.route.tokens.slice();
+      tokens[k] = `${ll.lat.toFixed(4)},${ll.lng.toFixed(4)}`;
+      // Nach dem Ziehen bleibt die Kartenansicht stehen, sie springt nicht zurück
+      state.noFit = true;
+      setTokens(tokens);
+      state.noFit = false;
+    });
+  });
+  if (state.noFit) return;
   state.map.fitBounds(L.latLngBounds(latlngs), { padding: [30, 30], maxZoom: 9 });
 }
 
