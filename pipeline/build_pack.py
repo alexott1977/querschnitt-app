@@ -73,6 +73,7 @@ SURFACE_VARS = [
     ("RH2M", "RELHUM_2M", "%"),    # relative Feuchte in 2 m: Nebel- und Dunstneigung
 ]
 NEAREST_VARS = {"WW"}  # Wettercodes nicht mitteln, sondern den naechsten ICON-Punkt nehmen
+OPTIONAL_VARS = {"WW"}  # fehlt bei manchen Schritten; dann ohne Wetter-Anzeige fuer diesen Schritt
 
 DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf
 DEFAULT_STEP_DEG = 0.1    # grobes Gitter, ca. 11 km
@@ -374,8 +375,15 @@ def build(args: argparse.Namespace) -> None:
                 add("W", f"W|{step}|{h}", step, h, w_heights[hi], "m/s", "coarse", "u16")
             for name, dwd_var, unit in SURFACE_VARS:
                 ii, ww = (idx_n, w_n) if name in NEAREST_VARS else (idx_c, w_c)
+                try:
+                    values = native(surface_url(dwd_var, run, step))
+                except FileNotFoundError:
+                    if name in OPTIONAL_VARS:  # z. B. WW gibt es beim Analysezeitpunkt (+0 h) nicht
+                        log(f"  {name} fuer +{step} h nicht vorhanden, ausgelassen")
+                        continue
+                    raise
                 add(name, f"{name}|{step}|-", step, None,
-                    regrid(native(surface_url(dwd_var, run, step)), ii, ww), unit, "coarse", "u16")
+                    regrid(values, ii, ww), unit, "coarse", "u16")
             log(f"  Segelflug-Felder Schritt +{step} h fertig")
 
     # Bytes schreiben; jedes Feld beginnt auf gerader Byte-Position
