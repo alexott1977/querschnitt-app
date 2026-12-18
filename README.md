@@ -1,10 +1,14 @@
-# Querschnitt Offline (v0.1, Motorflug)
+# Querschnitt Offline (v0.4)
 
 Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer ICAO-Route im Alpenraum.
 
+- **Karte:** Route, Wegpunkte und Flugplätze auf einer topografischen Karte (OpenTopoMap). Klick auf einen Flugplatz hängt ihn an die Route an.
 - **Wetter:** DWD ICON-D2 (2,2 km), Pakete werden per GitHub Actions alle 6 h neu gebaut.
-- **Offline:** Das Datenpaket wird im Browser gespeichert (IndexedDB). Die App-Oberfläche liegt im Service-Worker-Cache.
-- **GPS:** Live-Position wird als Marker auf dem Profil angezeigt (nur bei geöffneter App).
+- **Offline:** Das Datenpaket wird im Browser gespeichert (IndexedDB). Die App-Oberfläche liegt im Service-Worker-Cache. Die Karte braucht Internet, die Kacheln werden nicht offline gespeichert.
+- **GPS:** Position als Marker auf Karte und Profil, mit Abstand zur Route, Anteil der Strecke und Höhe über Gelände (wenn das Gerät eine Höhe liefert).
+- **Plan-Höhe:** Gestrichelte Linie im Profil. Rote Punkte zeigen, wo das Gelände weniger als 1000 ft darunter liegt.
+- **Wolken:** Wolkenkörper aus Basis und Obergrenze des Modells, die Deckung bestimmt die Helligkeit.
+- **Gipfelhöhen** stehen im Profil an den Gipfeln.
 - **Motorflug-Ebenen:** Wind (mit Wind entlang der Strecke), Feuchte/Wolken, Vereisungs-Indikator, Windscherung.
 - **Segelflug-Ebenen:** Vertikalwind in m/s (Steigen/Sinken, bis ca. 6,4 km MSL), Wind, Feuchte. Dazu Wolkenbasis und -obergrenze aus ICON-D2 sowie die Bewölkung an den Wegpunkten.
 - **Gleitschirm-Ebenen:** Hangaufwind (Schätzung aus Wind und Hangneigung, nur bis 1000 m über Gelände), Thermik (wie Segelflug), Wind. Die Hangneigung kommt aus den ICON-D2-Geländehöhen auf einem feinen Gitter (0,025°, ca. 2,8 km).
@@ -14,7 +18,9 @@ Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer ICAO-Route i
 ```
 pipeline/build_pack.py     lädt ICON-D2 vom DWD, dekodiert GRIB2, schreibt das Paket
 pipeline/requirements.txt  Python-Abhängigkeiten
-web/                       die PWA (index.html, app.js, sw.js, Manifest)
+web/index.html             die PWA: Oberfläche und App-Logik in einer Datei
+web/sw.js                  Service Worker (Offline-Shell)
+web/vendor/leaflet/        Kartenbibliothek Leaflet 1.9.4 (BSD-2-Clause, Lizenz liegt bei)
 web/data/                  wird vom Build erzeugt (nicht im Repo)
 .github/workflows/         Cron-Job: Paket bauen und auf GitHub Pages veröffentlichen
 ```
@@ -60,6 +66,8 @@ Dann `http://localhost:8000` öffnen. Schnelltest mit weniger Daten: `--steps 0,
 - **Hangaufwind-Grenzen:** Hangneigung aus ICON-D2 (2,2 km Modell) glättet Gipfel und schmale Kämme. Die Schätzung beschreibt Hänge im Maßstab von einigen Kilometern, nicht einzelne Gipfel. Der Wind stammt aus den Druckflächen 850 hPa und 700 hPa. Bei Hängen unter ca. 1500 m MSL liefert das Modell eher den Wind über der Ebene.
 - **Nicht enthalten:** Luftraum (Datenquelle und Lizenz noch zu klären), Startplätze.
 - **Datenmenge:** Ein Paket ist ca. 5,9 MB, dazu kommen rund 450 DWD-Dateien pro Lauf im Build (ca. 4 Minuten).
-- **Noch nicht auf GitHub getestet:** Der Build wurde lokal mit einem Lauf gegen den DWD getestet. Workflow und Pages-Deployment sind noch nicht ausprobiert.
+- **Karte:** OpenTopoMap verlangt eine faire Nutzung. Bei sehr vielen Aufrufen sollte man auf eine eigene Kachelquelle wechseln. Die Kacheln werden nicht offline gespeichert.
+- **Gelände-Lizenz:** Die Karte nennt OpenStreetMap und SRTM (CC-BY-SA). Diese Angabe muss in der App stehen bleiben.
+- **GPS im Test:** Die Anzeige wurde mit simulierten Positionen geprüft. Ein echter GPS-Test am Gerät steht noch aus.
 - **Keine offizielle Quelle:** Die App ersetzt kein amtliches Briefing und keine NOTAM-Prüfung.
 - **iOS:** GPS funktioniert nur bei geöffneter App. iOS kann Speicher von Web-Apps löschen, wenn er knapp wird.
