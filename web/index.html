@@ -69,6 +69,7 @@
     .sw .rampw { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(240,246,255,0), #f0f6ff); }
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
+    .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
     .sw .rdot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; border: 2px solid #111; }
@@ -127,6 +128,7 @@
       <option value="topo">Topo (OpenTopoMap)</option>
       <option value="openaip">Luftfahrt (OpenAIP)</option>
     </select></label>
+    <label><input id="asOn" type="checkbox"> Lufträume</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
       <button id="oaSave" type="button">Speichern</button>
@@ -465,6 +467,7 @@ function runRoute() {
     drawRouteOnMap();
     drawSection();
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
+    loadAirspaces();
   } catch (e) {
     setStatus(e.message, true);
   }
@@ -974,6 +977,181 @@ function tag(ctx, l1, l2, x, y, color) {
   ctx.restore();
 }
 
+/* ---------- Lufträume (openAIP Core-API, mit eigenem Schlüssel direkt aus dem Browser) ---------- */
+// Ungefähre Länderrechtecke (lat min, lat max, lon min, lon max): nur Länder laden, die die Route berühren
+const AS_COUNTRY_BOX = {
+  DE: [47.2, 55.1, 5.8, 15.1], AT: [46.3, 49.1, 9.5, 17.2], CH: [45.8, 47.9, 5.9, 10.6], IT: [36.6, 47.1, 6.6, 18.6],
+  FR: [41.3, 51.1, -5.2, 9.6], SI: [45.4, 46.9, 13.3, 16.6], LI: [47.0, 47.3, 9.4, 9.7], CZ: [48.5, 51.1, 12.1, 18.9],
+};
+// Farbe nach ICAO-Luftraumklasse: A–C rot, D orange, E gelb, F/G grün, sonst blaugrau
+const AS_CLASS_COL = { 0: [230, 60, 60], 1: [230, 60, 60], 2: [240, 100, 50], 3: [255, 150, 40], 4: [255, 220, 60], 5: [90, 200, 120], 6: [90, 200, 120] };
+const AS_DEFAULT_COL = [130, 160, 205];
+let asBusy = false, asPending = false;
+
+// openAIP-Höhenangabe in m: Einheit 0 = m, 1 = ft, 6 = Flugfläche; Bezug 0 = Gelände (über Grund)
+function asToM(lim) {
+  if (!lim || !Number.isFinite(lim.value)) return null;
+  let m;
+  if (lim.unit === 6) m = (lim.value * 100) / FT_PER_M;
+  else if (lim.unit === 1) m = lim.value / FT_PER_M;
+  else if (lim.unit === 0) m = lim.value;
+  else return null;
+  return { m, agl: lim.referenceDatum === 0 };
+}
+
+function parseAirspace(it) {
+  const lo = asToM(it.lowerLimit), hi = asToM(it.upperLimit);
+  if (!lo || !hi || !it.geometry || it.geometry.type !== 'Polygon') return null;
+  // Informationsgebiete (FIR, UIR, Fluginformationsdienst) sind keine Sperr- oder Lufträume zum Ausweichen
+  const name = it.name || '';
+  if (it.type === 10 || it.type === 11 || /(^|\s)(FIR|UIR|FIS)(\s|$)/.test(name)) return null;
+  const ring = it.geometry.coordinates[0];
+  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+  for (const [x, y] of ring) {
+    minLon = Math.min(minLon, x); maxLon = Math.max(maxLon, x);
+    minLat = Math.min(minLat, y); maxLat = Math.max(maxLat, y);
+  }
+  return { name: name || 'Luftraum', type: it.type, cls: it.icaoClass, lo, hi, ring, bbox: [minLat, maxLat, minLon, maxLon] };
+}
+
+// Punkt-im-Polygon (Strahlverfahren); Koordinaten als [lon, lat]
+function pointInRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+    const [xi, yi] = ring[i], [xk, yk] = ring[k];
+    if ((yi > y) !== (yk > y) && x < ((xk - xi) * (y - yi)) / (yk - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
+function routeBox() {
+  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+  for (const p of state.route.samples) {
+    minLat = Math.min(minLat, p.lat); maxLat = Math.max(maxLat, p.lat);
+    minLon = Math.min(minLon, p.lon); maxLon = Math.max(maxLon, p.lon);
+  }
+  return [minLat, maxLat, minLon, maxLon];
+}
+
+// Lufträume, die die Route schneiden, mit den Stützpunkten darin (einmal je Route berechnet)
+function asRouteHits() {
+  if (state.asHits && state.asHitsRoute === state.route) return state.asHits;
+  const sm = state.route.samples;
+  const [minLat, maxLat, minLon, maxLon] = routeBox();
+  const m = 0.15;
+  const list = [];
+  for (const a of state.airspacesAll || []) {
+    const b = a.bbox;
+    if (b[1] < minLat - m || b[0] > maxLat + m || b[3] < minLon - m || b[2] > maxLon + m) continue;
+    const idx = [];
+    for (let j = 0; j < sm.length; j++) {
+      const p = sm[j];
+      if (p.lat < b[0] || p.lat > b[1] || p.lon < b[2] || p.lon > b[3]) continue;
+      if (pointInRing(p.lon, p.lat, a.ring)) idx.push(j);
+    }
+    if (idx.length) list.push({ a, idx });
+  }
+  state.asHits = list;
+  state.asHitsRoute = state.route;
+  return list;
+}
+
+// Lufträume laden: pro Land einmal (dann bleibt es im Speicher), nur für Länder, die die Route berühren
+async function loadAirspaces() {
+  const key = localStorage.getItem('querschnitt.oaKey');
+  if (!key || !state.route || state.asOn === false) return;
+  if (asBusy) { asPending = true; return; }
+  state.asCountry = state.asCountry || {};
+  const need = countriesFor(routeBox()).filter((c) => !state.asCountry[c]);
+  if (need.length) {
+    asBusy = true;
+    setStatus('Lufträume werden geladen …');
+    try {
+      for (const c of need) {
+        const items = [];
+        for (let p = 1; p <= 8; p++) {
+          const r = await fetch(`https://api.core.openaip.net/api/airspaces?limit=1000&page=${p}&country=${c}&apiKey=${encodeURIComponent(key)}`);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const d = await r.json();
+          for (const it of d.items || []) { const a = parseAirspace(it); if (a) items.push(a); }
+          if (!d.nextPage) break;
+        }
+        state.asCountry[c] = items;
+      }
+    } catch (e) {
+      setStatus(`Lufträume konnten nicht geladen werden (${e.message}). Schlüssel und Verbindung prüfen.`, true);
+      return;
+    } finally {
+      asBusy = false;
+    }
+  }
+  if (asPending) { asPending = false; loadAirspaces(); return; }
+  state.airspacesAll = Object.values(state.asCountry).flat();
+  state.asHits = null;
+  drawSection();
+  const n = asRouteHits().length;
+  setStatus(`${n} Luftraum${n === 1 ? '' : 'räume'} entlang der Route gefunden.`);
+}
+
+function countriesFor(box) {
+  const m = 0.2;
+  return Object.keys(AS_COUNTRY_BOX).filter((c) => {
+    const b = AS_COUNTRY_BOX[c];
+    return !(b[1] < box[0] - m || b[0] > box[1] + m || b[3] < box[2] - m || b[2] > box[3] + m);
+  });
+}
+
+// Luftraum-Bänder im Querschnitt: von Untergrenze bis Obergrenze, nur wo die Route hindurchführt
+function drawAirspaces(ctx, sd, xOf, yOf, samples, planM) {
+  const hits = asRouteHits();
+  const onPlan = [];
+  ctx.save();
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  for (const { a, idx } of hits) {
+    const lowAt = (j) => (a.lo.agl ? sd.terrain[j] + a.lo.m : a.lo.m);
+    const highAt = (j) => (a.hi.agl ? sd.terrain[j] + a.hi.m : a.hi.m);
+    const runs = [];
+    let run = [];
+    for (const j of idx) {
+      if (run.length && j !== run[run.length - 1] + 1) { runs.push(run); run = []; }
+      run.push(j);
+    }
+    if (run.length) runs.push(run);
+    const col = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
+    let conflict = false;
+    for (const r of runs) {
+      ctx.beginPath();
+      r.forEach((j, k) => {
+        const x = xOf(samples[j].s), y = yOf(highAt(j));
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      for (let k = r.length - 1; k >= 0; k--) {
+        const j = r[k];
+        ctx.lineTo(xOf(samples[j].s), yOf(lowAt(j)));
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},0.22)`;
+      ctx.fill();
+      const onRun = Number.isFinite(planM) && r.some((j) => planM >= lowAt(j) && planM <= highAt(j));
+      if (onRun) conflict = true;
+      ctx.strokeStyle = onRun ? '#ffffff' : `rgba(${col[0]},${col[1]},${col[2]},0.85)`;
+      ctx.lineWidth = onRun ? 2.5 : 1;
+      ctx.stroke();
+      if (r.length >= 5) {
+        const mid = r[Math.floor(r.length / 2)];
+        const label = a.name.length > 26 ? `${a.name.slice(0, 25)}…` : a.name;
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillText(label, xOf(samples[mid].s), yOf(highAt(mid)) + 13);
+      }
+    }
+    if (conflict) onPlan.push(a);
+  }
+  ctx.restore();
+  state.asOnPlan = onPlan;
+}
+
 // Fraktionaler Stützpunkt-Index zu einer Strecke in km (Binärsuche)
 function sFrac(s) {
   const sm = state.route.samples;
@@ -1191,6 +1369,10 @@ function drawSection() {
   ctx.lineWidth = 1.5;
   ctx.stroke(edge);
 
+  // Lufträume (nur mit openAIP-Schlüssel und eingeschaltet)
+  state.asOnPlan = [];
+  if (state.asOn !== false && state.airspacesAll) drawAirspaces(ctx, sd, xOf, yOf, samples, planM);
+
   // Gipfelhoehen
   const peaks = [];
   for (let j = 2; j < N - 2; j++) {
@@ -1365,6 +1547,9 @@ function renderLegend(sd) {
   rows.push(row('<i class="terr"></i>', 'Gelände, braun: Höhe aus dem Datenpaket. Die Zahlen sind Gipfelhöhen'));
   rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL'));
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
+  if (state.asOn !== false && state.airspacesAll) {
+    rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin'));
+  }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der Wolkenschicht über dem Meeresspiegel'));
   if (sd.soar) {
@@ -1426,6 +1611,16 @@ function updateInfo(sd, eta) {
       return `${wp.code} ${Number.isFinite(v) ? Math.round(v) + ' %' : 'k. A.'}`;
     });
     lines.push(`Bewölkung an Wegpunkten  ${cloudAt.join(' · ')}`);
+  }
+  if (state.asOn !== false) {
+    if (!state.airspacesAll) {
+      lines.push(localStorage.getItem('querschnitt.oaKey') ? 'Luftraum: wird geladen …' : 'Luftraum: braucht den openAIP-Schlüssel (oben eintragen)');
+    } else if (state.asOnPlan && state.asOnPlan.length) {
+      const names = state.asOnPlan.map((a) => a.name).join(', ');
+      lines.push(`Luftraum auf Plan-Höhe: ${names}  ⚠ vorher Freigabe und NOTAM prüfen`);
+    } else {
+      lines.push('Luftraum auf Plan-Höhe: keiner auf der Strecke (Angaben ohne Gewähr)');
+    }
   }
   const g = state.gpsInfo;
   if (g) {
@@ -1678,6 +1873,15 @@ function init() {
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); });
   initZoom();
+  // Lufträume: standardmäßig an; Schalter merkt sich die Wahl
+  state.asOn = localStorage.getItem('querschnitt.asOn') !== '0';
+  const asCb = document.getElementById('asOn');
+  asCb.checked = state.asOn;
+  asCb.addEventListener('change', () => {
+    state.asOn = asCb.checked;
+    localStorage.setItem('querschnitt.asOn', state.asOn ? '1' : '0');
+    if (state.asOn) loadAirspaces(); else drawSection();
+  });
   el.base.addEventListener('change', () => {
     // Steht schon ein Schlüssel im Feld, wird er beim Wechsel auf Luftfahrt gleich übernommen
     if (el.base.value === 'openaip' && el.oaKey.value.trim() && !localStorage.getItem('querschnitt.oaKey')) {
@@ -1692,6 +1896,7 @@ function init() {
     el.base.value = 'openaip';
     setBase('openaip');
     setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
+    loadAirspaces();
   };
   el.oaSave.addEventListener('click', saveOaKey);
   el.oaKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveOaKey(); });
