@@ -68,6 +68,14 @@
     .sw .arrow { font-weight: 800; font-size: 14px; }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
+    .sw .rdot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; border: 2px solid #111; }
+    .lblock { grid-column: 1 / -1; margin: 6px 0; color: #d4def0; }
+    .lblock small { color: var(--muted); display: block; margin-top: 4px; }
+    table.fcat { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 12px; }
+    table.fcat td { padding: 4px 6px; vertical-align: top; border-top: 1px solid #1e2c52; }
+    table.fcat td:first-child { width: 22px; padding-left: 0; }
+    table.fcat td:nth-child(2) { white-space: nowrap; padding-right: 10px; }
+    table.fcat i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-top: 1px; }
     .steps { display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px 4px; }
     .steps button { flex: 0 0 auto; text-align: center; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.2; }
     .steps button span { display: block; color: var(--muted); font-size: 11px; }
@@ -1222,12 +1230,20 @@ function renderLegend(sd) {
   const mode = el.mode.value;
   const row = (sw, label) => `<div class="lrow"><span class="sw">${sw}</span><span>${label}</span></div>`;
   const rows = [];
-  rows.push(row('<i class="terr"></i>', 'Gelände'));
-  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe'));
-  rows.push(row('<i class="cloudsw"></i>', 'Wolken (weiß, aus Feuchte ab 80 %)'));
-  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis'));
+  rows.push(row('<i class="terr"></i>', 'Gelände, braun: Höhe aus dem Datenpaket. Die Zahlen sind Gipfelhöhen'));
+  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL'));
+  rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
+  rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
+  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der Wolkenschicht über dem Meeresspiegel'));
   if (sd.soar) {
-    rows.push(row(`<span class="sw"><i style="background:${FLIGHT_COLORS.VFR}"></i><i style="background:${FLIGHT_COLORS.MVFR}"></i><i style="background:${FLIGHT_COLORS.IFR}"></i><i style="background:${FLIGHT_COLORS.LIFR}"></i></span>`, 'Flugkategorie grün VFR · blau MVFR · rot IFR · magenta LIFR (Schätzung)'));
+    rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken über Gelände; ohne Sichtweite und Niederschlag)
+      <table class="fcat">
+        <tr><td><i style="background:${FLIGHT_COLORS.VFR}"></i></td><td><b>VFR</b> grün</td><td>Untergrenze über 3000 ft oder keine Wolke. Sichtflug ist gut möglich.</td></tr>
+        <tr><td><i style="background:${FLIGHT_COLORS.MVFR}"></i></td><td><b>MVFR</b> blau</td><td>Untergrenze 1000 bis 3000 ft. Sichtflug eingeschränkt, Strecke genau planen.</td></tr>
+        <tr><td><i style="background:${FLIGHT_COLORS.IFR}"></i></td><td><b>IFR</b> rot</td><td>Untergrenze 500 bis 999 ft. Nur mit Instrumentenflug-Berechtigung und passender Ausrüstung.</td></tr>
+        <tr><td><i style="background:${FLIGHT_COLORS.LIFR}"></i></td><td><b>LIFR</b> magenta</td><td>Untergrenze unter 500 ft. Sehr tief, Sichtflug praktisch ausgeschlossen.</td></tr>
+      </table>
+      <small>Maßgeblich bleibt das amtliche Briefing (METAR, TAF, Sichtweite und NOTAM).</small></div>`);
   }
   if (state.pos) rows.push(row('<i class="dot"></i>', 'Deine Position'));
   const L = state.layer;
