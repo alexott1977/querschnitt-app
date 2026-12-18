@@ -67,7 +67,12 @@ SOAR_MODEL_LEVELS = list(range(24, 67, 2))  # ICON-Modellebenen 24..66 (1 = oben
 HHL_LEVELS = list(range(24, 67))            # Hoehen der Ebenengrenzen (1 = oben)
 HEIGHTS_M = list(range(500, 7001, 500))     # Hoehen ueber MSL im Paket
 # 2D-Felder: (interner Name, Ordnername bei DWD, Einheit)
-SURFACE_VARS = [("HBAS", "HBAS_SC", "m"), ("HTOP", "HTOP_SC", "m"), ("CLCT", "CLCT", "%")]
+SURFACE_VARS = [
+    ("HBAS", "HBAS_SC", "m"), ("HTOP", "HTOP_SC", "m"), ("CLCT", "CLCT", "%"),
+    ("WW", "WW", "Code"),          # Wetter: WMO-Code (Regen, Schnee, Nebel, Gewitter)
+    ("RH2M", "RELHUM_2M", "%"),    # relative Feuchte in 2 m: Nebel- und Dunstneigung
+]
+NEAREST_VARS = {"WW"}  # Wettercodes nicht mitteln, sondern den naechsten ICON-Punkt nehmen
 
 DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf
 DEFAULT_STEP_DEG = 0.1    # grobes Gitter, ca. 11 km
@@ -302,6 +307,7 @@ def build(args: argparse.Namespace) -> None:
         src_lon = decode_grib(surface_url("CLON", run, 0), tmp)
         idx_c, w_c = make_weights(src_lat, src_lon, lat_c, lon_c)
         idx_f, w_f = make_weights(src_lat, src_lon, lat_f, lon_f)
+        idx_n, w_n = make_weights(src_lat, src_lon, lat_c, lon_c, k=1)  # naechster Punkt
         log(f"ICON-Punkte: {src_lat.size}, grobes Gitter: {len(lat_c) * len(lon_c)}, "
             f"feines Gitter: {len(lat_f) * len(lon_f)}")
 
@@ -365,8 +371,9 @@ def build(args: argparse.Namespace) -> None:
             for hi, h in enumerate(HEIGHTS_M):
                 add("W", f"W|{step}|{h}", step, h, w_heights[hi], "m/s", "coarse", "u16")
             for name, dwd_var, unit in SURFACE_VARS:
+                ii, ww = (idx_n, w_n) if name in NEAREST_VARS else (idx_c, w_c)
                 add(name, f"{name}|{step}|-", step, None,
-                    regrid(native(surface_url(dwd_var, run, step)), idx_c, w_c), unit, "coarse", "u16")
+                    regrid(native(surface_url(dwd_var, run, step)), ii, ww), unit, "coarse", "u16")
             log(f"  Segelflug-Felder Schritt +{step} h fertig")
 
     # Bytes schreiben; jedes Feld beginnt auf gerader Byte-Position
