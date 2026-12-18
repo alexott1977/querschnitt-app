@@ -1323,8 +1323,9 @@ function setBase(key, initial = false) {
       return;
     }
     cfg = {
-      url: `https://{s}.api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(k)}`,
-      sub: 'abc', max: 14, attr: 'Luftfahrtdaten &copy; openAIP (CC BY-NC 4.0)',
+      // Ohne Subdomain: a./b./c.api.tiles.openaip.net existieren nicht
+      url: `https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(k)}`,
+      sub: '', max: 14, attr: 'Luftfahrtdaten &copy; openAIP (CC BY-NC 4.0)',
     };
   } else {
     el.oaWrap.hidden = true;
@@ -1338,19 +1339,14 @@ function setBase(key, initial = false) {
   if (key === 'openaip') state.oaLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, subdomains: cfg.sub, maxZoom: cfg.max, opacity: 1 }).addTo(state.map);
   localStorage.setItem('querschnitt.base', key);
   if (key === 'openaip') {
-    // Laden die Kacheln nicht, zeigen wir den Grund und fallen auf die Topo-Karte zurueck (statt schwarzer Flaeche)
+    // Fehlende Kacheln melden. Die Topo-Karte bleibt darunter sichtbar.
+    // (Kein fetch-Test mehr: der schlug wegen fehlender CORS-Freigabe fehl, obwohl die Kachel als Bild lädt.)
     let reported = false;
     state.oaLayer.on('tileerror', (e) => {
       if (reported || state.base !== 'openaip') return;
       reported = true;
-      const src = e.tile && e.tile.src;
-      fetch(src, { mode: 'cors' })
-        .then((r) => (r.ok ? null : `HTTP ${r.status}`))
-        .catch(() => 'Verbindung oder Freigabe blockiert')
-        .then((what) => {
-          if (!what) { setStatus('Eine Kachel fehlt. Die Karte bleibt aktiv.'); return; }
-          setStatus(`OpenAIP-Kacheln laden nicht (${what}). Schlüssel prüfen. Die Topo-Karte bleibt sichtbar.`, true);
-        });
+      console.warn('OpenAIP-Kachel nicht geladen:', e.tile && e.tile.src);
+      setStatus('OpenAIP-Kacheln konnten nicht geladen werden. Schlüssel und Internetverbindung prüfen. Die Topo-Karte bleibt sichtbar.', true);
     });
   }
 }

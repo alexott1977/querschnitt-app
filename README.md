@@ -72,7 +72,7 @@ Dann `http://localhost:8000` öffnen. Schnelltest mit weniger Daten: `--steps 0,
 - **Datenmenge:** Ein Paket ist ca. 5,9 MB, dazu kommen rund 450 DWD-Dateien pro Lauf im Build (ca. 4 Minuten).
 - **Karte:** OpenTopoMap verlangt eine faire Nutzung. Bei sehr vielen Aufrufen sollte man auf eine eigene Kachelquelle wechseln. Die Kacheln werden nicht offline gespeichert.
 - **Gelände-Lizenz:** Die Karte nennt OpenStreetMap und SRTM (CC-BY-SA). Diese Angabe muss in der App stehen bleiben.
-- **openAIP:** Die Kachel-Adresse `https://{s}.api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=…` stammt aus Community-Quellen. Die offizielle Dokumentation war beim Bau nicht lesbar und ist nicht geprüft. Der Schlüssel steht in der Adresse, also sichtbar in den Browser-Anfragen. Die Daten sind CC BY-NC 4.0, also nicht kommerziell. Für eine kommerzielle Nutzung braucht es eine andere Lizenz.
+- **openAIP:** Die Kachel-Adresse `https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=…` stammt aus Community-Quellen. Die offizielle Dokumentation war nicht lesbar. Die Adresse liefert mit einem gültigen Schlüssel Bilder (geprüft am Server, Stand v0.6). Die Ebene liegt über der Topo-Karte, weil die openAIP-Kacheln nur Symbole und Lufträume zeigen. Der Schlüssel steht in der Adresse, also sichtbar in den Browser-Anfragen. Die Daten sind CC BY-NC 4.0, also nicht kommerziell. Für eine kommerzielle Nutzung braucht es eine andere Lizenz.
 - **Niederschlag:** nicht im Datenpaket. Der Build holt ihn bisher nicht.
 - **Flugkategorie:** nur geschätzt aus Wolkenbasis und Bedeckung. Sicht und Nebel sind nicht berücksichtigt.
 - **GPS im Test:** Die Anzeige wurde mit simulierten Positionen geprüft. Ein echter GPS-Test am Gerät steht noch aus.
