@@ -54,6 +54,8 @@
     .chartwrap { position: relative; }
     .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
     #map.vector { background: transparent; }
+    .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
+    .suggest button { margin-top: 6px; }
     .wxsw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; }
     .visbar { display: inline-block; width: 14px; height: 6px; vertical-align: middle; background: linear-gradient(90deg, #e53935 0 33%, #ff9800 33% 66%, #ffeb3b 66%); }
     .wp-handle-wrap.ghost .wp-handle { opacity: 0.7; border-style: dashed; }
@@ -136,7 +138,7 @@
     </select></label>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
     <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
-    <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Gewitter, Sicht</label>
+    <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Gewitter, Sicht, Föhn</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
       <button id="oaSave" type="button">Speichern</button>
@@ -154,8 +156,10 @@
     <button id="zOut" type="button" aria-label="Herauszoomen">−</button>
     <button id="zIn" type="button" aria-label="Hineinzoomen">+</button>
     <button id="zAll" type="button">Ganze Strecke</button>
+    <button id="suggest" type="button">Flughöhe vorschlagen</button>
     <span id="zInfo"></span>
   </div>
+  <div id="suggestOut" class="suggest" hidden></div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
@@ -428,6 +432,63 @@ function visibilityM(code, rh) {
 }
 const WX_LABEL = { nebel: 'Nebel', dunst: 'Dunst', regen: 'Regen', schnee: 'Schnee', gewitter: 'Gewitter' };
 const WX_COLOR = { nebel: 'rgba(200,210,220,0.5)', regen: 'rgba(110,180,255,0.9)', schnee: 'rgba(245,250,255,0.95)', gewitter: 'rgba(255,214,0,0.95)' };
+// Oberkante der Niederschlagssäule je Stützpunkt (m MSL): Wolkenbasis, sonst 1500 m über Gelände
+function precipTopM(sd, j) {
+  const cb = cloudBT(sd).base[j];
+  return Number.isFinite(cb) && cb > sd.terrain[j] + 100 ? cb : sd.terrain[j] + 1500;
+}
+
+// Föhn-Verdacht je Stützpunkt: starker Wind (ab 12 m/s in 850 hPa), der den Hang hinabweht
+function foehnFlags(sd) {
+  if (sd.foehn) return sd.foehn;
+  const out = new Uint8Array(sd.N);
+  const li = state.manifest.levels_pa.indexOf(85000);
+  if (li >= 0 && sd.hang && sd.hang[0] && sd.vals.U[li] && sd.vals.V[li]) {
+    const U = sd.vals.U[li], V = sd.vals.V[li], up = sd.hang[0].v;
+    for (let j = 0; j < sd.N; j++) {
+      if (Number.isFinite(up[j]) && up[j] < -2 && Math.hypot(U[j], V[j]) >= 12) out[j] = 1;
+    }
+  }
+  sd.foehn = out;
+  return out;
+}
+
+// Vorschlag für die Flughöhe: schnellste wolkenfreie Höhe mit Abstand zum Gelände,
+// Strafen für Wetter, schlechte Sicht und geringen Abstand
+function suggestAltitude(sd) {
+  const N = sd.N, samples = state.route.samples;
+  const tas = Math.max(30, Number(el.tas.value) || 120);
+  const cs = cloudStrength(sd);
+  const maxTerr = Math.max(...sd.terrain);
+  const minFt = Math.ceil((maxTerr * FT_PER_M + 1000) / 500) * 500;
+  const maxFt = Math.min(18000, Math.floor(ALT_MAX_M * FT_PER_M / 500) * 500);
+  let best = null;
+  for (let ft = minFt; ft <= maxFt; ft += 500) {
+    const planM = ft / FT_PER_M;
+    const i = Math.round(planM / ALT_STEP_M);
+    if (i < 0 || i >= ROWS) continue;
+    let minAgl = Infinity, cloudN = 0, wxN = 0, visN = 0;
+    for (let j = 0; j < N; j++) {
+      const gnd = sd.terrain[j];
+      minAgl = Math.min(minAgl, (planM - gnd) * FT_PER_M);
+      if (cs[i * N + j] >= 0.5) cloudN++;
+      if (sd.wx) {
+        const k = wxKind(sd.wx.code[j]);
+        if ((k === 'nebel' && planM < gnd + 300) || ((k === 'regen' || k === 'schnee' || k === 'gewitter') && planM < precipTopM(sd, j))) wxN++;
+        if (sd.wx.vis[j] < 5000) visN++;
+      }
+    }
+    const eta = computeEta(sd, planM, tas);
+    let score = eta.total * 60 + 1000 * cloudN / N + 500 * wxN / N + 100 * visN / N;
+    if (minAgl < 1500) score += (1500 - minAgl) / 100;
+    const ok = minAgl >= 1000 && cloudN === 0;
+    const cand = { ft, minAgl, cloudN, wxN, visN, score, ok, total: eta.total, comp: meanComp(eta.comp) };
+    if (!best || (ok && !best.ok) || (ok === best.ok && score < best.score)) best = cand;
+  }
+  if (best) best.N = N;
+  return best && samples.length ? best : null;
+}
+
 // Farbe der Sichtleiste; null = 10 km und mehr (keine Markierung)
 function visColor(v) { return v < 1000 ? '#e53935' : v < 5000 ? '#ff9800' : v < VIS_CAP_M ? '#ffeb3b' : null; }
 
@@ -1379,7 +1440,23 @@ function updateZoomInfo() {
 function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
-  let drag = null, pinch = null;
+  let drag = null, pinch = null, planDrag = false, planRaf = 0;
+  // Plan-Linie nah am Zeiger? Dann wird die Flughöhe gezogen statt der Ausschnitt verschoben
+  const nearPlan = (e) => {
+    if (state.planY == null) return false;
+    const r = c.getBoundingClientRect();
+    return Math.abs((e.clientY - r.top) - state.planY) <= 14;
+  };
+  const setPlanFromY = (clientY) => {
+    const L = state.layout;
+    if (!L || !L.H) return;
+    const y = clientY - c.getBoundingClientRect().top;
+    const m = (1 - (y - L.padT) / L.H) * ALT_MAX_M;
+    const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, 25000);
+    el.alt.value = String(ft);
+    localStorage.setItem('querschnitt.alt', el.alt.value);
+    if (!planRaf) planRaf = requestAnimationFrame(() => { planRaf = 0; drawSection(); });
+  };
   const fracOf = (clientX) => {
     const L = state.layout;
     if (!L) return 0.5;
@@ -1397,6 +1474,12 @@ function initZoom() {
     c.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX });
     const v = viewNow();
+    if (ptrs.size === 1 && nearPlan(e)) {
+      planDrag = true;
+      drag = null;
+      pinch = null;
+      return;
+    }
     if (ptrs.size === 1) {
       drag = { x: e.clientX, a: v.a, span: v.b - v.a };
       pinch = null;
@@ -1411,6 +1494,7 @@ function initZoom() {
     const p = ptrs.get(e.pointerId);
     if (!p || !state.layout || !state.route) return;
     p.x = e.clientX;
+    if (planDrag && ptrs.size === 1) { setPlanFromY(e.clientY); return; }
     if (ptrs.size === 1 && drag) {
       const sh = -(e.clientX - drag.x) / state.layout.W * drag.span;
       setView(drag.a + sh, drag.a + sh + drag.span);
@@ -1422,7 +1506,8 @@ function initZoom() {
   });
   const end = (e) => {
     ptrs.delete(e.pointerId);
-    if (ptrs.size === 1) {
+    if (ptrs.size === 0) planDrag = false;
+    if (ptrs.size === 1 && !planDrag) {
       const [p] = ptrs.values();
       const v = viewNow();
       drag = { x: p.x, a: v.a, span: v.b - v.a };
@@ -1475,7 +1560,7 @@ function drawSection() {
   const view = state.view && state.view.b > state.view.a ? state.view : { a: 0, b: total };
   const vA = view.a, len = view.b - view.a;
   const xOf = (s) => padL + ((s - vA) / len) * W;
-  state.layout = { padL, W };
+  state.layout = { padL, W, padT, H };
   updateZoomInfo();
   const yOf = (m) => padT + (1 - m / ALT_MAX_M) * H;
   const planFt = Number(el.alt.value);
@@ -1594,11 +1679,21 @@ function drawSection() {
   // Wetter: Nebel als Schicht am Boden, Niederschlag als Säulen von der Wolkenbasis bis zum Boden,
   // Sichtweite als Leiste oben im Diagramm (Schätzung)
   if (state.wxOn !== false && sd.wx) {
-    const bt = cloudBT(sd);
     ctx.save();
     ctx.beginPath();
     ctx.rect(padL, padT, W, H);
     ctx.clip();
+    // Föhn-Verdacht: orange Schicht vom Gelände bis 850 hPa, wo starker Wind den Hang hinabweht
+    if (sd.hang) {
+      const zF = sd.hang[0].z;
+      const fl = foehnFlags(sd);
+      for (let j = 0; j < N - 1; j++) {
+        if (!fl[j] || sd.terrain[j] + 50 > zF) continue;
+        const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+        ctx.fillStyle = 'rgba(255,140,0,0.22)';
+        ctx.fillRect(x0, yOf(zF), x1 - x0 + 0.5, yOf(sd.terrain[j]) - yOf(zF));
+      }
+    }
     for (let j = 0; j < N; j++) {
       const k = wxKind(sd.wx.code[j]);
       if (!k || k === 'dunst') continue;
@@ -1611,9 +1706,7 @@ function drawSection() {
         ctx.fillRect(x0, yOf(top), x1 - x0 + 0.5, yOf(gnd) - yOf(top));
         continue;
       }
-      const cb = bt.base[j];
-      const top = Number.isFinite(cb) && cb > gnd + 100 ? cb : gnd + 1500;
-      const yT = yOf(top), yB = yOf(gnd);
+      const yT = yOf(precipTopM(sd, j)), yB = yOf(gnd);
       ctx.fillStyle = k === 'gewitter' ? 'rgba(255,214,0,0.12)' : k === 'schnee' ? 'rgba(255,255,255,0.10)' : 'rgba(110,180,255,0.12)';
       ctx.fillRect(x0, yT, x1 - x0 + 0.5, yB - yT);
       ctx.strokeStyle = WX_COLOR[k];
@@ -1694,6 +1787,7 @@ function drawSection() {
 
   // Flugweg auf Plan-Hoehe (magenta wie cloudpath), rote Punkte bei weniger als 1000 ft Abstand
   let minAgl = Infinity, minIdx = 0;
+  state.planY = Number.isFinite(planM) ? yOf(planM) : null;
   if (Number.isFinite(planM)) {
     const y = yOf(planM);
     ctx.save();
@@ -1840,7 +1934,7 @@ function renderLegend(sd) {
   const row = (sw, label) => `<div class="lrow"><span class="sw">${sw}</span><span>${label}</span></div>`;
   const rows = [];
   rows.push(row('<i class="terr"></i>', 'Gelände, braun: Höhe aus dem Datenpaket. Die Zahlen sind Gipfelhöhen'));
-  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL'));
+  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL. Die Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern'));
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
   if (state.asOn !== false && state.airspacesAll) {
     rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
@@ -1853,6 +1947,7 @@ function renderLegend(sd) {
     rows.push(row('<i class="wxsw" style="background:rgba(110,180,255,0.9)"></i>', 'Regen: blaue Striche, Säule von der Wolkenbasis bis zum Boden'));
     rows.push(row('<i class="wxsw" style="background:#f5f9ff"></i>', 'Schnee: weiße Punkte in der Säule'));
     rows.push(row('<i class="wxsw" style="background:#ffd600"></i>', 'Gewitter (Modell sagt Gewitter voraus): gelbe Säule mit ⚡'));
+    rows.push(row('<i class="wxsw" style="background:rgba(255,140,0,0.5)"></i>', 'Föhn-Verdacht: orange Schicht über dem Gelände bis rund 1450 m, wo starker Wind (ab 23 kt in 1500 m) den Hang hinabweht. Modellhinweis, kein Beweis: Föhnlage im amtlichen Briefing prüfen'));
     rows.push(row('<i class="visbar"></i>', 'Sichtweite, grobe Schätzung aus Wettercode und Feuchte (ICON-D2 liefert keine Sicht): Leiste oben im Diagramm, rot unter 1 km, orange unter 5 km, gelb unter 10 km. Ohne Farbe: 10 km und mehr'));
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
@@ -2321,6 +2416,34 @@ function init() {
     localStorage.setItem('querschnitt.navOn', state.navOn ? '1' : '0');
     drawNavaids();
     drawSection();
+  });
+  // Flughöhe vorschlagen: zeigt die Empfehlung und übernimmt sie auf Knopfdruck
+  document.getElementById('suggest').addEventListener('click', () => {
+    const out = document.getElementById('suggestOut');
+    const sd = stepData(state.stepIdx);
+    const b = suggestAltitude(sd);
+    out.innerHTML = '';
+    if (!b) { out.textContent = 'Keine Höhe berechnet: Strecke oder Daten fehlen.'; out.hidden = false; return; }
+    const pct = (n) => Math.round((100 * n) / b.N);
+    const head = b.ok
+      ? `Vorschlag: ${flLabel(b.ft)} (${fmtInt(b.ft)} ft)`
+      : `Keine wolkenfreie Höhe mit 1000 ft Abstand gefunden. Beste Kompromisshöhe: ${flLabel(b.ft)} (${fmtInt(b.ft)} ft)`;
+    const detail = `Abstand zum Gelände mindestens ${fmtInt(b.minAgl)} ft · Wolken auf ${pct(b.cloudN)} % der Strecke · Wetter-Einschränkung auf ${pct(b.wxN)} % · Sicht unter 5 km auf ${pct(b.visN)} % · Ø Wind ${b.comp >= 0 ? '+' : ''}${fmtInt(b.comp)} kt · Flugzeit ${hm(b.total)} (Schätzung)`;
+    const p1 = document.createElement('div');
+    p1.innerHTML = `<b>${head}</b>`;
+    const p2 = document.createElement('div');
+    p2.textContent = detail;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = `Auf ${flLabel(b.ft)} setzen`;
+    btn.addEventListener('click', () => {
+      el.alt.value = String(b.ft);
+      localStorage.setItem('querschnitt.alt', el.alt.value);
+      drawSection();
+      setStatus(`Plan-Höhe auf ${flLabel(b.ft)} gesetzt.`);
+    });
+    out.append(p1, p2, btn);
+    out.hidden = false;
   });
   // Wetter-Ebene (Nebel, Niederschlag, Gewitter, Sicht): an oder aus, die Wahl wird gemerkt
   state.wxOn = localStorage.getItem('querschnitt.wxOn') !== '0';
