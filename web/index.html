@@ -182,10 +182,15 @@
     <div class="flyctl">
       <button id="flyPlay" type="button">▶ Abspielen</button>
       <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
+      <select id="flyVex" aria-label="Höhenüberhöhung">
+        <option value="1" selected>Höhen 1×</option>
+        <option value="1.5">Höhen 1,5×</option>
+        <option value="2">Höhen 2×</option>
+      </select>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen 2× überhöht. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
@@ -1581,9 +1586,9 @@ const view3d = {
   ovKey: '', overlayGroup: null, posOverride: false,
 };
 
-// Vertikale Überhöhung: Gelände und Flugzeug werden gleich stark überhöht, damit Berge sichtbar werden.
-// Die Zahlen in der Info-Zeile bleiben real.
-const V3_VEX = 2;
+// Vertikale Überhöhung: Gelände und Flugzeug werden gleich stark überhöht. Standard 1× (realistisch),
+// wählbar im Menü der 3D-Ansicht. Die Zahlen in der Info-Zeile bleiben real.
+let V3_VEX = 1;
 
 function load3d() {
   if (!view3d.loading) {
@@ -1628,7 +1633,7 @@ function render3d() {
 // Höhenfarbe: Grün im Tal, Braun am Hang, Weiß im Hochgebirge
 const H3_RAMP = [[0, [63, 143, 74]], [800, [127, 176, 105]], [1500, [200, 178, 107]], [2500, [138, 109, 75]], [3200, [217, 210, 195]], [4000, [250, 250, 250]]];
 function heightRGB(m) {
-  if (m <= H3_RAMP[0][0]) return H3_RAMP[0][1];
+  if (m <= H3_RAMP[0][0]) return H3_RAMP[0][1].map((c) => c / 255);
   for (let k = 1; k < H3_RAMP.length; k++) {
     if (m <= H3_RAMP[k][0]) {
       const [m0, c0] = H3_RAMP[k - 1], [m1, c1] = H3_RAMP[k];
@@ -1718,11 +1723,14 @@ function buildTerrain(T) {
   const useFine = state.index.has('TERRAIN');
   const arr = useFine ? field('TERRAIN') : field('HSURF');
   const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
-  const nx = Math.min(180, Math.max(2, Math.ceil((lo1 - lo0) / g.dlon)));
-  const ny = Math.min(180, Math.max(2, Math.ceil((la1 - la0) / g.dlat)));
+  // Zweifach unterteilt: die Höhen werden bilinear zwischen den Datenpunkten gelesen, das glättet die Kanten
+  const sub = 2;
+  const nx = Math.min(300, Math.max(2, Math.ceil(((lo1 - lo0) / g.dlon) * sub)));
+  const ny = Math.min(300, Math.max(2, Math.ceil(((la1 - la0) / g.dlat) * sub)));
   const dlat = (la1 - la0) / ny, dlon = (lo1 - lo0) / nx;
   const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
   const col = new Float32Array((nx + 1) * (ny + 1) * 3);
+  const hgt = new Float32Array((nx + 1) * (ny + 1));
   const idx = [];
   for (let j = 0; j <= ny; j++) {
     for (let i = 0; i <= nx; i++) {
@@ -1732,14 +1740,13 @@ function buildTerrain(T) {
       const xz = toXY(lat, lon);
       const k = (j * (nx + 1) + i) * 3;
       pos[k] = xz.x; pos[k + 1] = (m / 1000) * V3_VEX; pos[k + 2] = xz.z;
-      const rgb = heightRGB(m);
-      col[k] = rgb[0]; col[k + 1] = rgb[1]; col[k + 2] = rgb[2];
+      hgt[j * (nx + 1) + i] = m;
     }
   }
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       const a = j * (nx + 1) + i, b = a + 1, c = a + (nx + 1), d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, b, c, b, d, c); // Reihenfolge so, dass die Normalen nach oben zeigen
     }
   }
   const geo = new T.BufferGeometry();
@@ -1747,6 +1754,17 @@ function buildTerrain(T) {
   geo.setAttribute('color', new T.BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  // Farbe nach Höhe, und an steilen Hängen grau-braun wie Fels statt Wiese
+  const nrm = geo.attributes.normal.array;
+  const GREY = [0.47, 0.44, 0.41];
+  for (let q = 0; q < hgt.length; q++) {
+    const rgb = heightRGB(hgt[q]);
+    const rock = clamp((1 - Math.abs(nrm[q * 3 + 1]) - 0.16) / 0.2, 0, 1);
+    col[q * 3] = rgb[0] * (1 - rock) + GREY[0] * rock;
+    col[q * 3 + 1] = rgb[1] * (1 - rock) + GREY[1] * rock;
+    col[q * 3 + 2] = rgb[2] * (1 - rock) + GREY[2] * rock;
+  }
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
   const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
   disposeGroup(v.terrainGroup);
   v.terrainGroup = new T.Group();
@@ -2888,6 +2906,13 @@ function init() {
     localStorage.setItem('querschnitt.navOn', state.navOn ? '1' : '0');
     drawNavaids();
     drawSection();
+  });
+  // Überhöhung wählen: Gelände und Strecke werden neu aufgebaut
+  document.getElementById('flyVex').addEventListener('change', (e) => {
+    V3_VEX = Number(e.target.value);
+    view3d.routeRef = null;
+    view3d.ovKey = '';
+    update3d();
   });
   // 3D-Ansicht: Abspielen, Übersicht, Schieber
   const flyPos = document.getElementById('flyPos');
