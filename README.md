@@ -11,7 +11,7 @@ Offline-fähige PWA für vertikale Wetterquerschnitte entlang einer Route im Alp
 - **Offline:** Das Datenpaket wird im Browser gespeichert (IndexedDB). Die App-Oberfläche liegt im Service-Worker-Cache. Die Karte braucht Internet, die Kacheln werden nicht offline gespeichert.
 - **GPS:** Position als Marker auf Karte und Profil, mit Abstand zur Route, Anteil der Strecke und Höhe über Gelände (wenn das Gerät eine Höhe liefert).
 - **Plan-Höhe:** Gestrichelte Linie im Profil. Rote Punkte zeigen, wo das Gelände weniger als 1000 ft darunter liegt.
-- **Wolken:** Wolkenkörper aus Basis und Obergrenze des Modells, die Deckung bestimmt die Helligkeit.
+- **Wolken:** aus der relativen Feuchte auf den Druckflächen (ab 80 %) als weiches Wolkenfeld gezeichnet. Basis (gestrichelt) und Flugkategorie kommen aus derselben Rechnung. Zusätzlich zeigt die App die Konvektionswolken des Modells. Das Datenpaket hat nur acht Druckflächen, deshalb ist das Bild gröber als bei einem vollen Wolkenmodell.
 - **Gipfelhöhen** stehen im Profil an den Gipfeln.
 - **Motorflug-Ebenen:** Wind (mit Wind entlang der Strecke), Feuchte/Wolken, Vereisungs-Indikator, Windscherung.
 - **Segelflug-Ebenen:** Vertikalwind in m/s (Steigen/Sinken, bis ca. 6,4 km MSL), Wind, Feuchte. Dazu Wolkenbasis und -obergrenze aus ICON-D2 sowie die Bewölkung an den Wegpunkten.
