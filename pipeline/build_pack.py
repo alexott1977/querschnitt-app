@@ -182,6 +182,8 @@ def make_weights(src_lat, src_lon, grid_lat, grid_lon, k: int = 4):
     tree = cKDTree(unit_xyz(src_lat, src_lon))
     la, lo = np.meshgrid(grid_lat, grid_lon, indexing="ij")
     dist, idx = tree.query(unit_xyz(la.ravel(), lo.ravel()), k=k)
+    if k == 1:  # cKDTree liefert bei k=1 1D-Arrays; hier als (N, 1) halten
+        dist, idx = dist[:, None], idx[:, None]
     w = 1.0 / np.maximum(dist, 1e-9)
     w = w / w.sum(axis=1, keepdims=True)
     return idx, w
