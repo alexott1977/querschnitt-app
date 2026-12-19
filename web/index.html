@@ -219,6 +219,18 @@ const SAMPLE_KM = 2;
 const RIDGE_BAND_M = 1000;
 const EARTH_KM = 6371.0088;
 const FT_PER_M = 3.28084;
+// Obergrenze der angezeigten Höhenskala (FL140). Gelände darüber wird rot markiert.
+const VIEW_TOP_FT = 14000;
+const VIEW_TOP_M = VIEW_TOP_FT / FT_PER_M;
+// Reale Höhe am oberen Rand des Diagramms (Überhöhung V3_VEX wird wie bisher angewendet)
+function topRealM() { return VIEW_TOP_M / V3_VEX; }
+// Höhen-Beschriftung: SFC, FL050, FL100 und die Obergrenze
+function altTicksFt() {
+  const top = Math.round(topRealM() * FT_PER_M);
+  const ticks = [0, 5000, 10000].filter((ft) => ft < top - 500);
+  ticks.push(top);
+  return ticks;
+}
 const KT_PER_MS = 1.943844;
 const NM_PER_KM = 0.539957;
 const KM_PER_KT = 1.852;
@@ -947,7 +959,7 @@ function cloudTexture(sd, g) {
   // Zeile -> fraktionaler Höhenindex
   const riOf = new Float32Array(H);
   for (let y = 0; y < H; y++) {
-    const z = (1 - ((y / dpr) - g.padT) / g.H) * ALT_MAX_M / V3_VEX;
+    const z = (1 - ((y / dpr) - g.padT) / g.H) * topRealM();
     riOf[y] = clamp(z / ALT_STEP_M, 0, ROWS - 1);
   }
   const at = (ri, jf) => {
@@ -1490,8 +1502,8 @@ function initZoom() {
     const L = state.layout;
     if (!L || !L.H) return;
     const y = clientY - c.getBoundingClientRect().top;
-    const m = (1 - (y - L.padT) / L.H) * ALT_MAX_M / V3_VEX;
-    const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, 25000);
+    const m = (1 - (y - L.padT) / L.H) * topRealM();
+    const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, Math.round(topRealM() * FT_PER_M));
     el.alt.value = String(ft);
     localStorage.setItem('querschnitt.alt', el.alt.value);
     if (!planRaf) planRaf = requestAnimationFrame(() => { planRaf = 0; drawSection(); });
@@ -1943,7 +1955,12 @@ function drawElev(s) {
   const padL = 46, padR = 10, padT = 10, padB = 22;
   const W = w - padL - padR, H = h - padT - padB;
   const X = (x) => padL + (x / total) * W;
-  const Y = (m) => padT + H - (m * V3_VEX / ALT_MAX_M) * H;
+  const Y = (m) => padT + H - (m / topRealM()) * H;
+  // Ab hier nur innerhalb des Profils zeichnen (Gelände über der Obergrenze läuft oben aus dem Bild)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, W, H);
+  ctx.clip();
   // Gelände als Fläche
   ctx.beginPath();
   ctx.moveTo(X(0), Y(0));
@@ -1957,6 +1974,16 @@ function drawElev(s) {
   ctx.strokeStyle = '#b5d99c';
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  // Gelände über der Obergrenze (FL140): Bereich rot markieren
+  const topR = topRealM();
+  if (sd.terrain.some((t) => t > topR)) {
+    ctx.fillStyle = 'rgba(255,50,50,0.28)';
+    for (let j = 0; j < N - 1; j++) {
+      if (sd.terrain[j] <= topR && sd.terrain[j + 1] <= topR) continue;
+      const x0 = X(sm[j].s), x1 = X(sm[j + 1].s);
+      ctx.fillRect(x0, padT, Math.max(1, x1 - x0) + 0.5, H);
+    }
+  }
   // Stellen, an denen das Gelände über der Plan-Höhe liegt
   ctx.fillStyle = 'rgba(255,90,90,0.55)';
   for (let j = 0; j < N - 1; j++) {
@@ -1987,11 +2014,12 @@ function drawElev(s) {
   ctx.beginPath();
   ctx.arc(x, Y(planM), 4, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
   // Achsen
   ctx.fillStyle = '#9fb3d1';
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  for (let ft = 0; ft <= (ALT_MAX_M * FT_PER_M) / V3_VEX; ft += 5000) {
+  for (const ft of altTicksFt()) {
     ctx.fillText(ft === 0 ? 'SFC' : flLabel(ft), padL - 6, Y(ft / FT_PER_M) + 4);
   }
   ctx.textAlign = 'center';
@@ -2171,7 +2199,7 @@ function drawSection(opts = {}) {
   state.layout = { padL, W, padT, H };
   updateZoomInfo();
   // Gleiche Überhöhung wie in der 3D-Ansicht: Höhen werden mit V3_VEX gestreckt, die Beschriftung bleibt real
-  const yOf = (m) => padT + (1 - (m * V3_VEX) / ALT_MAX_M) * H;
+  const yOf = (m) => padT + (1 - m / topRealM()) * H;
   const planFt = Number(el.alt.value);
   const planM = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M : NaN;
   const tas = Math.max(30, Number(el.tas.value) || 120);
@@ -2207,7 +2235,9 @@ function drawSection(opts = {}) {
   ctx.imageSmoothingQuality = 'high';
   const jStart = vA <= 0 ? 0 : sFrac(vA);
   const jEnd = view.b >= total - 1e-6 ? N : sFrac(view.b);
-  ctx.drawImage(off, jStart, 0, Math.max(1, jEnd - jStart), ROWS, padL, padT, W, H);
+  // Nur die Zeilen bis zur Obergrenze zeichnen (Zeile ROWS-1 ist die Bodenhöhe)
+  const topRows = Math.min(ROWS, Math.ceil(topRealM() / ALT_STEP_M) + 1);
+  ctx.drawImage(off, jStart, ROWS - topRows, Math.max(1, jEnd - jStart), topRows, padL, padT, W, H);
 
   // Wolken aus Feuchte mit Rauschen für Kuppen und Ausfransungen
   // Die Wolkentextur deckt immer die ganze Strecke ab; hier wird nur das Sichtfenster ausgeschnitten
@@ -2222,20 +2252,20 @@ function drawSection(opts = {}) {
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = '#dbe6f5';
-  for (let ft = 0; ft <= 25000 / V3_VEX; ft += 5000) {
+  for (const ft of altTicksFt()) {
     const y = yOf(ft / FT_PER_M);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
     ctx.fillText(ft === 0 ? 'SFC' : flLabel(ft), padL - 6, y + 4);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = '#9fb3d1';
-  for (let m = 0; m <= 7500 / V3_VEX; m += 1500) ctx.fillText(narrow ? fmtInt(m) : `${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
+  for (let m = 0; m <= topRealM(); m += 1500) ctx.fillText(narrow ? fmtInt(m) : `${fmtInt(m)} m`, padL + W + 6, yOf(m) + 4);
   ctx.restore();
 
   // Ab hier nur innerhalb des Diagramms zeichnen (Zoom schneidet links und rechts ab)
   ctx.save();
   ctx.beginPath();
-  ctx.rect(padL, 0, W, cssH);
+  ctx.rect(padL, padT, W, H);
   ctx.clip();
 
   // Gelaende
@@ -2260,6 +2290,29 @@ function drawSection(opts = {}) {
   ctx.strokeStyle = '#e8d6a2';
   ctx.lineWidth = 1.5;
   ctx.stroke(edge);
+
+  // Gelände über der Obergrenze (FL140): Bereich rot markieren, Gipfelhöhe oben anzeigen
+  const topR = topRealM();
+  if (maxT > topR) {
+    ctx.fillStyle = 'rgba(255,50,50,0.30)';
+    for (let j = 0; j < N - 1; j++) {
+      if (sd.terrain[j] <= topR && sd.terrain[j + 1] <= topR) continue;
+      const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+      ctx.fillRect(x0, padT, Math.max(1, x1 - x0) + 0.5, H);
+    }
+    ctx.fillStyle = '#ff5252';
+    for (let j = 0; j < N - 1; j++) {
+      if (sd.terrain[j] <= topR && sd.terrain[j + 1] <= topR) continue;
+      const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+      ctx.fillRect(x0, padT, Math.max(1, x1 - x0) + 0.5, 4);
+    }
+    let jMax = 0;
+    for (let j = 0; j < N; j++) if (sd.terrain[j] > sd.terrain[jMax]) jMax = j;
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd0d0';
+    ctx.textAlign = 'center';
+    ctx.fillText(`▲ ${fmtInt(maxT * FT_PER_M)} ft · über ${flLabel(topR * FT_PER_M)}`, clamp(xOf(samples[jMax].s), padL + 90, padL + W - 90), padT + 18);
+  }
 
   // Lufträume (nur mit openAIP-Schlüssel und eingeschaltet)
   state.asOnPlan = [];
@@ -2378,8 +2431,8 @@ function drawSection(opts = {}) {
     const hg = getHg(sd);
     // Abstand so waehlen, dass die Barben sich nicht ueberlappen (ca. 56 px horizontal, 46 px vertikal)
     const sStep = Math.max(1, Math.round(56 / (W / N)));
-    const rowM = Math.max(ALT_STEP_M, Math.ceil((46 * ALT_MAX_M / (H * V3_VEX)) / ALT_STEP_M) * ALT_STEP_M);
-    for (let z = 300; z < ALT_MAX_M / V3_VEX; z += rowM) {
+    const rowM = Math.max(ALT_STEP_M, Math.ceil((46 * topRealM() / H) / ALT_STEP_M) * ALT_STEP_M);
+    for (let z = 300; z < topRealM(); z += rowM) {
       const i = Math.round(z / ALT_STEP_M);
       if (i >= ROWS) break;
       for (let j = 0; j < N; j += sStep) {
