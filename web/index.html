@@ -65,6 +65,10 @@
     .radarctl { display: flex; align-items: center; gap: 8px; margin: -4px 4px 10px; font-size: 12px; color: var(--muted); }
     .radarctl button { padding: 4px 11px; }
     .radarctl input[type=range] { flex: 1 1 120px; max-width: 280px; accent-color: #7aa8ff; }
+    .timectl { display: flex; align-items: center; gap: 9px; margin: 2px 2px 10px; font-size: 12px; color: var(--muted); }
+    .timectl button { padding: 4px 12px; }
+    .timectl input[type=range] { flex: 1 1 160px; accent-color: #d06cff; }
+    .timectl #timeInfo { min-width: 116px; font-weight: 600; color: #e8eefc; }
     #map.vector { background: transparent; }
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
@@ -189,8 +193,8 @@
     <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
-    <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Gewitter, Sicht, Föhn</label>
-    <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer, abspielbar)</label>
+    <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Hagel, Gewitter, Sicht, Föhn</label>
+    <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer + ICON-D2 bis +6 h, abspielbar)</label>
     <label><input id="rainMapOn" type="checkbox"> Niederschlag-Vorhersage (Karte, ICON-D2)</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
@@ -207,6 +211,13 @@
     <span id="zInfo"></span>
   </div>
   <div id="suggestOut" class="suggest" hidden></div>
+  <!-- Vorhersage-Zeitlinie: oberhalb des Querschnitts -->
+  <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
+  <div class="timectl" id="timeCtl">
+    <button id="timePlay" type="button" aria-label="Vorhersage abspielen">▶</button>
+    <input id="timeSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Vorhersagezeit (Zeitstrahl)">
+    <span id="timeInfo"></span>
+  </div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
@@ -230,7 +241,6 @@
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
-  <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
   <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
@@ -277,8 +287,8 @@ const FLIGHT_COLORS = { VFR: '#2ecc40', MVFR: '#1e88ff', IFR: '#ff3b30', LIFR: '
 
 const MODE_LAYERS = {
   Motorflug: [['wind', 'Wind'], ['cloud', 'Feuchte'], ['icing', 'Vereisung'], ['shear', 'Scherung']],
-  Segelflug: [['lift', 'Steigen / Sinken'], ['wind', 'Wind'], ['cloud', 'Feuchte']],
-  Gleitschirm: [['hang', 'Hangaufwind'], ['lift', 'Steigen / Sinken'], ['wind', 'Wind']],
+  Segelflug: [['lift', 'Steigen / Sinken'], ['wind', 'Wind'], ['cloud', 'Feuchte'], ['icing', 'Vereisung']],
+  Gleitschirm: [['hang', 'Hangaufwind'], ['lift', 'Steigen / Sinken'], ['wind', 'Wind'], ['icing', 'Vereisung']],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -680,6 +690,11 @@ function usePack(entry) {
   state.airports = new Map(entry.airports.map((a) => [a.code, a]));
   drawAirports();
   fillSteps();
+  // Radar-Zukunft (ICON-D2) an das neue Paket anpassen, falls das Radar schon Daten hat
+  if (state.radarOn && state.radar && state.radar.obs && state.radar.obs.length) {
+    rebuildRadarFrames();
+    if (state.map) showRadarFrame(state.radar.idx);
+  }
 }
 
 function field(key) {
@@ -739,6 +754,7 @@ function wxKind(code) {
   if (!Number.isFinite(code)) return null;
   const c = Math.round(code);
   if (c >= 95 && c <= 99) return 'gewitter';
+  if (c >= 87 && c <= 90) return 'hagel';   // Graupel-/Hagelschauer (WW 87–90)
   if ((c >= 70 && c <= 79) || c === 85 || c === 86) return 'schnee';
   if ((c >= 50 && c <= 69) || (c >= 80 && c <= 84) || (c >= 91 && c <= 94)) return 'regen';
   if (c >= 40 && c <= 49) return 'nebel';
@@ -754,13 +770,14 @@ function visibilityM(code, rh) {
   if (k === 'nebel') return c === 48 ? 200 : 500;
   if (k === 'dunst') return 3000;
   if (k === 'gewitter') return 2000;
+  if (k === 'hagel') return 2000;
   if (k === 'schnee') return c === 75 || c === 77 ? 1000 : 2000;
   if (k === 'regen') return [61, 63, 65, 67, 81, 82].includes(c) ? 2000 : 5000;
   if (Number.isFinite(rh) && rh >= 97) return 6000; // feucht: Dunst möglich
   return VIS_CAP_M;
 }
-const WX_LABEL = { nebel: 'Nebel', dunst: 'Dunst', regen: 'Regen', schnee: 'Schnee', gewitter: 'Gewitter' };
-const WX_COLOR = { nebel: 'rgba(200,210,220,0.5)', regen: 'rgba(110,180,255,0.9)', schnee: 'rgba(245,250,255,0.95)', gewitter: 'rgba(255,214,0,0.95)' };
+const WX_LABEL = { nebel: 'Nebel', dunst: 'Dunst', regen: 'Regen', schnee: 'Schnee', hagel: 'Hagel', gewitter: 'Gewitter' };
+const WX_COLOR = { nebel: 'rgba(200,210,220,0.5)', regen: 'rgba(110,180,255,0.9)', schnee: 'rgba(245,250,255,0.95)', hagel: 'rgba(170,228,255,0.95)', gewitter: 'rgba(255,214,0,0.95)' };
 // Oberkante der Niederschlagssäule je Stützpunkt (m MSL): Wolkenbasis, sonst 1500 m über Gelände
 function precipTopM(sd, j) {
   const cb = cloudBT(sd).base[j];
@@ -1121,14 +1138,49 @@ function layerValues(layer, sd) {
       if (!Number.isFinite(U) || !Number.isFinite(V)) continue;
       if (layer === 'wind') out[k] = Math.hypot(U, V) * KT_PER_MS;
       else if (layer === 'cloud') out[k] = RH;
-      else if (layer === 'icing') {
-        const tc = T - 273.15;
-        out[k] = tc >= -20 && tc <= 0 ? (RH >= 85 ? 2 : RH >= 70 ? 1 : 0) : 0;
-      } else if (layer === 'shear') {
+      else if (layer === 'shear') {
         const du = hg.U[i1 * N + j] - hg.U[i0 * N + j];
         const dv = hg.V[i1 * N + j] - hg.V[i0 * N + j];
         out[k] = (Math.hypot(du, dv) / dz) * 1000;
       }
+    }
+  }
+  return out;
+}
+
+// Vereisung je Zelle: 0 keine, 1 leicht, 2 mäßig, 3 stark, 4 unterkühlte große Tröpfchen (SLD/gefrierender Regen).
+// Grundlage: Temperatur und relative Feuchte aus ICON-D2 (unterkühltes Wasser nur bei 0…−25 °C in feuchter/wolkiger Luft).
+const ICE_NONE = 0, ICE_LIGHT = 1, ICE_MOD = 2, ICE_SEV = 3, ICE_SLD = 4;
+function isFreezingPrecip(code) { const c = Math.round(code); return c === 56 || c === 57 || c === 66 || c === 67; }
+function icingGrid(sd) {
+  const hg = getHg(sd), N = sd.N;
+  const out = new Float32Array(ROWS * N);   // Standard 0 = keine
+  // SLD je Spalte: gefrierender Regen/Niesel (Modell-Wettercode) oder „warme Nase“ (geschmolzene
+  // Schicht über 0 °C über einer unterkühlten, gesättigten Schicht → große unterkühlte Tropfen)
+  const sldCol = new Uint8Array(N);
+  for (let j = 0; j < N; j++) {
+    if (sd.wx && sd.wx.code && isFreezingPrecip(sd.wx.code[j])) { sldCol[j] = 1; continue; }
+    let warmAloft = false;
+    for (let i = ROWS - 1; i >= 0; i--) {
+      const k = i * N + j, T = hg.T[k], RH = hg.RH[k];
+      if (!Number.isFinite(T)) continue;
+      const tc = T - 273.15;
+      if (tc > 1 && RH >= 80) warmAloft = true;
+      else if (warmAloft && tc <= 0 && tc >= -12 && RH >= 85) { sldCol[j] = 1; break; }
+    }
+  }
+  for (let i = 0; i < ROWS; i++) {
+    for (let j = 0; j < N; j++) {
+      const k = i * N + j, T = hg.T[k], RH = hg.RH[k];
+      if (!Number.isFinite(T) || !Number.isFinite(RH)) continue;
+      const tc = T - 273.15;
+      if (tc > 0 || tc < -25 || RH < 70) continue;
+      if (sldCol[j] && tc >= -15 && RH >= 80) { out[k] = ICE_SLD; continue; }
+      const prime = tc <= -2 && tc >= -12;        // Band mit viel unterkühltem Wasser
+      const wide = tc >= -15;
+      if (prime && RH >= 95) out[k] = ICE_SEV;
+      else if ((prime && RH >= 85) || (wide && RH >= 92)) out[k] = ICE_MOD;
+      else if (RH >= 78) out[k] = ICE_LIGHT;
     }
   }
   return out;
@@ -1139,6 +1191,7 @@ function valuesFor(layer, sd) {
     let v;
     if (layer === 'lift') v = liftGrid(sd);
     else if (layer === 'hang') v = hangGrid(sd);
+    else if (layer === 'icing') v = icingGrid(sd);
     else v = layerValues(layer, sd);
     sd.valCache.set(layer, v);
   }
@@ -1420,8 +1473,10 @@ function pixelFor(layer, v) {
     return a > 0.02 ? [240, 246, 255, a * 210] : null;
   }
   if (layer === 'icing') {
-    if (v === 1) return [255, 213, 79, 150];
-    if (v === 2) return [255, 112, 67, 200];
+    if (v === ICE_LIGHT) return [120, 220, 255, 120];   // leicht: hellblau
+    if (v === ICE_MOD) return [255, 213, 79, 175];       // mäßig: gelb
+    if (v === ICE_SEV) return [255, 90, 40, 220];        // stark: kräftig orange-rot
+    if (v === ICE_SLD) return [214, 0, 150, 225];        // SLD/gefrierender Regen: magenta
     return null;
   }
   return null;
@@ -2678,9 +2733,9 @@ function addRibbons3d(T, parent, segs, color, opacity) {
 }
 
 // Wetter entlang der Strecke: Nebel bis 300 m über Grund, Niederschlag von der Wolkenbasis bis zum Boden, Föhn
-const WX3_STYLE = { nebel: [0xdfe6ee, 0.35], regen: [0x3b82d6, 0.3], schnee: [0xffffff, 0.4], gewitter: [0xffd600, 0.45], foehn: [0xff8c00, 0.25] };
+const WX3_STYLE = { nebel: [0xdfe6ee, 0.35], regen: [0x3b82d6, 0.3], schnee: [0xffffff, 0.4], hagel: [0xaae4ff, 0.42], gewitter: [0xffd600, 0.45], foehn: [0xff8c00, 0.25] };
 function addWeather3d(T, sd, parent) {
-  const bins = { nebel: [], regen: [], schnee: [], gewitter: [], foehn: [] };
+  const bins = { nebel: [], regen: [], schnee: [], hagel: [], gewitter: [], foehn: [] };
   for (let j = 0; j < sd.N - 1; j++) {
     const k = wxKind(sd.wx.code[j]);
     if (k && k !== 'dunst') {
@@ -3070,25 +3125,57 @@ function addAirspaces3d(T, parent) {
 
 // Wetter- und Luftraum-Ebene neu aufbauen, wenn Zeitstufe oder Schalter wechseln
 // Regen in der 3D-Ansicht: dünne Striche vom Gelände bis 1,5 km darüber, Anzahl mit der Menge
+// Niederschlag in 3D: fällt von der Wolkenbasis zum Boden. Regen/Gewitter als Striche,
+// Schnee als weiße Flocken, Hagel als eisige Körner – je nach Wettercode entlang der Strecke.
 function addRain3d(T, sd, parent) {
   const v = view3d;
-  const P = [];
-  for (let j = 0; j < sd.N; j += 2) {
-    const r = sd.rain && sd.rain[j];
-    if (!(r > 0.1) || !v.xz[j]) continue;
+  const lines = [], snowPts = [], hailPts = [];
+  for (let j = 0; j < sd.N; j++) {
+    if (!v.xz[j]) continue;
+    const r = (sd.rain && sd.rain[j]) || 0;
+    let kind = sd.wx && sd.wx.code ? wxKind(sd.wx.code[j]) : null;
+    if (kind !== 'regen' && kind !== 'schnee' && kind !== 'hagel' && kind !== 'gewitter') {
+      if (r > 0.1) kind = 'regen'; else continue;   // nur Niederschlag, kein Nebel/Dunst
+    }
     const a = v.xz[j];
     const g = sd.terrain[j] / 1000 * V3_VEX;
-    const top = (sd.terrain[j] + 1500) / 1000 * V3_VEX;
-    const n = Math.min(6, 1 + Math.round(r));
-    for (let q = 0; q < n; q++) {
-      const ox = (hash2(j, q, 201) - 0.5) * 1.2, oz = (hash2(j, q, 203) - 0.5) * 1.2;
-      P.push(a.x + ox, g, a.z + oz, a.x + ox, top, a.z + oz);
+    const top = Math.max(sd.terrain[j] + 200, precipTopM(sd, j)) / 1000 * V3_VEX;
+    const inten = clamp(1 + Math.round(r), 1, 8);
+    if (kind === 'regen' || kind === 'gewitter') {
+      const n = Math.min(9, inten + (kind === 'gewitter' ? 3 : 1));
+      for (let q = 0; q < n; q++) {
+        const ox = (hash2(j, q, 201) - 0.5) * 1.3, oz = (hash2(j, q, 203) - 0.5) * 1.3;
+        lines.push(a.x + ox, g, a.z + oz, a.x + ox, top, a.z + oz);
+      }
+    } else if (kind === 'schnee') {
+      const n = Math.min(16, 5 + inten * 2);
+      for (let q = 0; q < n; q++) {
+        const ox = (hash2(j, q, 211) - 0.5) * 1.7, oz = (hash2(j, q, 213) - 0.5) * 1.7;
+        snowPts.push(a.x + ox, g + (top - g) * hash2(j, q, 215), a.z + oz);
+      }
+    } else if (kind === 'hagel') {
+      const n = Math.min(13, 4 + inten * 2);
+      for (let q = 0; q < n; q++) {
+        const ox = (hash2(j, q, 221) - 0.5) * 1.5, oz = (hash2(j, q, 223) - 0.5) * 1.5;
+        hailPts.push(a.x + ox, g + (top - g) * hash2(j, q, 225), a.z + oz);
+      }
     }
   }
-  if (!P.length) return;
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-  parent.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.55, depthWrite: false })));
+  if (lines.length) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(lines, 3));
+    parent.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.55, depthWrite: false })));
+  }
+  if (snowPts.length) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(snowPts, 3));
+    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xffffff, size: 2.6, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false })));
+  }
+  if (hailPts.length) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(hailPts, 3));
+    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xbfe9ff, size: 3.4, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false })));
+  }
 }
 
 function rebuildOverlays(T) {
@@ -3105,7 +3192,7 @@ function rebuildOverlays(T) {
   v.labels = v.labels.filter((x) => !x.cloud);
   // Wettererscheinungen: am Wetter-Schalter; Wolken: eigener Schalter in der 3D-Ansicht
   if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
-  if (state.wxOn !== false && sd.rain) addRain3d(T, sd, v.overlayGroup);
+  if (state.wxOn !== false && (sd.rain || sd.wx)) addRain3d(T, sd, v.overlayGroup);
   if (state.cloudOn !== false) { addClouds3d(T, sd, v.overlayGroup); addCloudLines3d(T, sd, v.overlayGroup); }
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
@@ -3447,20 +3534,25 @@ function drawSection(opts = {}) {
         continue;
       }
       const yT = yOf(precipTopM(sd, j)), yB = yOf(gnd);
-      ctx.fillStyle = k === 'gewitter' ? 'rgba(255,214,0,0.12)' : k === 'schnee' ? 'rgba(255,255,255,0.10)' : 'rgba(110,180,255,0.12)';
+      ctx.fillStyle = k === 'gewitter' ? 'rgba(255,214,0,0.12)' : k === 'schnee' ? 'rgba(255,255,255,0.10)' : k === 'hagel' ? 'rgba(170,228,255,0.14)' : 'rgba(110,180,255,0.12)';
       ctx.fillRect(x0, yT, x1 - x0 + 0.5, yB - yT);
       ctx.strokeStyle = WX_COLOR[k];
       ctx.fillStyle = WX_COLOR[k];
       ctx.lineWidth = 1;
       ctx.beginPath();
-      if (k === 'schnee') {
-        for (let x = x0 + 3; x < x1; x += 6) {
-          for (let y = yT + 6; y < yB; y += 12) {
-            ctx.moveTo(x + 1.5, y);
-            ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      if (k === 'schnee' || k === 'hagel') {
+        const rad = k === 'hagel' ? 2.3 : 1.5, dx = k === 'hagel' ? 5 : 6, dy = k === 'hagel' ? 10 : 12;
+        if (k === 'hagel') ctx.fillStyle = 'rgba(238,249,255,0.98)';   // fast weiße Hagelkörner
+        for (let x = x0 + 3; x < x1; x += dx) {
+          for (let y = yT + 6; y < yB; y += dy) {
+            ctx.moveTo(x + rad, y);
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
           }
         }
         ctx.fill();
+        if (k === 'hagel') {                          // dunkler Rand: auf hellem wie dunklem Hintergrund sichtbar
+          ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(40,90,150,0.95)'; ctx.stroke();
+        }
       } else {
         for (let x = x0 + 2; x < x1; x += 6) {
           ctx.moveTo(x, yT);
@@ -3826,6 +3918,7 @@ function renderLegend(sd) {
     rows.push(row('<i class="wxsw" style="background:rgba(200,210,220,0.5)"></i>', 'Nebel: graue Schicht am Boden, rund 300 m hoch (aus dem Wettercode des Modells)'));
     rows.push(row('<i class="wxsw" style="background:rgba(110,180,255,0.9)"></i>', 'Regen: blaue Striche, Säule von der Wolkenbasis bis zum Boden'));
     rows.push(row('<i class="wxsw" style="background:#f5f9ff"></i>', 'Schnee: weiße Punkte in der Säule'));
+    rows.push(row('<i class="wxsw" style="background:rgba(170,228,255,0.95)"></i>', 'Hagel/Graupel (Schauer): hellblaue Körner mit dunklem Rand in der Säule'));
     rows.push(row('<i class="wxsw" style="background:#ffd600"></i>', 'Gewitter (Modell sagt Gewitter voraus): gelbe Säule mit ⚡'));
     rows.push(row('<i class="wxsw" style="background:rgba(255,140,0,0.5)"></i>', 'Föhn-Verdacht: orange Schicht über dem Gelände bis rund 1450 m, wo starker Wind (ab 23 kt in 1500 m) den Hang hinabweht. Modellhinweis, kein Beweis: Föhnlage im amtlichen Briefing prüfen'));
     rows.push(row('<i class="visbar"></i>', 'Sichtweite, grobe Schätzung aus Wettercode und Feuchte (ICON-D2 liefert keine Sicht): Leiste oben im Diagramm, rot unter 1 km, orange unter 5 km, gelb unter 10 km. Ohne Farbe: 10 km und mehr'));
@@ -3852,8 +3945,11 @@ function renderLegend(sd) {
   } else if (L === 'cloud') {
     rows.push(row('<i class="rampw"></i>', 'Relative Feuchte 80–100 %'));
   } else if (L === 'icing') {
-    rows.push(row('<i style="background:#ffd54f"></i>', 'Vereisung möglich (−20 bis 0 °C, feucht)'));
-    rows.push(row('<i style="background:#ff7043"></i>', 'Vereisung wahrscheinlich'));
+    rows.push(row('<i style="background:#78dcff"></i>', 'Leichte Vereisung (unterkühltes Wasser, 0 bis −25 °C, feucht)'));
+    rows.push(row('<i style="background:#ffd54f"></i>', 'Mäßige Vereisung (−2 bis −15 °C, hohe Feuchte)'));
+    rows.push(row('<i style="background:#ff5a28"></i>', 'Starke Vereisung (−2 bis −12 °C, gesättigt)'));
+    rows.push(row('<i style="background:#d60096"></i>', 'Unterkühlte große Tröpfchen (SLD) / gefrierender Regen: gefährlichste Vereisung'));
+    rows.push(row('', 'Schätzung aus Temperatur und Feuchte (ICON-D2); kein Vereisungs-Produkt. Vor dem Flug amtliche Icing-Charts (z. B. GAFOR/SIGWX) prüfen.'));
   } else if (L === 'shear') {
     rows.push(row('<i class="shearramp"></i>', 'Windscherung in m/s je km: gelb ab 1, rot ab 10'));
   } else if (L === 'lift' || L === 'hang') {
@@ -4032,28 +4128,91 @@ function radarState() {
   if (!state.radar) state.radar = { frames: [], host: '', idx: 0, nPast: 0, layers: {}, timer: null, fetchedAt: 0 };
   return state.radar;
 }
+// ICON-D2-Vorhersage-Frames: füllen die Zukunft bis +2 h, die RainViewer (nur ~30 min Nowcast) nicht abdeckt
+function iconRadarFrames(afterTime) {
+  const m = state.manifest;
+  if (!m || !state.index || !m.grids || !m.grids.coarse) return [];
+  const out = [];
+  const runMs = Date.parse(m.run_iso);
+  const maxT = Date.now() / 1000 + 6 * 3600 + 300;   // bis +6 h
+  for (let i = 0; i < m.steps_h.length; i++) {
+    const h = m.steps_h[i];
+    const t = Math.floor((runMs + h * 3600e3) / 1000);
+    if (t <= afterTime + 300) continue;              // schon durch RainViewer abgedeckt
+    if (t > maxT) break;
+    if (!state.index.has(`RR|${h}|-`)) continue;
+    out.push({ time: t, h, icon: true });
+  }
+  return out;
+}
+// Bildebene aus dem ICON-RR-Feld eines Schritts (wie drawRainMap), startet unsichtbar
+function buildIconRainLayer(h) {
+  const m = state.manifest, g = m.grids.coarse;
+  const arr = field(`RR|${h}|-`);
+  const cv = document.createElement('canvas');
+  cv.width = g.nlon; cv.height = g.nlat;
+  const cx = cv.getContext('2d');
+  const img = cx.createImageData(g.nlon, g.nlat);
+  for (let i = 0; i < g.nlat; i++) {
+    for (let j = 0; j < g.nlon; j++) {
+      const c = rainColor(arr[i * g.nlon + j]);
+      if (!c) continue;
+      const py = g.nlat - 1 - i, k = (py * g.nlon + j) * 4;
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = c[3];
+    }
+  }
+  cx.putImageData(img, 0, 0);
+  const bounds = [[m.bounds.lat[0], m.bounds.lon[0]], [m.bounds.lat[1], m.bounds.lon[1]]];
+  return L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0, interactive: false, zIndex: 5, attribution: 'Vorhersage © DWD ICON-D2' });
+}
 async function loadRadarFrames() {
   const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' });
   if (!r.ok) throw new Error('radar ' + r.status);
   const j = await r.json();
   const past = (j.radar && j.radar.past) || [];
   const now = (j.radar && j.radar.nowcast) || [];
-  const frames = past.concat(now);
-  if (!frames.length) throw new Error('radar leer');
+  const obs = past.concat(now);
+  if (!obs.length) throw new Error('radar leer');
   const R = radarState();
-  R.host = j.host; R.frames = frames; R.nPast = past.length; R.fetchedAt = Date.now();
+  R.host = j.host; R.obs = obs; R.nPast = past.length; R.fetchedAt = Date.now();
   R.idx = Math.max(0, past.length - 1);     // neuester Beobachtungs-Frame
+  rebuildRadarFrames();                      // ICON-Zukunft anhängen
+}
+// ICON-Zukunftsframes (bis +2 h) aus dem aktuellen Datenpaket anhängen; getrennt vom RainViewer-Abruf,
+// damit sie auch dann erscheinen, wenn das Radar vor dem Datenpaket geladen wurde oder die Zeit fortschreitet.
+function rebuildRadarFrames() {
+  const R = radarState();
+  if (!R.obs || !R.obs.length) return;
+  for (const k in R.layers) {               // alte ICON-Ebenen verwerfen
+    if (+k >= R.obs.length) {
+      if (state.map && state.map.hasLayer(R.layers[k])) state.map.removeLayer(R.layers[k]);
+      delete R.layers[k];
+    }
+  }
+  const lastT = R.obs[R.obs.length - 1].time;
+  R.frames = R.obs.concat(iconRadarFrames(lastT));
+  if (R.idx >= R.frames.length) R.idx = Math.max(0, R.nPast - 1);
 }
 function radarLayer(i) {
   const R = radarState();
   if (R.layers[i]) return R.layers[i];
-  const url = `${R.host}${R.frames[i].path}/256/{z}/{x}/{y}/2/1_1.png`;
-  R.layers[i] = L.tileLayer(url, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 5, attribution: 'Radar © RainViewer' });
+  const f = R.frames[i];
+  if (f.icon) {
+    R.layers[i] = buildIconRainLayer(f.h);
+  } else {
+    const url = `${R.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    R.layers[i] = L.tileLayer(url, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 5, attribution: 'Radar © RainViewer' });
+  }
   return R.layers[i];
 }
 function radarFrameLabel(i) {
   const R = radarState(), f = R.frames[i];
   const t = new Date(f.time * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (f.icon) {
+    const hourStart = Math.floor(Date.now() / 3600e3) * 3600;   // volle Stunde (s)
+    const dh = Math.max(1, Math.round((f.time - hourStart) / 3600));
+    return `Vorhersage ${t} · +${dh} h (ICON-D2)`;
+  }
   if (i >= R.nPast) return `Radar ${t} · Nowcast`;
   return i === R.nPast - 1 ? `Radar ${t} · jetzt` : `Radar ${t}`;
 }
@@ -4096,9 +4255,11 @@ async function setRadar() {
   const lab = document.getElementById('radarOn').parentElement;
   const R = radarState();
   try {
-    if (!R.frames.length || Date.now() - R.fetchedAt > RADAR_REFRESH_MS) {
+    if (!R.obs || !R.obs.length || Date.now() - R.fetchedAt > RADAR_REFRESH_MS) {
       clearRadar();
       await loadRadarFrames();
+    } else {
+      rebuildRadarFrames();   // ICON-Zukunft an aktuelles Paket/Zeit anpassen (ohne neuen Abruf)
     }
     if (!state.radarOn) return;   // inzwischen ausgeschaltet
     showRadarFrame(R.idx);
@@ -4281,25 +4442,66 @@ function fillLayers(reset) {
   }
 }
 
+// Erster sichtbarer Schritt: der aktuellste, dessen Gültigkeit höchstens 45 min zurückliegt
+function firstVisibleStep() {
+  const m = state.manifest;
+  if (!m) return 0;
+  const cut = Date.now() - 45 * 60e3, runMs = Date.parse(m.run_iso);
+  let startI = 0;
+  for (let i = 0; i < m.steps_h.length; i++) {
+    if (runMs + m.steps_h[i] * 3600e3 < cut) startI = i + 1;
+  }
+  return Math.min(startI, m.steps_h.length - 1);
+}
+// Zeitpunkt wählen: aktualisiert Buttons, Zeitstrahl und zeichnet Querschnitt, Karte und 3D neu
+function setStep(idx) {
+  const m = state.manifest;
+  if (!m) return;
+  state.stepIdx = clamp(idx, firstVisibleStep(), m.steps_h.length - 1);
+  setStepOn();
+  syncTimeCtl();
+  drawSection();     // Querschnitt + Karte; 3D folgt über schedule3d()
+}
+// Zeitstrahl (Slider + Info) an den aktuellen Schritt angleichen
+function syncTimeCtl() {
+  const m = state.manifest;
+  if (!m) return;
+  const sl = document.getElementById('timeSlider');
+  if (sl) { sl.min = String(firstVisibleStep()); sl.max = String(m.steps_h.length - 1); sl.value = String(state.stepIdx); }
+  const info = document.getElementById('timeInfo');
+  if (info) {
+    const h = m.steps_h[state.stepIdx];
+    const valid = new Date(Date.parse(m.run_iso) + h * 3600e3);
+    const t = valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const dh = state.stepIdx - firstVisibleStep();   // Stunden ab dem aktuellen Schritt
+    info.textContent = `${t} · ${dh <= 0 ? 'jetzt' : '+' + dh + ' h'}`;
+  }
+}
 function fillSteps() {
   if (!state.manifest) return;
   const m = state.manifest;
   el.steps.innerHTML = '';
-  m.steps_h.forEach((h, i) => {
-    const valid = new Date(Date.parse(m.run_iso) + h * 3600e3);
+  const now = Date.now();
+  const runMs = Date.parse(m.run_iso);
+  const startI = firstVisibleStep();
+  // Ausgewählten Schritt in den sichtbaren (aktuellen/zukünftigen) Bereich ziehen
+  let bumped = false;
+  if (state.stepIdx < startI) { state.stepIdx = startI; bumped = true; }
+  for (let i = startI; i < m.steps_h.length; i++) {
+    const h = m.steps_h[i];
+    const valid = new Date(runMs + h * 3600e3);
     const b = document.createElement('button');
     b.type = 'button';
+    b.dataset.i = String(i);
     b.classList.toggle('on', i === state.stepIdx);
     const t = valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    b.innerHTML = `${t}<span>+${h} h</span>`;
-    b.addEventListener('click', () => {
-      state.stepIdx = i;
-      for (const c of el.steps.children) c.classList.remove('on');
-      b.classList.add('on');
-      drawSection();
-    });
+    const dh = i - startI;   // Stunden ab dem ersten (aktuellen) Schritt – stündliche Schritte
+    b.innerHTML = `${t}<span>${dh <= 0 ? 'jetzt' : '+' + dh + ' h'}</span>`;
+    b.addEventListener('click', () => setStep(i));
     el.steps.appendChild(b);
-  });
+  }
+  syncTimeCtl();
+  if (bumped && state.route && state.manifest) drawSection();
 }
 
 /* ---------- GPS ---------- */
@@ -4337,7 +4539,26 @@ function toggleGps() {
 /* ---------- Niederschlag abspielen ---------- */
 let rainTimer = null;
 function setStepOn() {
-  [...el.steps.children].forEach((c, i) => c.classList.toggle('on', i === state.stepIdx));
+  [...el.steps.children].forEach((c) => c.classList.toggle('on', +c.dataset.i === state.stepIdx));
+}
+// Nächster Schritt im sichtbaren Bereich (umlaufend) – für die Zeit-Animation
+function nextVisibleStep() {
+  const m = state.manifest, last = m.steps_h.length - 1, start = firstVisibleStep();
+  const n = state.stepIdx + 1;
+  return n > last ? start : n;
+}
+// Zeitstrahl abspielen: läuft die Vorhersage durch und aktualisiert Querschnitt, Karte und 3D
+function stopTimePlay() {
+  if (state.timeTimer) { clearInterval(state.timeTimer); state.timeTimer = null; }
+  const b = document.getElementById('timePlay');
+  if (b) b.textContent = '▶';
+}
+function toggleTimePlay() {
+  if (state.timeTimer) { stopTimePlay(); return; }
+  if (!state.manifest) return;
+  const b = document.getElementById('timePlay');
+  if (b) b.textContent = '⏸';
+  state.timeTimer = setInterval(() => setStep(nextVisibleStep()), 1100);
 }
 function toggleRainPlay() {
   const btn = document.getElementById('playRain');
@@ -4351,11 +4572,7 @@ function toggleRainPlay() {
   document.getElementById('rainMapOn').checked = true;
   localStorage.setItem('querschnitt.rainMapOn', '1');
   btn.textContent = '■ Anhalten';
-  rainTimer = setInterval(() => {
-    state.stepIdx = (state.stepIdx + 1) % state.manifest.steps_h.length;
-    setStepOn();
-    drawSection();
-  }, 1200);
+  rainTimer = setInterval(() => setStep(nextVisibleStep()), 1200);
 }
 
 /* ---------- Automatische Datenprüfung ---------- */
@@ -4607,6 +4824,9 @@ function init() {
   }).observe(el.chart);
   window.addEventListener('online', () => loadData(false));
   document.getElementById('playRain').addEventListener('click', toggleRainPlay);
+  // Zeitstrahl am Querschnitt: Schieben wählt den Zeitpunkt, Abspielen animiert Querschnitt, Karte und 3D
+  document.getElementById('timeSlider').addEventListener('input', (e) => { stopTimePlay(); setStep(+e.target.value); });
+  document.getElementById('timePlay').addEventListener('click', toggleTimePlay);
   state.rainMapOn = localStorage.getItem('querschnitt.rainMapOn') !== '0';
   const rainCb = document.getElementById('rainMapOn');
   rainCb.checked = state.rainMapOn;
@@ -4616,7 +4836,9 @@ function init() {
     drawRainMap();
   });
   setInterval(checkDataUpdate, DATA_CHECK_MS);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDataUpdate(); });
+  // Zeit-Buttons mitführen: vergangene Stunden fallen weg, links bleibt die aktuellste Zeit
+  setInterval(() => { if (state.manifest) fillSteps(); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkDataUpdate(); if (state.manifest) fillSteps(); } });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
   }
