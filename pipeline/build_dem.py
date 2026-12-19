@@ -2,16 +2,20 @@
 """Baut das Höhenmodell (DEM) für die Querschnitt-App aus Copernicus DEM GLO-30.
 
 Quelle: Copernicus DEM GLO-30 (ca. 30 m), frei auf dem öffentlichen AWS-Bucket
-copernicus-dem-30m. Der Ausschnitt wird auf ein Raster von 0,0025° (ca. 280 m Nord-Süd,
-ca. 190 m Ost-West auf 46° N) reduziert. Das ist die Gelände-Auflösung für Profil und 3D-Ansicht.
+copernicus-dem-30m. Zwei Raster:
+  grob  (0,0025°, ca. 280 m): ganzer Ausschnitt 43-49 N, 4-18 E
+  fein  (0,001°, ca. 110 m): Alpenkern 45,5-48,5 N, 5,5-13,5 E
+Die App nimmt im Alpenkern das feine Raster und sonst das grobe.
 
 Ausgabe (Standard: web/dem/):
-  dem.bin.gz     Höhen in m, int16 little endian, gzip; Zeilen Süd -> Nord, Spalten West -> Ost.
-                 Kodierung "delta-x": je Zeile die Differenz zur linken Zelle (erste Spalte absolut)
-  manifest.json  Gitter (lat0/lon0 = Mittelpunkt der ersten Zelle), Nodata, Quellenhinweis
+  manifest.json      Format, Quellenhinweis, Erstellungszeit, Gitter beider Raster
+  dem.bin.gz         grobes Raster
+  dem_fine.bin.gz    feines Raster
+Die Rasterdateien sind int16 little endian, gzip-komprimiert, Zeilen Süd -> Nord,
+Spalten West -> Ost, Kodierung "delta-x": je Zeile die Differenz zur linken Zelle.
 
-Das Ergebnis wird ins Repo committed (web/dem/ ist nicht gitignored), damit der Pages-Build
-es nicht jedes Mal neu laden muss. Neu bauen nur, wenn sich Ausschnitt oder Auflösung ändern.
+Ins Repo committen (web/dem/ ist nicht gitignored). Neu bauen nur, wenn sich Ausschnitt
+oder Auflösung ändern. Braucht rasterio (lokal, nicht im Pages-Build).
 
 Beispiel:
   python pipeline/build_dem.py --out web/dem
@@ -23,16 +27,12 @@ import gzip
 import json
 import math
 import os
+import time
 from datetime import datetime, timezone
 
 import numpy as np
 import rasterio
 from rasterio.merge import merge
-
-# Ausschnitt: muss den Datenpaket-Ausschnitt (ICON-D2, Alpenraum) abdecken
-LAT_MIN, LAT_MAX = 43.0, 49.0
-LON_MIN, LON_MAX = 4.0, 18.0
-RES_DEG = 0.0025  # 1/400 Grad
 
 BUCKET = "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com"
 SOURCE = (
@@ -40,6 +40,12 @@ SOURCE = (
     "bereitgestellt unter COPERNICUS by the European Union and ESA; alle Rechte vorbehalten"
 )
 NODATA = -32768
+
+# (Name, Süd, Nord, West, Ost, Auflösung in Grad)
+RASTERS = [
+    ("coarse", 43.0, 49.0, 4.0, 18.0, 0.0025),
+    ("fine", 45.5, 48.5, 5.5, 13.5, 0.001),
+]
 
 
 def tile_key(lat: int, lon: int) -> str:
@@ -49,73 +55,111 @@ def tile_key(lat: int, lon: int) -> str:
     return f"{name}/{name}.tif"
 
 
-def open_tile(lat: int, lon: int):
+def open_tile(lat: int, lon: int, tries: int = 4):
     url = f"/vsicurl/{BUCKET}/{tile_key(lat, lon)}"
-    try:
-        return rasterio.open(url)
-    except rasterio.errors.RasterioIOError:
-        return None  # Kachel fehlt: dort ist Meer oder keine Daten
+    for attempt in range(tries):
+        try:
+            return rasterio.open(url)
+        except rasterio.errors.RasterioIOError as err:
+            # Fehlende Kacheln (Meer) und vorübergehende S3-Fehler sehen gleich aus: mehrfach versuchen
+            print(f"  N{lat} E{lon}: Versuch {attempt + 1} fehlgeschlagen ({err})")
+            time.sleep(3 * (attempt + 1))
+    return None  # Kachel fehlt: dort ist Meer oder keine Daten
+
+
+def build_raster(s: float, n: float, w: float, e: float, res: float):
+    tiles = []
+    for lat in range(math.floor(s), math.ceil(n)):
+        for lon in range(math.floor(w), math.ceil(e)):
+            ds = open_tile(lat, lon)
+            if ds is None:
+                print(f"  Kachel fehlt (Meer/keine Daten): N{lat} E{lon}")
+                continue
+            tiles.append(ds)
+    print(f"  {len(tiles)} Kacheln geöffnet")
+    if not tiles:
+        raise RuntimeError("Keine Kachel erreichbar. Netzwerk oder S3 prüfen und erneut starten.")
+    for attempt in range(3):
+        try:
+            mosaic, _ = merge(tiles, bounds=(w, s, e, n), res=(res, res), nodata=NODATA, dtype="int16", method="first")
+            break
+        except rasterio.errors.RasterioIOError as err:
+            print(f"  Zusammenfügen fehlgeschlagen, Versuch {attempt + 1} ({err})")
+            if attempt == 2:
+                raise
+            time.sleep(10)
+    for ds in tiles:
+        ds.close()
+    arr = mosaic[0]
+    # Fehlende Kacheln und Meer: 0 m (Copernicus liefert über Meer 0)
+    arr = np.where(arr == NODATA, 0, arr).astype(np.int16)
+    # Raster-Zeile 0 liegt im Norden; App erwartet Süd -> Nord
+    return np.flipud(arr)
+
+
+def encode_delta(arr: np.ndarray) -> np.ndarray:
+    d = arr.astype(np.int32)
+    d[:, 1:] = arr[:, 1:].astype(np.int32) - arr[:, :-1].astype(np.int32)
+    assert d.min() >= -32767 and d.max() <= 32767
+    return d.astype("<i2")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="web/dem")
+    ap.add_argument("--only", choices=["coarse", "fine"], help="nur dieses Raster neu bauen, das andere bleibt im Manifest")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
     os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
     os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif")
     os.environ.setdefault("AWS_NO_SIGN_REQUEST", "YES")
+    # S3 liefert gelegentlich einen Fehler; GDAL soll es wiederholen
+    os.environ.setdefault("GDAL_HTTP_MAX_RETRY", "8")
+    os.environ.setdefault("GDAL_HTTP_RETRY_DELAY", "5")
 
-    tiles = []
-    for lat in range(math.floor(LAT_MIN), math.ceil(LAT_MAX)):
-        for lon in range(math.floor(LON_MIN), math.ceil(LON_MAX)):
-            ds = open_tile(lat, lon)
-            if ds is None:
-                print(f"  Kachel fehlt (Meer/keine Daten): N{lat} E{lon}")
-                continue
-            tiles.append(ds)
-    print(f"{len(tiles)} Kacheln geöffnet")
-
-    # Mosaik auf das Zielraster; die Ränder liegen auf den Zell-Kanten
-    bounds = (LON_MIN, LAT_MIN, LON_MAX, LAT_MAX)
-    mosaic, transform = merge(
-        tiles, bounds=bounds, res=(RES_DEG, RES_DEG), nodata=NODATA, dtype="int16", method="first"
-    )
-    for ds in tiles:
-        ds.close()
-    arr = mosaic[0]
-    # Fehlende Kacheln und Meer: 0 m (Copernicus liefert über Meer 0)
-    arr = np.where(arr == NODATA, 0, arr).astype(np.int16)
-    # Zeilen von Süd nach Nord drehen (Raster-Zeile 0 ist im Norden)
-    arr = np.flipud(arr)
-
-    nlat, nlon = arr.shape
-    # Gitterpunkt i liegt in der Mitte der Zelle: lat0 = LAT_MIN + RES/2
+    manifest_path = os.path.join(args.out, "manifest.json")
+    old = {}
+    if args.only and os.path.exists(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            old = json.load(f)
     manifest = {
-        "format": "querschnitt-dem/1",
+        "format": "querschnitt-dem/2",
         "source": SOURCE,
         "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "lat0": LAT_MIN + RES_DEG / 2,
-        "lon0": LON_MIN + RES_DEG / 2,
-        "dlat": RES_DEG,
-        "dlon": RES_DEG,
-        "nlat": int(nlat),
-        "nlon": int(nlon),
-        "nodata": NODATA,
+        "encoding": "delta-x",
         "dtype": "int16",
+        "nodata": NODATA,
     }
-    # Speicherung als Differenz zur linken Nachbarzelle je Zeile: die Werte bleiben klein und gzip wird viel kleiner
-    delta = arr.astype(np.int32)
-    delta[:, 1:] = arr[:, 1:].astype(np.int32) - arr[:, :-1].astype(np.int32)
-    assert delta.min() >= -32767 and delta.max() <= 32767
-    manifest["encoding"] = "delta-x"
-    with gzip.open(os.path.join(args.out, "dem.bin.gz"), "wb", compresslevel=9) as f:
-        f.write(delta.astype("<i2").tobytes())
-    with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as f:
+    if args.only:
+        for k in ("coarse", "fine"):
+            if k != args.only and k in old:
+                manifest[k] = old[k]
+    for name, s, n, w, e, res in RASTERS:
+        if args.only and name != args.only:
+            continue
+        print(f"Raster {name}: {s}-{n} N, {w}-{e} E, {res}°")
+        arr = build_raster(s, n, w, e, res)
+        nlat, nlon = arr.shape
+        fname = "dem.bin.gz" if name == "coarse" else "dem_fine.bin.gz"
+        with gzip.open(os.path.join(args.out, fname), "wb", compresslevel=9) as f:
+            f.write(encode_delta(arr).tobytes())
+        manifest[name] = {
+            "file": fname,
+            # Gitterpunkt i liegt in der Mitte der Zelle
+            "lat0": s + res / 2,
+            "lon0": w + res / 2,
+            "dlat": res,
+            "dlon": res,
+            "nlat": int(nlat),
+            "nlon": int(nlon),
+        }
+        size = os.path.getsize(os.path.join(args.out, fname))
+        print(f"  {nlat} x {nlon} Punkte, {fname} {size / 1e6:.1f} MB, Höhe {arr.min()}..{arr.max()} m")
+
+    with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
-    size = os.path.getsize(os.path.join(args.out, "dem.bin.gz"))
-    print(f"fertig: {nlat} x {nlon} Punkte, dem.bin.gz {size / 1e6:.1f} MB, Höhe {arr.min()}..{arr.max()} m")
+    print("fertig")
 
 
 if __name__ == "__main__":

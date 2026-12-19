@@ -193,14 +193,14 @@
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Höhenmodell (ca. 280 m, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 5 km links und rechts der Strecke hochauflösend (ca. 6 m, nach Klick auf „Daten“), sonst Höhenmodell, ohne Luftbild. Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -353,21 +353,21 @@ async function gunzip(buffer) {
   return new Response(stream).arrayBuffer();
 }
 
-/* ---------- Höhenmodell (Copernicus DEM GLO-30, ca. 280 m) ---------- */
+/* ---------- Höhenmodell (Copernicus DEM GLO-30: ca. 110 m im Alpenkern, sonst ca. 280 m) ---------- */
 // Gelände für Profil, 3D und Bodenhöhe. Ohne Höhenmodell wird das Gelände aus dem Datenpaket genommen.
-let DEM = null; // {grid, data: Float32Array} in m, Zeilen Süd -> Nord
+// {coarse, fine}: je {grid, data: Float32Array} in m, Zeilen Süd -> Nord. fine gilt nur im Alpenkern.
+let DEM = null;
 
-function decodeDem(entry) {
-  const m = entry.meta;
-  const d = new Int16Array(entry.raw);
+function decodeDem(meta, raw) {
+  const d = new Int16Array(raw);
   const data = new Float32Array(d.length);
   // "delta-x": je Zeile Differenz zur linken Zelle
-  for (let r = 0; r < m.nlat; r++) {
+  for (let r = 0; r < meta.nlat; r++) {
     let acc = 0;
-    const base = r * m.nlon;
-    for (let c = 0; c < m.nlon; c++) { acc += d[base + c]; data[base + c] = acc; }
+    const base = r * meta.nlon;
+    for (let c = 0; c < meta.nlon; c++) { acc += d[base + c]; data[base + c] = acc; }
   }
-  return { grid: { lat0: m.lat0, lon0: m.lon0, dlat: m.dlat, dlon: m.dlon, nlat: m.nlat, nlon: m.nlon }, data };
+  return { grid: { lat0: meta.lat0, lon0: meta.lon0, dlat: meta.dlat, dlon: meta.dlon, nlat: meta.nlat, nlon: meta.nlon }, data };
 }
 
 async function loadDem() {
@@ -377,24 +377,185 @@ async function loadDem() {
     if (r.ok) remote = await r.json();
   } catch (_) { /* offline */ }
   let entry = await kvGet('dem').catch(() => null);
+  if (entry && !entry.fine) entry = null; // altes Format
   if (remote && (!entry || entry.built !== remote.built)) {
-    const r = await fetch('dem/dem.bin.gz', { cache: 'no-cache' });
-    if (!r.ok) throw new Error('Höhenmodell konnte nicht geladen werden.');
-    entry = { built: remote.built, meta: remote, raw: await gunzip(await r.arrayBuffer()), fetchedAt: Date.now() };
+    const get = async (m) => {
+      const r = await fetch(`dem/${m.file}`, { cache: 'no-cache' });
+      if (!r.ok) throw new Error('Höhenmodell konnte nicht geladen werden.');
+      return gunzip(await r.arrayBuffer());
+    };
+    entry = {
+      built: remote.built,
+      coarse: { meta: remote.coarse, raw: await get(remote.coarse) },
+      fine: { meta: remote.fine, raw: await get(remote.fine) },
+      fetchedAt: Date.now(),
+    };
     await kvSet('dem', entry);
   }
-  DEM = entry ? decodeDem(entry) : null;
+  DEM = entry ? { coarse: decodeDem(entry.coarse.meta, entry.coarse.raw), fine: decodeDem(entry.fine.meta, entry.fine.raw) } : null;
 }
 
-// Geländehöhe (m) an einem Punkt: Höhenmodell, sonst Datenpaket
+function inGrid(g, lat, lon) {
+  return lat >= g.lat0 && lat <= g.lat0 + (g.nlat - 1) * g.dlat && lon >= g.lon0 && lon <= g.lon0 + (g.nlon - 1) * g.dlon;
+}
+
+// Geländehöhe (m) an einem Punkt: feines Höhenmodell im Alpenkern, sonst grobes, sonst Datenpaket
 function terrainAt(lat, lon) {
   if (DEM) {
-    const h = sampleGrid(DEM.data, lat, lon, DEM.grid);
-    if (Number.isFinite(h)) return h;
+    if (inGrid(DEM.fine.grid, lat, lon)) {
+      const hf = sampleGrid(DEM.fine.data, lat, lon, DEM.fine.grid);
+      if (Number.isFinite(hf)) return hf;
+    }
+    const hc = sampleGrid(DEM.coarse.data, lat, lon, DEM.coarse.grid);
+    if (Number.isFinite(hc)) return hc;
   }
   const m = state.manifest;
   if (state.index.has('TERRAIN')) return sampleGrid(field('TERRAIN'), lat, lon, m.grids.fine);
   return sampleGrid(field('HSURF'), lat, lon, m.grids.coarse);
+}
+
+/* ---------- Hochauflösendes Gelände entlang der Strecke (Mapterhorn, Zoom 13 ≈ 6 m) ---------- */
+// Streifen 5 km links und rechts der Strecke, Punkte alle 25 m. Wird beim Klick auf „Daten“
+// für die aktuelle Strecke geladen und in IndexedDB gespeichert (Kacheln: tiles.mapterhorn.com).
+// Quelle: Mapterhorn, Lizenzen unter mapterhorn.com/attribution
+const HIRES_ZOOM = 13, HIRES_STEP_M = 25, HIRES_HALF_M = 5000, HIRES_TILE_PX = 512;
+const HIRES_TILE_URL = 'https://tiles.mapterhorn.com';
+let HIRES = null; // {sig, nA, nX, data: Float32Array}, Zeile = Strecke (s), Spalte = Querversatz
+const hiresTileCache = new Map(); // Kachel-Schlüssel -> Höhen (Float32Array), begrenzt auf 40 Kacheln
+
+function routeSig(route) {
+  const a = route.samples[0], b = route.samples[route.samples.length - 1];
+  return [a.lat.toFixed(5), a.lon.toFixed(5), b.lat.toFixed(5), b.lon.toFixed(5), route.length.toFixed(2)].join('|');
+}
+function hiresValid() { return !!(HIRES && state.route && HIRES.sig === routeSig(state.route)); }
+
+// Streifen-Zeile bei Bogenlänge s (km): Position und Querrichtung (östlich/nördlich, pro km)
+function rowFrame(s) {
+  const p = latLonAt(s);
+  const a = latLonAt(Math.max(0, s - 0.05)), b = latLonAt(Math.min(state.route.length, s + 0.05));
+  const cl = Math.cos(p.lat * Math.PI / 180);
+  let te = (b.lon - a.lon) * cl * 111.2, tn = (b.lat - a.lat) * 111.2;
+  const L = Math.hypot(te, tn) || 1; te /= L; tn /= L;
+  // gleiche Richtung wie in der 3D-Ansicht (dort x = Ost, z = -Nord)
+  return { lat: p.lat, lon: p.lon, cl, pe: tn, pn: -te };
+}
+function hiresPoint(f, dKm) {
+  return { lat: f.lat + (dKm * f.pn) / 111.2, lon: f.lon + (dKm * f.pe) / (111.2 * f.cl) };
+}
+function tileXY(lat, lon) {
+  const n = 2 ** HIRES_ZOOM;
+  const xf = (lon + 180) / 360 * n;
+  const yf = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+  const x = Math.floor(xf), y = Math.floor(yf);
+  return { x, y, fx: xf - x, fy: yf - y };
+}
+function hiresDims() {
+  return { nA: Math.floor(state.route.length * 1000 / HIRES_STEP_M) + 1, nX: Math.floor(2 * HIRES_HALF_M / HIRES_STEP_M) + 1 };
+}
+
+async function fetchHiresTile(key) {
+  const have = await kvGet(`hires:${key}`).catch(() => null);
+  if (have) return true;
+  const r = await fetch(`${HIRES_TILE_URL}/${HIRES_ZOOM}/${key}.webp`);
+  if (!r.ok) return false; // keine Daten für diese Kachel
+  await kvSet(`hires:${key}`, await r.blob());
+  return true;
+}
+
+// Kachel aus dem Speicher lesen und Höhen (Terrarium-Kodierung) berechnen; begrenzt zwischengespeichert
+async function decodeHiresTile(key) {
+  if (hiresTileCache.has(key)) {
+    const v = hiresTileCache.get(key);
+    hiresTileCache.delete(key);
+    hiresTileCache.set(key, v);
+    return v;
+  }
+  let v = null;
+  const blob = await kvGet(`hires:${key}`).catch(() => null);
+  if (blob) {
+    const bmp = await createImageBitmap(blob);
+    const cv = new OffscreenCanvas(bmp.width, bmp.height);
+    const cx = cv.getContext('2d');
+    cx.drawImage(bmp, 0, 0);
+    const px = cx.getImageData(0, 0, bmp.width, bmp.height).data;
+    v = new Float32Array(bmp.width * bmp.height);
+    for (let p = 0, q = 0; q < v.length; p += 4, q++) v[q] = px[p] * 256 + px[p + 1] + px[p + 2] / 256 - 32768;
+    bmp.close();
+  }
+  hiresTileCache.set(key, v);
+  if (hiresTileCache.size > 40) hiresTileCache.delete(hiresTileCache.keys().next().value);
+  return v;
+}
+
+// Streifen lesen: s in km entlang der Strecke, dKm Querversatz (±5 km)
+function hiresAt(sKm, dKm) {
+  const row = clamp(Math.round((sKm * 1000) / HIRES_STEP_M), 0, HIRES.nA - 1);
+  const col = clamp(Math.round((dKm * 1000 + HIRES_HALF_M) / HIRES_STEP_M), 0, HIRES.nX - 1);
+  return HIRES.data[row * HIRES.nX + col];
+}
+
+async function buildHires() {
+  if (!state.route) return;
+  const sig = routeSig(state.route);
+  const { nA, nX } = hiresDims();
+  const total = state.route.length;
+  // 1. Kacheln, die der Streifen braucht
+  const keys = new Set();
+  for (let i = 0; i < nA; i++) {
+    const f = rowFrame(Math.min(total, (i * HIRES_STEP_M) / 1000));
+    for (let k = 0; k < nX; k++) {
+      const p = hiresPoint(f, ((k * HIRES_STEP_M) - HIRES_HALF_M) / 1000);
+      const t = tileXY(p.lat, p.lon);
+      keys.add(`${t.x}/${t.y}`);
+    }
+  }
+  const list = [...keys];
+  let next = 0, got = 0, missing = 0;
+  setStatus(`Lade hochauflösendes Gelände: ${list.length} Kacheln …`);
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < list.length) {
+      const key = list[next++];
+      if (await fetchHiresTile(key)) got++; else missing++;
+      if ((got + missing) % 25 === 0) setStatus(`Lade hochauflösendes Gelände: ${got + missing} von ${list.length} Kacheln …`);
+    }
+  }));
+  // 2. Höhen je Punkt des Streifens
+  const data = new Float32Array(nA * nX).fill(NaN);
+  for (let i = 0; i < nA; i++) {
+    const f = rowFrame(Math.min(total, (i * HIRES_STEP_M) / 1000));
+    const pts = [];
+    const rowTiles = new Map();
+    for (let k = 0; k < nX; k++) {
+      const p = hiresPoint(f, ((k * HIRES_STEP_M) - HIRES_HALF_M) / 1000);
+      const t = tileXY(p.lat, p.lon);
+      const key = `${t.x}/${t.y}`;
+      pts.push({ key, t });
+      if (!rowTiles.has(key)) rowTiles.set(key, await decodeHiresTile(key));
+    }
+    for (let k = 0; k < nX; k++) {
+      const { key, t } = pts[k];
+      const v = rowTiles.get(key);
+      if (!v) continue;
+      const px = clamp(Math.floor(t.fx * HIRES_TILE_PX), 0, HIRES_TILE_PX - 1);
+      const py = clamp(Math.floor(t.fy * HIRES_TILE_PX), 0, HIRES_TILE_PX - 1);
+      data[i * nX + k] = v[py * HIRES_TILE_PX + px];
+    }
+  }
+  const finite = data.reduce((c, h) => c + (Number.isFinite(h) ? 1 : 0), 0);
+  if (finite === 0) throw new Error('Keine hochauflösenden Geländedaten für diese Strecke gefunden.');
+  HIRES = { sig, nA, nX, data };
+  await kvSet('hires', { sig, nA, nX, buffer: data.buffer });
+  hiresTileCache.clear();
+  state.stepCache.clear();
+  if (typeof view3d !== 'undefined') view3d.routeRef = null;
+  setStatus(`Hochauflösendes Gelände geladen: ${got} Kacheln${missing ? `, ${missing} ohne Daten (dort Höhenmodell)` : ''}.`);
+  drawSection();
+  if (typeof update3d === 'function') update3d();
+}
+
+async function loadHiresCache() {
+  const e = await kvGet('hires').catch(() => null);
+  HIRES = e ? { sig: e.sig, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
 }
 
 async function fetchRemoteManifest() {
@@ -716,7 +877,14 @@ function stepData(stepIdx) {
   const N = samples.length;
   const gC = m.grids.coarse, gF = m.grids.fine;
 
-  const terrain = Float64Array.from(samples, (p) => terrainAt(p.lat, p.lon));
+  // Gelände auf der Strecke: hochauflösender Streifen, sonst Höhenmodell
+  const terrain = Float64Array.from(samples, (p) => {
+    if (hiresValid()) {
+      const h = hiresAt(p.s, 0);
+      if (Number.isFinite(h)) return h;
+    }
+    return terrainAt(p.lat, p.lon);
+  });
 
   const vals = {};
   for (const v of ['U', 'V', 'T', 'RH']) {
@@ -1781,7 +1949,7 @@ function buildTerrain(T) {
   const along = [];
   for (let j = 0; j < sm.length; j += step) along.push(j);
   if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
-  const HALF_KM = 20, NX = 161; // 40 km quer, ca. 250 m Abstand wie das Höhenmodell
+  const HALF_KM = 20, NX = 201; // 40 km quer, ca. 200 m Abstand (Höhenmodell im Alpenkern: ca. 110 m)
   const nA = along.length;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
@@ -1797,7 +1965,9 @@ function buildTerrain(T) {
       const d = -HALF_KM + (2 * HALF_KM * q) / (NX - 1);
       const x = v.xz[j].x + px * d, z = v.xz[j].z + pz * d;
       const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
-      const h = terrainAt(lat, lon);
+      // Innerhalb von 5 km: hochauflösender Streifen (gleicher Querversatz wie oben), sonst Höhenmodell
+      const hh = hiresValid() && Math.abs(d) <= HIRES_HALF_M / 1000 ? hiresAt(sm[j].s, d) : NaN;
+      const h = Number.isFinite(hh) ? hh : terrainAt(lat, lon);
       const m = Number.isFinite(h) ? h : 0;
       const k = a * NX + q;
       pos[k * 3] = x; pos[k * 3 + 1] = (m / 1000) * V3_VEX; pos[k * 3 + 2] = z;
@@ -1845,7 +2015,28 @@ function buildTerrain(T) {
   let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
   for (const p of v.xz) { xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x); zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); }
   v.extent = { cx: (xmin + xmax) / 2, cz: (zmin + zmax) / 2, size: Math.max(xmax - xmin, zmax - zmin, 10) };
-  v.groundAt = (lat, lon) => { const h = terrainAt(lat, lon); return Number.isFinite(h) ? h / 1000 : 0; };
+  v.groundAt = (lat, lon) => {
+    let h = NaN;
+    if (hiresValid() && v.xz) {
+      // nächster Streckenpunkt; Abstand entlang und quer zur Strecke (gleiche Ebene wie der Streifen)
+      const p = toXY(lat, lon);
+      let best = 0, bd = Infinity;
+      for (let j = 0; j < v.xz.length; j++) {
+        const dd = (v.xz[j].x - p.x) ** 2 + (v.xz[j].z - p.z) ** 2;
+        if (dd < bd) { bd = dd; best = j; }
+      }
+      const a = v.xz[Math.max(0, best - 1)], b = v.xz[Math.min(v.xz.length - 1, best + 1)];
+      let tx = b.x - a.x, tz = b.z - a.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      const ex = p.x - v.xz[best].x, ez = p.z - v.xz[best].z;
+      const along = ex * tx + ez * tz; // km
+      const across = -ex * tz + ez * tx; // km, Vorzeichen wie in buildTerrain
+      if (Math.abs(across) <= HIRES_HALF_M / 1000) h = hiresAt(state.route.samples[best].s + along, across);
+    }
+    if (!Number.isFinite(h)) h = terrainAt(lat, lon);
+    return Number.isFinite(h) ? h / 1000 : 0;
+  };
 }
 
 function disposeGroup(group) {
@@ -1933,7 +2124,8 @@ function update3d() {
   const useGps = state.pos && state.gpsInfo && !v.posOverride;
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
   const here = pointAt(s);
-  v.marker.position.set(here.x, planKm * V3_VEX + 0.06, here.z);
+  // Flugzeug exakt auf Plan-Höhe wie im Querschnitt (kein Abstand nach oben)
+  v.marker.position.set(here.x, planKm * V3_VEX, here.z);
   // Flugzeug in Flugrichtung ausrichten; in der Übersicht etwas größer, damit man es sieht
   const fwdA = pointAt(Math.max(0, s - 0.3)), fwdB = pointAt(Math.min(total, s + 0.3));
   if (Math.hypot(fwdB.x - fwdA.x, fwdB.z - fwdA.z) > 1e-6) v.marker.lookAt(fwdB.x, planKm * V3_VEX, fwdB.z);
@@ -3095,6 +3287,7 @@ async function loadData(force = false) {
     setStatus(force ? 'Aktualisiere Datenpaket …' : 'Lade Datenstand …');
     const entry = await refreshPack(force);
     try { await loadDem(); } catch (e) { console.warn('Höhenmodell:', e.message); }
+    await loadHiresCache();
     usePack(entry);
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
@@ -3283,7 +3476,11 @@ function init() {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
   }
   const forceData = new URLSearchParams(location.search).has('daten');
-  loadData(forceData).then(() => runRoute());
+  loadData(forceData)
+    .then(() => runRoute())
+    // Beim Klick auf „Daten“: hochauflösendes Gelände für die aktuelle Strecke holen
+    .then(() => (forceData ? buildHires() : null))
+    .catch((e) => setStatus(`Hochauflösendes Gelände: ${e.message}`, true));
 }
 
 try {
