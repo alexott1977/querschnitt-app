@@ -57,10 +57,15 @@
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
     .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
+    .v3hud { position: absolute; inset: 0; pointer-events: none; display: none; }
+    .v3hud.on { display: block; }
+    .v3hud svg { display: block; }
+    .flytog { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
     .v3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
     .v3lab.city { font-size: 12px; }
     .v3lab.ap { color: #ffe082; font-weight: 700; }
+    .v3lab.as { color: #cfe8ff; font-weight: 600; }
     .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
@@ -189,10 +194,13 @@
     <div class="flyctl">
       <button id="flyPlay" type="button">▶ Abspielen</button>
       <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
+      <label class="flytog"><input id="flyCloud" type="checkbox"> Wolken</label>
+      <label class="flytog"><input id="flyAs" type="checkbox"> Lufträume</label>
+      <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 3 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken sind aus den Wetterdaten (Wetter-Schalter). Die Flughöhe stellst du im Querschnitt ein. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken sind aus den Wetterdaten (Wetter-Schalter). Die Flughöhe stellst du im Querschnitt ein. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -417,7 +425,7 @@ function terrainAt(lat, lon) {
 // Streifen 3 km links und rechts der Strecke, Punkte alle 25 m. Wird beim Klick auf „Daten“
 // für die aktuelle Strecke geladen und in IndexedDB gespeichert (Kacheln: tiles.mapterhorn.com).
 // Quelle: Mapterhorn, Lizenzen unter mapterhorn.com/attribution
-const HIRES_ZOOM = 14, HIRES_STEP_M = 25, HIRES_HALF_M = 3000, HIRES_TILE_PX = 512;
+const HIRES_ZOOM = 14, HIRES_STEP_M = 25, HIRES_HALF_M = 15000, HIRES_TILE_PX = 512;
 // Speicherschlüssel je Kachel: mit Zoom, damit alte Kacheln anderer Stufen nicht gelesen werden
 function tileDbKey(key) { return `hires${HIRES_ZOOM}:${key}`; }
 const HIRES_TILE_URL = 'https://tiles.mapterhorn.com';
@@ -1876,7 +1884,11 @@ function init3d(T) {
   const labelBox = document.createElement('div');
   labelBox.className = 'v3labels';
   host.appendChild(labelBox);
-  Object.assign(view3d, { renderer, scene, camera, host, labelBox, labels: [] });
+  // Synthetic Vision: Anzeigen (Horizont, Pitch-Leiter, Flugbahn, Kurs, Höhe, Fahrt) über dem Bild
+  const hud = document.createElement('div');
+  hud.className = 'v3hud';
+  host.appendChild(hud);
+  Object.assign(view3d, { renderer, scene, camera, host, labelBox, hud, labels: [], asLabels: [] });
   new ResizeObserver(() => resize3d()).observe(host);
   resize3d();
 }
@@ -1941,7 +1953,7 @@ function placeLabels3d() {
   const T = v.THREE, w = v.host.clientWidth, h = v.host.clientHeight;
   const q = new T.Vector3();
   const placed = []; // belegte Rechtecke: überlappende Namen werden ausgeblendet (Reihenfolge = Priorität)
-  for (const L of v.labels) {
+  for (const L of [...v.labels, ...(v.asLabels || [])]) {
     q.set(L.x, L.g * V3_VEX + 0.01, L.z).project(v.camera);
     const ok = q.z < 1 && Math.abs(q.x) <= 1.05 && Math.abs(q.y) <= 1.05;
     if (!ok) { L.el.style.display = 'none'; continue; }
@@ -2226,7 +2238,15 @@ function update3d() {
   state.flyS = s;
   drawPosition();
   drawSection({ fromFly: true });
-  if (v.over) {
+  const svOn = !!v.sv && !v.over;
+  v.marker.visible = !svOn;
+  if (v.labelBox) v.labelBox.style.display = svOn ? 'none' : '';
+  if (svOn) {
+    // Cockpit: Kamera auf Plan-Höhe, Blick entlang der Strecke (Horizont in der Bildmitte)
+    const eye = pointAt(s), ahead = pointAt(Math.min(total, s + 2));
+    v.camera.position.set(eye.x, planKm * V3_VEX, eye.z);
+    v.camera.lookAt(ahead.x, planKm * V3_VEX, ahead.z);
+  } else if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
     v.camera.position.set(e.cx, d * 0.85 + groundMax * V3_VEX + 2, e.cz + d * 0.75);
@@ -2245,6 +2265,7 @@ function update3d() {
     v.camera.position.set(back.x, camY, back.z);
     v.camera.lookAt(ahead.x, Math.min(planKm * V3_VEX, camY) - 0.05, ahead.z);
   }
+  drawHud3d(s, planKm, svOn);
   // Dunst: in der Übersicht weiter weg, in der Flugansicht nah
   if (v.scene.fog) { v.scene.fog.near = v.over ? 300 : 15; v.scene.fog.far = v.over ? 1200 : 140; }
   render3d();
@@ -2355,11 +2376,72 @@ function drawElev(s) {
     `Höchstes Gelände ${fmtInt(maxT * FT_PER_M)} ft · Plan ${flLabel(planM * FT_PER_M)} · Gelände an der Position ${fmtInt(gnd * FT_PER_M)} ft · Mindestabstand über Gelände ${fmtInt(minClear * FT_PER_M)} ft`;
 }
 
+// Kurs entlang der Strecke bei s (Grad, 0 = Nord)
+function routeHeading(s) {
+  const a = latLonAt(Math.max(0, s - 0.1)), b = latLonAt(Math.min(state.route.length, s + 0.1));
+  const de = (b.lon - a.lon) * Math.cos((b.lat * Math.PI) / 180), dn = b.lat - a.lat;
+  return (Math.atan2(de, dn) * 180 / Math.PI + 360) % 360;
+}
+
+// Synthetic-Vision-Anzeigen: Horizont, Pitch-Leiter, Flugbahnmarker, Kurs oben, Fahrt links, Höhe rechts, Geländewarnung
+function drawHud3d(s, planKm, on) {
+  const v = view3d;
+  if (!v.hud) return;
+  v.hud.classList.toggle('on', !!on);
+  if (!on) return;
+  const w = v.host.clientWidth, h = v.host.clientHeight;
+  const pxPerDeg = h / v.camera.fov; // vertikales Blickfeld ist v.camera.fov Grad
+  const cx = w / 2, cy = h / 2;
+  const GREEN = '#d9f5d0', AMBER = '#ffeb3b', RED = '#ff5252';
+  let o = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="system-ui, sans-serif">`;
+  // Horizont
+  o += `<line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5" opacity="0.7"/>`;
+  // Pitch-Leiter
+  for (const deg of [-20, -10, 10, 20]) {
+    const y = cy - deg * pxPerDeg, half = 34;
+    o += `<line x1="${cx - half}" y1="${y}" x2="${cx + half}" y2="${y}" stroke="${GREEN}" stroke-width="1.5"/>`;
+    o += `<text x="${cx + half + 6}" y="${y + 4}" fill="${GREEN}" font-size="11">${Math.abs(deg)}</text>`;
+  }
+  // Flugbahnmarker (wo das Flugzeug hinfliegt)
+  o += `<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${AMBER}" stroke-width="2"/>`;
+  o += `<line x1="${cx - 22}" y1="${cy}" x2="${cx - 8}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
+  o += `<line x1="${cx + 8}" y1="${cy}" x2="${cx + 22}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
+  o += `<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy - 16}" stroke="${AMBER}" stroke-width="2"/>`;
+  // Kurs oben
+  const hdg = Math.round(routeHeading(s));
+  o += `<rect x="${cx - 34}" y="6" width="68" height="24" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="${cx}" y="23" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${String(hdg).padStart(3, '0')}°</text>`;
+  // Fahrt links
+  const tas = Math.round(Number(el.tas.value) || 0);
+  o += `<rect x="6" y="${cy - 14}" width="66" height="28" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="39" y="${cy + 5}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${tas} kt</text>`;
+  // Höhe rechts (Plan-Höhe) und Abstand über Gelände
+  const altFt = Math.round(planKm * 1000 * FT_PER_M);
+  const near = nearestSampleAt(s);
+  const agl = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
+  const low = Number.isFinite(agl) && agl < 500;
+  o += `<rect x="${w - 80}" y="${cy - 14}" width="74" height="28" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="${w - 43}" y="${cy + 5}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${fmtInt(altFt)}</text>`;
+  if (Number.isFinite(agl)) {
+    o += `<text x="${w - 43}" y="${cy + 26}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
+  }
+  // Geländewarnung: Gelände über der Plan-Höhe voraus
+  let warn = false;
+  for (let j = 0; j < state.route.samples.length; j++) {
+    const sj = state.route.samples[j].s;
+    if (sj >= s && sj <= s + 3 && stepData(state.stepIdx).terrain[j] > planKm * 1000) { warn = true; break; }
+  }
+  if (warn) o += `<text x="${cx}" y="${h - 14}" text-anchor="middle" fill="${RED}" font-size="18" font-weight="800">GELÄNDE VORAUS</text>`;
+  o += `</svg>`;
+  v.hud.innerHTML = o;
+}
+
 // Schlüssel: ändert sich, wenn Zeitstufe, Luftraum- oder Wetter-Schalter wechseln
 function overlayKey() {
   const as = state.asOn !== false && state.airspacesAll ? `as${state.airspacesAll.length}` : '-';
   const wx = state.wxOn !== false ? 'wx' : '-';
-  return `${state.stepIdx}|${as}|${wx}`;
+  const cl = state.cloudOn !== false ? 'cl' : '-';
+  return `${state.stepIdx}|${as}|${wx}|${cl}`;
 }
 
 // Band entlang der Strecke: je Abschnitt Unter- und Oberkante an beiden Enden (m MSL)
@@ -2498,6 +2580,17 @@ function addAirspaces3d(T, parent) {
       lg.setAttribute('position', new T.BufferAttribute(arr, 3));
       parent.add(new T.Line(lg, new T.LineBasicMaterial({ color: col, transparent: true, opacity: 0.9 })));
     }
+    // Name des Luftraums über seiner Mitte, auf halber Höhe zwischen Unter- und Oberkante
+    if (v.asLabels.length < 30) {
+      const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
+      const cy = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
+      const c = toXY(cy, cx);
+      const el = document.createElement('div');
+      el.className = 'v3lab as';
+      el.textContent = a.name;
+      v.labelBox.appendChild(el);
+      v.asLabels.push({ el, x: c.x, z: c.z, g: (floorKm([cx, cy]) + ceilKm([cx, cy])) / 2 });
+    }
   }
 }
 
@@ -2507,12 +2600,13 @@ function rebuildOverlays(T) {
   disposeGroup(v.overlayGroup);
   v.overlayGroup = new T.Group();
   v.scene.add(v.overlayGroup);
+  // Namen der Lufträume neu setzen
+  for (const L of v.asLabels || []) L.el.remove();
+  v.asLabels = [];
   const sd = stepData(state.stepIdx);
-  if (state.wxOn !== false) {
-    // Wolken brauchen nur die Feuchte; Wettererscheinungen nur, wenn der Zeitschritt sie hat
-    if (sd.wx) addWeather3d(T, sd, v.overlayGroup);
-    addClouds3d(T, sd, v.overlayGroup);
-  }
+  // Wettererscheinungen: am Wetter-Schalter; Wolken: eigener Schalter in der 3D-Ansicht
+  if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
+  if (state.cloudOn !== false) addClouds3d(T, sd, v.overlayGroup);
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
 }
@@ -3463,6 +3557,28 @@ function init() {
     state.asOn = asCb.checked;
     localStorage.setItem('querschnitt.asOn', state.asOn ? '1' : '0');
     if (state.asOn) loadAirspaces(); else drawSection();
+    if (view3d.THREE) update3d();
+  });
+  // Schalter in der 3D-Ansicht: Lufträume (gleicher Wert wie oben) und Wolken (nur 3D)
+  const flyAs = document.getElementById('flyAs'), flyCloud = document.getElementById('flyCloud');
+  flyAs.checked = state.asOn;
+  flyAs.addEventListener('change', () => { asCb.checked = flyAs.checked; asCb.dispatchEvent(new Event('change')); });
+  asCb.addEventListener('change', () => { flyAs.checked = asCb.checked; });
+  // Synthetic Vision: Cockpit-Ansicht mit Anzeigen, die Wahl wird gemerkt
+  const flySV = document.getElementById('flySV');
+  view3d.sv = localStorage.getItem('querschnitt.sv') === '1';
+  flySV.checked = view3d.sv;
+  flySV.addEventListener('change', () => {
+    view3d.sv = flySV.checked;
+    localStorage.setItem('querschnitt.sv', view3d.sv ? '1' : '0');
+    if (view3d.THREE) update3d();
+  });
+  state.cloudOn = localStorage.getItem('querschnitt.cloudOn') !== '0';
+  flyCloud.checked = state.cloudOn;
+  flyCloud.addEventListener('change', () => {
+    state.cloudOn = flyCloud.checked;
+    localStorage.setItem('querschnitt.cloudOn', state.cloudOn ? '1' : '0');
+    if (view3d.THREE) update3d();
   });
   // IFR-Wegpunkte: an oder aus, die Wahl wird gemerkt
   state.navOn = localStorage.getItem('querschnitt.navOn') !== '0';
