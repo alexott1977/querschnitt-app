@@ -1725,12 +1725,12 @@ function buildTerrain(T) {
   const arr = useFine ? field('TERRAIN') : field('HSURF');
   const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
   // Gelände als Streifen entlang der Strecke, an denselben Stützpunkten wie das Höhenprofil
-  // (höchstens 500 entlang), quer dazu 80 km breit in 2-km-Schritten. So sieht man Gipfel neben und vor der Strecke.
+  // (höchstens 500 entlang), quer dazu 12 km links und rechts. So sieht man Gipfel neben und vor der Strecke.
   const step = Math.max(1, Math.ceil(sm.length / 500));
   const along = [];
   for (let j = 0; j < sm.length; j += step) along.push(j);
   if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
-  const HALF_KM = 40, NX = 41;
+  const HALF_KM = 12, NX = 41;
   const nA = along.length;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
