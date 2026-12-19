@@ -1725,12 +1725,12 @@ function buildTerrain(T) {
   const arr = useFine ? field('TERRAIN') : field('HSURF');
   const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
   // Gelände als Streifen entlang der Strecke, an denselben Stützpunkten wie das Höhenprofil
-  // (höchstens 500 entlang), quer dazu 12 km links und rechts. So sieht man Gipfel neben und vor der Strecke.
+  // (höchstens 500 entlang), quer dazu 20 km links und rechts. So sieht man Gipfel neben und vor der Strecke.
   const step = Math.max(1, Math.ceil(sm.length / 500));
   const along = [];
   for (let j = 0; j < sm.length; j += step) along.push(j);
   if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
-  const HALF_KM = 12, NX = 41;
+  const HALF_KM = 20, NX = 81;
   const nA = along.length;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
@@ -1939,11 +1939,11 @@ function drawElev(s) {
     maxT = Math.max(maxT, sd.terrain[j]);
     minClear = Math.min(minClear, planM - sd.terrain[j]);
   }
-  const yMax = Math.max(planM, maxT) * 1.08 + 100;
+  // Gleiche Höhenskala wie der Querschnitt (0 bis ALT_MAX, mit Überhöhung der 3D-Ansicht)
   const padL = 46, padR = 10, padT = 10, padB = 22;
   const W = w - padL - padR, H = h - padT - padB;
   const X = (x) => padL + (x / total) * W;
-  const Y = (m) => padT + H - (m / yMax) * H;
+  const Y = (m) => padT + H - (m * V3_VEX / ALT_MAX_M) * H;
   // Gelände als Fläche
   ctx.beginPath();
   ctx.moveTo(X(0), Y(0));
@@ -1991,7 +1991,9 @@ function drawElev(s) {
   ctx.fillStyle = '#9fb3d1';
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  for (const m of [0, yMax / 2]) ctx.fillText(`${fmtInt(m * FT_PER_M)} ft`, padL - 6, Y(m) + 4);
+  for (let ft = 0; ft <= (ALT_MAX_M * FT_PER_M) / V3_VEX; ft += 5000) {
+    ctx.fillText(ft === 0 ? 'SFC' : flLabel(ft), padL - 6, Y(ft / FT_PER_M) + 4);
+  }
   ctx.textAlign = 'center';
   ctx.fillText('0 NM', padL, h - 6);
   ctx.fillText(`${fmtNum(total * NM_PER_KM / 2)} NM`, padL + W / 2, h - 6);
@@ -2223,7 +2225,7 @@ function drawSection(opts = {}) {
   for (let ft = 0; ft <= 25000 / V3_VEX; ft += 5000) {
     const y = yOf(ft / FT_PER_M);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + W, y); ctx.stroke();
-    ctx.fillText(narrow ? `${ft / 1000}k` : `${fmtInt(ft)} ft`, padL - 6, y + 4);
+    ctx.fillText(ft === 0 ? 'SFC' : flLabel(ft), padL - 6, y + 4);
   }
   ctx.textAlign = 'left';
   ctx.fillStyle = '#9fb3d1';
