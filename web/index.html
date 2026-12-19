@@ -2099,9 +2099,15 @@ function routeSAtLatLng(lat, lon) {
 // Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
 function buildTerrain(T) {
   const v = view3d;
-  // Gelände als Netz entlang der Strecke (alle ca. 300 m) und quer dazu 20 km links und rechts (alle 200 m)
+  // Gelände als Netz entlang der Strecke (alle 100 m). Quer dazu: innerhalb von ±5 km alle 100 m
+  // (Berge auf der Strecke hochauflösend), außen bis ±20 km alle 500 m.
   const total = state.route.length;
-  const DS = 0.3, HALF_KM = 20, NX = 201;
+  const DS = 0.1;
+  const offs = [];
+  for (let k = 0; k < 30; k++) offs.push(-20 + k * 0.5);
+  for (let k = 0; k <= 100; k++) offs.push(-5 + k * 0.1);
+  for (let k = 0; k < 30; k++) offs.push(5.5 + k * 0.5);
+  const NX = offs.length;
   const nA = Math.ceil(total / DS) + 1;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
@@ -2115,7 +2121,7 @@ function buildTerrain(T) {
     tx /= tl; tz /= tl;
     const px = -tz, pz = tx; // quer zur Strecke
     for (let q = 0; q < NX; q++) {
-      const d = -HALF_KM + (2 * HALF_KM * q) / (NX - 1);
+      const d = offs[q];
       const x = c.x + px * d, z = c.z + pz * d;
       const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
       // Innerhalb von 3 km: hochauflösender Streifen (gleicher Querversatz wie oben), sonst Höhenmodell
