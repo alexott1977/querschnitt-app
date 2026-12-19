@@ -20,7 +20,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/data/')) return;
+  // Wetterdaten und Höhenmodell liegen in IndexedDB, nicht im Cache der App-Hülle
+  if (url.pathname.includes('/data/') || url.pathname.includes('/dem/')) return;
   event.respondWith(
     fetch(event.request)
       .then((res) => {

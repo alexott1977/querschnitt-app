@@ -1,0 +1,14 @@
+{
+  "format": "querschnitt-dem/1",
+  "source": "Copernicus DEM GLO-30, © DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS by the European Union and ESA; alle Rechte vorbehalten",
+  "built": "2026-12-19T09:53:36+00:00",
+  "lat0": 43.00125,
+  "lon0": 4.00125,
+  "dlat": 0.0025,
+  "dlon": 0.0025,
+  "nlat": 2400,
+  "nlon": 5600,
+  "nodata": -32768,
+  "dtype": "int16",
+  "encoding": "delta-x"
+}

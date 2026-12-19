@@ -193,14 +193,14 @@
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Datenpaket (grob, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände aus dem Höhenmodell (ca. 280 m, ohne Luftbild), Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -215,7 +215,7 @@
 const ALT_MAX_M = 7650;
 const ALT_STEP_M = 50;
 const ROWS = Math.round(ALT_MAX_M / ALT_STEP_M) + 1;
-const SAMPLE_KM = 2;
+const SAMPLE_KM = 0.5; // Stützpunkte entlang der Strecke: fein genug, dass schmale Grate nicht verschwinden
 const RIDGE_BAND_M = 1000;
 const EARTH_KM = 6371.0088;
 const FT_PER_M = 3.28084;
@@ -351,6 +351,50 @@ async function kvSet(key, value) {
 async function gunzip(buffer) {
   const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).arrayBuffer();
+}
+
+/* ---------- Höhenmodell (Copernicus DEM GLO-30, ca. 280 m) ---------- */
+// Gelände für Profil, 3D und Bodenhöhe. Ohne Höhenmodell wird das Gelände aus dem Datenpaket genommen.
+let DEM = null; // {grid, data: Float32Array} in m, Zeilen Süd -> Nord
+
+function decodeDem(entry) {
+  const m = entry.meta;
+  const d = new Int16Array(entry.raw);
+  const data = new Float32Array(d.length);
+  // "delta-x": je Zeile Differenz zur linken Zelle
+  for (let r = 0; r < m.nlat; r++) {
+    let acc = 0;
+    const base = r * m.nlon;
+    for (let c = 0; c < m.nlon; c++) { acc += d[base + c]; data[base + c] = acc; }
+  }
+  return { grid: { lat0: m.lat0, lon0: m.lon0, dlat: m.dlat, dlon: m.dlon, nlat: m.nlat, nlon: m.nlon }, data };
+}
+
+async function loadDem() {
+  let remote = null;
+  try {
+    const r = await fetch('dem/manifest.json', { cache: 'no-cache' });
+    if (r.ok) remote = await r.json();
+  } catch (_) { /* offline */ }
+  let entry = await kvGet('dem').catch(() => null);
+  if (remote && (!entry || entry.built !== remote.built)) {
+    const r = await fetch('dem/dem.bin.gz', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('Höhenmodell konnte nicht geladen werden.');
+    entry = { built: remote.built, meta: remote, raw: await gunzip(await r.arrayBuffer()), fetchedAt: Date.now() };
+    await kvSet('dem', entry);
+  }
+  DEM = entry ? decodeDem(entry) : null;
+}
+
+// Geländehöhe (m) an einem Punkt: Höhenmodell, sonst Datenpaket
+function terrainAt(lat, lon) {
+  if (DEM) {
+    const h = sampleGrid(DEM.data, lat, lon, DEM.grid);
+    if (Number.isFinite(h)) return h;
+  }
+  const m = state.manifest;
+  if (state.index.has('TERRAIN')) return sampleGrid(field('TERRAIN'), lat, lon, m.grids.fine);
+  return sampleGrid(field('HSURF'), lat, lon, m.grids.coarse);
 }
 
 async function fetchRemoteManifest() {
@@ -672,9 +716,7 @@ function stepData(stepIdx) {
   const N = samples.length;
   const gC = m.grids.coarse, gF = m.grids.fine;
 
-  const terrain = state.index.has('TERRAIN')
-    ? Float64Array.from(samples, (p) => sampleGrid(field('TERRAIN'), p.lat, p.lon, gF))
-    : Float64Array.from(samples, (p) => sampleGrid(field('HSURF'), p.lat, p.lon, gC));
+  const terrain = Float64Array.from(samples, (p) => terrainAt(p.lat, p.lon));
 
   const vals = {};
   for (const v of ['U', 'V', 'T', 'RH']) {
@@ -1733,16 +1775,13 @@ function routeSAtLatLng(lat, lon) {
 function buildTerrain(T) {
   const v = view3d;
   const sm = state.route.samples;
-  const useFine = state.index.has('TERRAIN');
-  const arr = useFine ? field('TERRAIN') : field('HSURF');
-  const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
   // Gelände als Streifen entlang der Strecke, an denselben Stützpunkten wie das Höhenprofil
   // (höchstens 500 entlang), quer dazu 20 km links und rechts. So sieht man Gipfel neben und vor der Strecke.
   const step = Math.max(1, Math.ceil(sm.length / 500));
   const along = [];
   for (let j = 0; j < sm.length; j += step) along.push(j);
   if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
-  const HALF_KM = 20, NX = 81;
+  const HALF_KM = 20, NX = 161; // 40 km quer, ca. 250 m Abstand wie das Höhenmodell
   const nA = along.length;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
@@ -1758,7 +1797,7 @@ function buildTerrain(T) {
       const d = -HALF_KM + (2 * HALF_KM * q) / (NX - 1);
       const x = v.xz[j].x + px * d, z = v.xz[j].z + pz * d;
       const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
-      const h = sampleGrid(arr, lat, lon, g);
+      const h = terrainAt(lat, lon);
       const m = Number.isFinite(h) ? h : 0;
       const k = a * NX + q;
       pos[k * 3] = x; pos[k * 3 + 1] = (m / 1000) * V3_VEX; pos[k * 3 + 2] = z;
@@ -1806,7 +1845,7 @@ function buildTerrain(T) {
   let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
   for (const p of v.xz) { xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x); zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); }
   v.extent = { cx: (xmin + xmax) / 2, cz: (zmin + zmax) / 2, size: Math.max(xmax - xmin, zmax - zmin, 10) };
-  v.groundAt = (lat, lon) => { const h = sampleGrid(arr, lat, lon, g); return Number.isFinite(h) ? h / 1000 : 0; };
+  v.groundAt = (lat, lon) => { const h = terrainAt(lat, lon); return Number.isFinite(h) ? h / 1000 : 0; };
 }
 
 function disposeGroup(group) {
@@ -3055,6 +3094,7 @@ async function loadData(force = false) {
   try {
     setStatus(force ? 'Aktualisiere Datenpaket …' : 'Lade Datenstand …');
     const entry = await refreshPack(force);
+    try { await loadDem(); } catch (e) { console.warn('Höhenmodell:', e.message); }
     usePack(entry);
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
