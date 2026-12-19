@@ -57,6 +57,10 @@
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
     .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
+    .v3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
+    .v3lab.city { font-size: 12px; }
+    .v3lab.ap { color: #ffe082; font-weight: 700; }
     .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
@@ -185,22 +189,17 @@
     <div class="flyctl">
       <button id="flyPlay" type="button">▶ Abspielen</button>
       <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
-      <select id="flyVex" aria-label="Höhenüberhöhung">
-        <option value="1" selected>Höhen 1×</option>
-        <option value="1.5">Höhen 1,5×</option>
-        <option value="2">Höhen 2×</option>
-      </select>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 5 km links und rechts der Strecke hochauflösend (ca. 6 m, nach Klick auf „Daten“), sonst Höhenmodell, ohne Luftbild. Höhen nach Auswahl überhöht (Standard 1×). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 3 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken sind aus den Wetterdaten (Wetter-Schalter). Die Flughöhe stellst du im Querschnitt ein. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -415,17 +414,19 @@ function terrainAt(lat, lon) {
 }
 
 /* ---------- Hochauflösendes Gelände entlang der Strecke (Mapterhorn, Zoom 13 ≈ 6 m) ---------- */
-// Streifen 5 km links und rechts der Strecke, Punkte alle 25 m. Wird beim Klick auf „Daten“
+// Streifen 3 km links und rechts der Strecke, Punkte alle 25 m. Wird beim Klick auf „Daten“
 // für die aktuelle Strecke geladen und in IndexedDB gespeichert (Kacheln: tiles.mapterhorn.com).
 // Quelle: Mapterhorn, Lizenzen unter mapterhorn.com/attribution
-const HIRES_ZOOM = 13, HIRES_STEP_M = 25, HIRES_HALF_M = 5000, HIRES_TILE_PX = 512;
+const HIRES_ZOOM = 14, HIRES_STEP_M = 25, HIRES_HALF_M = 3000, HIRES_TILE_PX = 512;
+// Speicherschlüssel je Kachel: mit Zoom, damit alte Kacheln anderer Stufen nicht gelesen werden
+function tileDbKey(key) { return `hires${HIRES_ZOOM}:${key}`; }
 const HIRES_TILE_URL = 'https://tiles.mapterhorn.com';
 let HIRES = null; // {sig, nA, nX, data: Float32Array}, Zeile = Strecke (s), Spalte = Querversatz
 const hiresTileCache = new Map(); // Kachel-Schlüssel -> Höhen (Float32Array), begrenzt auf 40 Kacheln
 
 function routeSig(route) {
   const a = route.samples[0], b = route.samples[route.samples.length - 1];
-  return [a.lat.toFixed(5), a.lon.toFixed(5), b.lat.toFixed(5), b.lon.toFixed(5), route.length.toFixed(2)].join('|');
+  return [a.lat.toFixed(5), a.lon.toFixed(5), b.lat.toFixed(5), b.lon.toFixed(5), route.length.toFixed(2), `z${HIRES_ZOOM}`, `h${HIRES_HALF_M}`].join('|');
 }
 function hiresValid() { return !!(HIRES && state.route && HIRES.sig === routeSig(state.route)); }
 
@@ -454,11 +455,11 @@ function hiresDims() {
 }
 
 async function fetchHiresTile(key) {
-  const have = await kvGet(`hires:${key}`).catch(() => null);
+  const have = await kvGet(tileDbKey(key)).catch(() => null);
   if (have) return true;
   const r = await fetch(`${HIRES_TILE_URL}/${HIRES_ZOOM}/${key}.webp`);
   if (!r.ok) return false; // keine Daten für diese Kachel
-  await kvSet(`hires:${key}`, await r.blob());
+  await kvSet(tileDbKey(key), await r.blob());
   return true;
 }
 
@@ -471,7 +472,7 @@ async function decodeHiresTile(key) {
     return v;
   }
   let v = null;
-  const blob = await kvGet(`hires:${key}`).catch(() => null);
+  const blob = await kvGet(tileDbKey(key)).catch(() => null);
   if (blob) {
     const bmp = await createImageBitmap(blob);
     const cv = new OffscreenCanvas(bmp.width, bmp.height);
@@ -553,9 +554,42 @@ async function buildHires() {
   if (typeof update3d === 'function') update3d();
 }
 
+// Kacheln anderer Zoomstufen oder Breiten aus früheren Versionen entfernen (sonst bleibt Speicher belegt)
+async function purgeOldHiresTiles() {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite');
+    const req = tx.objectStore('kv').openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return;
+      const k = String(c.key);
+      if (k.startsWith('hires') && k !== 'hires' && !k.startsWith(`hires${HIRES_ZOOM}:`)) c.delete();
+      c.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function loadHiresCache() {
+  purgeOldHiresTiles().catch((e) => console.warn('Alte Kacheln:', e.message));
   const e = await kvGet('hires').catch(() => null);
   HIRES = e ? { sig: e.sig, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
+}
+
+// Städte für die 3D-Beschriftung (web/places.json, Natural Earth); offline aus dem Speicher
+async function loadPlaces() {
+  try {
+    const r = await fetch('places.json', { cache: 'no-cache' });
+    if (r.ok) {
+      const j = await r.json();
+      state.places = j;
+      await kvSet('places', j).catch(() => {});
+      return;
+    }
+  } catch (_) { /* offline */ }
+  state.places = (await kvGet('places').catch(() => null)) || [];
 }
 
 async function fetchRemoteManifest() {
@@ -1813,9 +1847,8 @@ const view3d = {
   ovKey: '', overlayGroup: null, posOverride: false,
 };
 
-// Vertikale Überhöhung: Gelände und Flugzeug werden gleich stark überhöht. Standard 1× (realistisch),
-// wählbar im Menü der 3D-Ansicht. Die Zahlen in der Info-Zeile bleiben real.
-let V3_VEX = 1;
+// Vertikale Überhöhung: fest 1× (realistisch). Die Höhe steuert die Plan-Höhe im Querschnitt.
+const V3_VEX = 1;
 
 function load3d() {
   if (!view3d.loading) {
@@ -1833,12 +1866,17 @@ function init3d(T) {
   host.appendChild(renderer.domElement);
   const scene = new T.Scene();
   scene.background = new T.Color(0x9fc3e6);
-  scene.add(new T.AmbientLight(0xffffff, 0.55));
+  // Dunst in der Ferne wie in Luftbildern (Fernsicht bleibt blass)
+  scene.fog = new T.Fog(0x9fc3e6, 15, 140);
+  scene.add(new T.AmbientLight(0xffffff, 0.6));
   const sun = new T.DirectionalLight(0xffffff, 0.85);
   sun.position.set(-1, 2, 1);
   scene.add(sun);
   const camera = new T.PerspectiveCamera(65, 1, 0.02, 2000);
-  Object.assign(view3d, { renderer, scene, camera, host });
+  const labelBox = document.createElement('div');
+  labelBox.className = 'v3labels';
+  host.appendChild(labelBox);
+  Object.assign(view3d, { renderer, scene, camera, host, labelBox, labels: [] });
   new ResizeObserver(() => resize3d()).observe(host);
   resize3d();
 }
@@ -1854,21 +1892,82 @@ function resize3d() {
 }
 
 function render3d() {
-  if (view3d.renderer) view3d.renderer.render(view3d.scene, view3d.camera);
+  if (!view3d.renderer) return;
+  view3d.renderer.render(view3d.scene, view3d.camera);
+  placeLabels3d();
 }
 
-// Höhenfarbe: Grün im Tal, Braun am Hang, Weiß im Hochgebirge
-const H3_RAMP = [[0, [63, 143, 74]], [800, [127, 176, 105]], [1500, [200, 178, 107]], [2500, [138, 109, 75]], [3200, [217, 210, 195]], [4000, [250, 250, 250]]];
-function heightRGB(m) {
-  if (m <= H3_RAMP[0][0]) return H3_RAMP[0][1].map((c) => c / 255);
-  for (let k = 1; k < H3_RAMP.length; k++) {
-    if (m <= H3_RAMP[k][0]) {
-      const [m0, c0] = H3_RAMP[k - 1], [m1, c1] = H3_RAMP[k];
-      const f = (m - m0) / (m1 - m0);
-      return c0.map((c, n) => (c + (c1[n] - c) * f) / 255);
+// Orte über der 3D-Ansicht: Städte (Natural Earth) und Flugplätze (wie auf der Karte), nur nahe der Strecke
+const LABEL_NEAR_KM = 12, LABEL_MAX_CITY = 40, LABEL_MAX_AP = 80;
+const AP_RANK = { large_airport: 0, medium_airport: 1, small_airport: 2 };
+function buildLabels() {
+  const v = view3d;
+  v.labelBox.textContent = '';
+  v.labels = [];
+  // Abstand zur Strecke in km (Karten-Koordinaten); jeder vierte Stützpunkt genügt
+  const line = v.xz.filter((_, i) => i % 4 === 0);
+  const near = (lat, lon) => {
+    const p = toXY(lat, lon);
+    let best = Infinity;
+    for (const q of line) {
+      const d = (p.x - q.x) ** 2 + (p.z - q.z) ** 2;
+      if (d < best) best = d;
     }
+    return Math.sqrt(best) <= LABEL_NEAR_KM;
+  };
+  const add = (cls, name, lat, lon) => {
+    const el = document.createElement('div');
+    el.className = `v3lab ${cls}`;
+    el.textContent = name;
+    v.labelBox.appendChild(el);
+    const p = toXY(lat, lon);
+    v.labels.push({ el, x: p.x, z: p.z, g: v.groundAt(lat, lon) });
+  };
+  // Städte sind nach Einwohnern sortiert, Flugplätze: große zuerst
+  const cities = (state.places || []).filter((c) => near(c.lat, c.lon)).slice(0, LABEL_MAX_CITY);
+  for (const c of cities) add('city', c.name, c.lat, c.lon);
+  const aps = (state.airList || [])
+    .filter((a) => AIRPORT_TYPES.has(a.type) && near(a.lat, a.lon))
+    .sort((a, b) => (AP_RANK[a.type] ?? 3) - (AP_RANK[b.type] ?? 3))
+    .slice(0, LABEL_MAX_AP);
+  // ICAO-Kürzel, sonst der Name (z. B. Segelfluggelände ohne Kürzel)
+  for (const a of aps) add('ap', /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code), a.lat, a.lon);
+}
+
+// Beschriftung an die Bildschirmposition heften; hinter der Kamera ausblenden
+function placeLabels3d() {
+  const v = view3d;
+  if (!v.labels || !v.labels.length || !v.camera) return;
+  const T = v.THREE, w = v.host.clientWidth, h = v.host.clientHeight;
+  const q = new T.Vector3();
+  const placed = []; // belegte Rechtecke: überlappende Namen werden ausgeblendet (Reihenfolge = Priorität)
+  for (const L of v.labels) {
+    q.set(L.x, L.g * V3_VEX + 0.01, L.z).project(v.camera);
+    const ok = q.z < 1 && Math.abs(q.x) <= 1.05 && Math.abs(q.y) <= 1.05;
+    if (!ok) { L.el.style.display = 'none'; continue; }
+    const px = (q.x + 1) / 2 * w, py = (1 - q.y) / 2 * h;
+    const bw = L.el.offsetWidth / 2 + 1, bh = L.el.offsetHeight;
+    const r = { x0: px - bw, x1: px + bw, y0: py - bh, y1: py };
+    if (placed.some((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0)) { L.el.style.display = 'none'; continue; }
+    placed.push(r);
+    L.el.style.display = '';
+    L.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -100%)`;
   }
-  return H3_RAMP[H3_RAMP.length - 1][1].map((c) => c / 255);
+}
+
+// Gelände-Farben wie in Luftbildern (Google-Earth-ähnlich): wenig Sättigung, Fels und Schnee steil bzw. hoch
+const T3_MEADOW = [0.36, 0.56, 0.22], T3_FOREST = [0.14, 0.34, 0.16], T3_ALPINE = [0.48, 0.56, 0.32];
+const T3_ROCK = [0.44, 0.42, 0.39], T3_SNOW = [0.95, 0.96, 0.98];
+function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
+// m = Höhe (m MSL), ny = Hangnormale nach oben (1 = waagerecht), x/z = Lage (km) für feste Flecken
+function terrainRGB(m, ny, x, z) {
+  const n = 0.5 + 0.5 * Math.sin(x * 23.7 + z * 11.1) * Math.cos(z * 17.3 - x * 5.9);
+  let c = mix3(T3_MEADOW, T3_FOREST, smoothstep(500, 1100, m + n * 250));   // Tal: Wiese, dann Wald
+  c = mix3(c, T3_ALPINE, smoothstep(2100, 2500, m + n * 200));             // oberhalb der Baumgrenze: Alm
+  c = mix3(c, T3_ROCK, smoothstep(0.72, 0.56, ny) * (0.8 + 0.2 * n));      // steile Hänge (ab ca. 44°): Fels
+  c = mix3(c, T3_SNOW, smoothstep(2600, 3100, m + n * 300) * smoothstep(0.7, 0.88, ny)); // Schnee auf flachen Hängen
+  return c;
 }
 
 // Lokale Koordinaten (km) zu Breite und Länge
@@ -1942,31 +2041,27 @@ function routeSAtLatLng(lat, lon) {
 // Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
 function buildTerrain(T) {
   const v = view3d;
-  const sm = state.route.samples;
-  // Gelände als Streifen entlang der Strecke, an denselben Stützpunkten wie das Höhenprofil
-  // (höchstens 500 entlang), quer dazu 20 km links und rechts. So sieht man Gipfel neben und vor der Strecke.
-  const step = Math.max(1, Math.ceil(sm.length / 500));
-  const along = [];
-  for (let j = 0; j < sm.length; j += step) along.push(j);
-  if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
-  const HALF_KM = 20, NX = 201; // 40 km quer, ca. 200 m Abstand (Höhenmodell im Alpenkern: ca. 110 m)
-  const nA = along.length;
+  // Gelände als Netz entlang der Strecke (alle ca. 300 m) und quer dazu 20 km links und rechts (alle 200 m)
+  const total = state.route.length;
+  const DS = 0.3, HALF_KM = 20, NX = 201;
+  const nA = Math.ceil(total / DS) + 1;
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
   const hgt = new Float32Array(nA * NX);
   for (let a = 0; a < nA; a++) {
-    const j = along[a];
-    const p0 = v.xz[Math.max(0, j - 1)], p1 = v.xz[Math.min(sm.length - 1, j + 1)];
-    let tx = p1.x - p0.x, tz = p1.z - p0.z;
+    const s = Math.min(total, (a * total) / (nA - 1));
+    const c = pointAt(s);
+    const cA = pointAt(Math.max(0, s - 0.05)), cB = pointAt(Math.min(total, s + 0.05));
+    let tx = cB.x - cA.x, tz = cB.z - cA.z;
     const tl = Math.hypot(tx, tz) || 1;
     tx /= tl; tz /= tl;
     const px = -tz, pz = tx; // quer zur Strecke
     for (let q = 0; q < NX; q++) {
       const d = -HALF_KM + (2 * HALF_KM * q) / (NX - 1);
-      const x = v.xz[j].x + px * d, z = v.xz[j].z + pz * d;
+      const x = c.x + px * d, z = c.z + pz * d;
       const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
-      // Innerhalb von 5 km: hochauflösender Streifen (gleicher Querversatz wie oben), sonst Höhenmodell
-      const hh = hiresValid() && Math.abs(d) <= HIRES_HALF_M / 1000 ? hiresAt(sm[j].s, d) : NaN;
+      // Innerhalb von 3 km: hochauflösender Streifen (gleicher Querversatz wie oben), sonst Höhenmodell
+      const hh = hiresValid() && Math.abs(d) <= HIRES_HALF_M / 1000 ? hiresAt(s, d) : NaN;
       const h = Number.isFinite(hh) ? hh : terrainAt(lat, lon);
       const m = Number.isFinite(h) ? h : 0;
       const k = a * NX + q;
@@ -1995,15 +2090,11 @@ function buildTerrain(T) {
   const n0 = geo.attributes.normal.array;
   for (let i = 1; i < n0.length; i += 3) sumY += n0[i];
   if (sumY < 0) { geo.setIndex(makeIdx(true)); geo.computeVertexNormals(); }
-  // Farbe nach Höhe, und an steilen Hängen grau-braun wie Fels statt Wiese
+  // Farbe wie in Luftbildern: Gelände, Hangneigung und Höhe bestimmen Wiese, Wald, Alm, Fels und Schnee
   const nrm = geo.attributes.normal.array;
-  const GREY = [0.47, 0.44, 0.41];
   for (let q = 0; q < hgt.length; q++) {
-    const rgb = heightRGB(hgt[q]);
-    const rock = clamp((1 - Math.abs(nrm[q * 3 + 1]) - 0.16) / 0.2, 0, 1);
-    col[q * 3] = rgb[0] * (1 - rock) + GREY[0] * rock;
-    col[q * 3 + 1] = rgb[1] * (1 - rock) + GREY[1] * rock;
-    col[q * 3 + 2] = rgb[2] * (1 - rock) + GREY[2] * rock;
+    const c = terrainRGB(hgt[q], nrm[q * 3 + 1], pos[q * 3], pos[q * 3 + 2]);
+    col[q * 3] = c[0]; col[q * 3 + 1] = c[1]; col[q * 3 + 2] = c[2];
   }
   geo.setAttribute('color', new T.BufferAttribute(col, 3));
   const mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
@@ -2111,6 +2202,7 @@ function update3d() {
     v.center = { lat: latC, lon: lonC, kx: 111.2 * Math.cos((latC * Math.PI) / 180) };
     v.xz = state.route.samples.map((p) => toXY(p.lat, p.lon));
     buildTerrain(T);
+    buildLabels();
     v.trackKey = '';
     v.ovKey = '';
   }
@@ -2153,6 +2245,8 @@ function update3d() {
     v.camera.position.set(back.x, camY, back.z);
     v.camera.lookAt(ahead.x, Math.min(planKm * V3_VEX, camY) - 0.05, ahead.z);
   }
+  // Dunst: in der Übersicht weiter weg, in der Flugansicht nah
+  if (v.scene.fog) { v.scene.fog.near = v.over ? 300 : 15; v.scene.fog.far = v.over ? 1200 : 140; }
   render3d();
   drawElev(s);
   // Schieber und Info
@@ -2320,6 +2414,45 @@ function addWeather3d(T, sd, parent) {
   }
 }
 
+// Wolkenschichten entlang der Strecke: von der Wolkenbasis bis zur Obergrenze (gleiche Daten wie der Wetterquerschnitt)
+function addClouds3d(T, sd, parent) {
+  const { base, top } = cloudBT(sd);
+  const segs = [];
+  for (let j = 0; j < sd.N - 1; j++) {
+    if (!Number.isFinite(base[j]) || !Number.isFinite(base[j + 1])) continue;
+    segs.push({ j, bA: base[j], tA: top[j] + ALT_STEP_M, bB: base[j + 1], tB: top[j + 1] + ALT_STEP_M });
+  }
+  addRibbons3d(T, parent, segs, 0xffffff, 0.55);
+  addCloudDeck3d(T, segs, parent);
+}
+
+// Wolkenböden: waagerechte Flächen an der Wolkenbasis, ±2 km quer zur Strecke (von oben sichtbar)
+function addCloudDeck3d(T, segs, parent) {
+  if (!segs.length) return;
+  const v = view3d;
+  const W = 2;
+  const pos = new Float32Array(segs.length * 12);
+  const idx = [];
+  segs.forEach((g, n) => {
+    const a = v.xz[g.j], b = v.xz[g.j + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const px = (-dz / L) * W, pz = (dx / L) * W;
+    const ya = (g.bA / 1000) * V3_VEX, yb = (g.bB / 1000) * V3_VEX;
+    const corners = [[a.x + px, ya, a.z + pz], [a.x - px, ya, a.z - pz], [b.x + px, yb, b.z + pz], [b.x - px, yb, b.z - pz]];
+    corners.forEach(([x, y, z], q) => {
+      const k = (n * 4 + q) * 3;
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+    });
+    const o = n * 4;
+    idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  parent.add(new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false })));
+}
+
 // Lufträume als Wände von Unter- bis Oberkante, Ränder als Linien; höchstens 200 nahe der Route
 function addAirspaces3d(T, parent) {
   const v = view3d;
@@ -2375,7 +2508,11 @@ function rebuildOverlays(T) {
   v.overlayGroup = new T.Group();
   v.scene.add(v.overlayGroup);
   const sd = stepData(state.stepIdx);
-  if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
+  if (state.wxOn !== false) {
+    // Wolken brauchen nur die Feuchte; Wettererscheinungen nur, wenn der Zeitschritt sie hat
+    if (sd.wx) addWeather3d(T, sd, v.overlayGroup);
+    addClouds3d(T, sd, v.overlayGroup);
+  }
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
 }
@@ -3288,6 +3425,7 @@ async function loadData(force = false) {
     const entry = await refreshPack(force);
     try { await loadDem(); } catch (e) { console.warn('Höhenmodell:', e.message); }
     await loadHiresCache();
+    await loadPlaces();
     usePack(entry);
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
@@ -3335,13 +3473,6 @@ function init() {
     localStorage.setItem('querschnitt.navOn', state.navOn ? '1' : '0');
     drawNavaids();
     drawSection();
-  });
-  // Überhöhung wählen: Gelände und Strecke werden neu aufgebaut
-  document.getElementById('flyVex').addEventListener('change', (e) => {
-    V3_VEX = Number(e.target.value);
-    view3d.routeRef = null;
-    view3d.ovKey = '';
-    update3d();
   });
   // 3D-Ansicht: Abspielen, Übersicht, Schieber
   const flyPos = document.getElementById('flyPos');
