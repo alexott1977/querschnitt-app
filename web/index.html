@@ -124,6 +124,7 @@
     <div class="row">
       <button id="gps" type="button">GPS an</button>
       <button id="refresh" type="button">Daten</button>
+      <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
     </div>
   </div>
   <div class="row">
@@ -361,7 +362,7 @@ async function refreshPack(force = false) {
     if (!packRes.ok || !airRes.ok) throw new Error('Download des Datenpakets fehlgeschlagen.');
     const bytes = await gunzip(await packRes.arrayBuffer());
     const airports = await airRes.json();
-    const entry = { manifest: remote, bytes, airports };
+    const entry = { manifest: remote, bytes, airports, fetchedAt: Date.now() };
     await kvSet('pack', entry);
     return entry;
   }
@@ -1719,45 +1720,60 @@ function routeSAtLatLng(lat, lon) {
 // Gelände-Netz um die Strecke aus dem Datenpaket (TERRAIN, sonst HSURF)
 function buildTerrain(T) {
   const v = view3d;
-  const samples = state.route.samples;
-  let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
-  for (const p of samples) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
-  const pad = 0.2;
-  la0 -= pad; la1 += pad; lo0 -= pad; lo1 += pad;
+  const sm = state.route.samples;
   const useFine = state.index.has('TERRAIN');
   const arr = useFine ? field('TERRAIN') : field('HSURF');
   const g = state.manifest.grids[useFine ? 'fine' : 'coarse'];
-  // Zweifach unterteilt: die Höhen werden bilinear zwischen den Datenpunkten gelesen, das glättet die Kanten
-  const sub = 2;
-  const nx = Math.min(300, Math.max(2, Math.ceil(((lo1 - lo0) / g.dlon) * sub)));
-  const ny = Math.min(300, Math.max(2, Math.ceil(((la1 - la0) / g.dlat) * sub)));
-  const dlat = (la1 - la0) / ny, dlon = (lo1 - lo0) / nx;
-  const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
-  const col = new Float32Array((nx + 1) * (ny + 1) * 3);
-  const hgt = new Float32Array((nx + 1) * (ny + 1));
-  const idx = [];
-  for (let j = 0; j <= ny; j++) {
-    for (let i = 0; i <= nx; i++) {
-      const lat = la0 + j * dlat, lon = lo0 + i * dlon;
+  // Gelände als Streifen entlang der Strecke, an denselben Stützpunkten wie das Höhenprofil
+  // (höchstens 500 entlang), quer dazu 80 km breit in 2-km-Schritten. So sieht man Gipfel neben und vor der Strecke.
+  const step = Math.max(1, Math.ceil(sm.length / 500));
+  const along = [];
+  for (let j = 0; j < sm.length; j += step) along.push(j);
+  if (along[along.length - 1] !== sm.length - 1) along.push(sm.length - 1);
+  const HALF_KM = 40, NX = 41;
+  const nA = along.length;
+  const col = new Float32Array(nA * NX * 3);
+  const pos = new Float32Array(nA * NX * 3);
+  const hgt = new Float32Array(nA * NX);
+  for (let a = 0; a < nA; a++) {
+    const j = along[a];
+    const p0 = v.xz[Math.max(0, j - 1)], p1 = v.xz[Math.min(sm.length - 1, j + 1)];
+    let tx = p1.x - p0.x, tz = p1.z - p0.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const px = -tz, pz = tx; // quer zur Strecke
+    for (let q = 0; q < NX; q++) {
+      const d = -HALF_KM + (2 * HALF_KM * q) / (NX - 1);
+      const x = v.xz[j].x + px * d, z = v.xz[j].z + pz * d;
+      const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
       const h = sampleGrid(arr, lat, lon, g);
       const m = Number.isFinite(h) ? h : 0;
-      const xz = toXY(lat, lon);
-      const k = (j * (nx + 1) + i) * 3;
-      pos[k] = xz.x; pos[k + 1] = (m / 1000) * V3_VEX; pos[k + 2] = xz.z;
-      hgt[j * (nx + 1) + i] = m;
+      const k = a * NX + q;
+      pos[k * 3] = x; pos[k * 3 + 1] = (m / 1000) * V3_VEX; pos[k * 3 + 2] = z;
+      hgt[k] = m;
     }
   }
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const a = j * (nx + 1) + i, b = a + 1, c = a + (nx + 1), d = c + 1;
-      idx.push(a, b, c, b, d, c); // Reihenfolge so, dass die Normalen nach oben zeigen
+  const makeIdx = (flip) => {
+    const idx = [];
+    for (let a = 0; a < nA - 1; a++) {
+      for (let q = 0; q < NX - 1; q++) {
+        const k00 = a * NX + q, k01 = k00 + 1, k10 = k00 + NX, k11 = k10 + 1;
+        if (flip) idx.push(k00, k10, k01, k01, k10, k11);
+        else idx.push(k00, k01, k10, k01, k11, k10);
+      }
     }
-  }
+    return idx;
+  };
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3));
   geo.setAttribute('color', new T.BufferAttribute(col, 3));
-  geo.setIndex(idx);
+  geo.setIndex(makeIdx(false));
   geo.computeVertexNormals();
+  // Normalen nach oben? Sonst Dreiecke umdrehen (von unten beleuchtet wirkt das Gelände dunkel)
+  let sumY = 0;
+  const n0 = geo.attributes.normal.array;
+  for (let i = 1; i < n0.length; i += 3) sumY += n0[i];
+  if (sumY < 0) { geo.setIndex(makeIdx(true)); geo.computeVertexNormals(); }
   // Farbe nach Höhe, und an steilen Hängen grau-braun wie Fels statt Wiese
   const nrm = geo.attributes.normal.array;
   const GREY = [0.47, 0.44, 0.41];
@@ -1883,8 +1899,16 @@ function update3d() {
   } else {
     const back = pointAt(Math.max(0, s - 1.0));
     const ahead = pointAt(Math.min(total, s + 8));
-    v.camera.position.set(back.x, planKm * V3_VEX + 0.1, back.z);
-    v.camera.lookAt(ahead.x, planKm * V3_VEX - 0.05, ahead.z);
+    // Kamera nie unter dem Gelände: höchste Stelle von 1 km zurück bis 8 km voraus (gleiche Daten wie das Höhenprofil)
+    const sd3 = stepData(state.stepIdx);
+    let aheadM = 0;
+    for (let j = 0; j < state.route.samples.length; j++) {
+      const sj = state.route.samples[j].s;
+      if (sj >= s - 1 && sj <= s + 8) aheadM = Math.max(aheadM, sd3.terrain[j]);
+    }
+    const camY = Math.max(planKm * V3_VEX + 0.1, (aheadM / 1000) * V3_VEX + 0.15);
+    v.camera.position.set(back.x, camY, back.z);
+    v.camera.lookAt(ahead.x, Math.min(planKm * V3_VEX, camY) - 0.05, ahead.z);
   }
   render3d();
   drawElev(s);
@@ -2979,7 +3003,10 @@ async function loadData(force = false) {
     usePack(entry);
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
-    setStatus(`Datenstand: Lauf ${state.manifest.run} UTC · erzeugt ${gen}${online}`);
+    const loaded = entry.fetchedAt ? ` · zuletzt aktualisiert ${new Date(entry.fetchedAt).toLocaleString('de-DE')}` : '';
+    const stamp = document.getElementById('dataStamp');
+    if (stamp) stamp.textContent = `Stand Lauf ${state.manifest.run}${loaded.replace(' · zuletzt aktualisiert', ' · geladen')}`;
+    setStatus(`Datenstand: Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}${online}`);
     if (state.route) { drawRouteOnMap(); drawSection(); }
   } catch (e) {
     setStatus(e.message, true);
@@ -3144,7 +3171,8 @@ function init() {
       if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
       if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
     } catch (e) { /* ohne Zwischenspeicher trotzdem neu laden */ }
-    location.replace(`${location.pathname}?neu=${Date.now()}`);
+    // daten=1: nach dem Neuladen die aktuellen Daten vom Server holen, nicht nur prüfen
+    location.replace(`${location.pathname}?neu=${Date.now()}&daten=1`);
   });
   // Nur bei echter Breitenänderung neu zeichnen, und erst im nächsten Frame (sonst Schleife mit der Canvas-Höhe)
   let lastW = 0, raf = 0;
@@ -3159,7 +3187,8 @@ function init() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
   }
-  loadData(false).then(() => runRoute());
+  const forceData = new URLSearchParams(location.search).has('daten');
+  loadData(forceData).then(() => runRoute());
 }
 
 try {
