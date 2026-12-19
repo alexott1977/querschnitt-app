@@ -50,7 +50,7 @@ except ImportError:
 BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 USER_AGENT = "querschnitt-offline-build/0.1"
-FORMAT = "querschnitt-pack/3"
+FORMAT = "querschnitt-pack/4"
 
 # Kartenausschnitt: Alpen plus Rand
 LAT0, LAT1 = 43.0, 49.0
@@ -75,7 +75,11 @@ SURFACE_VARS = [
 NEAREST_VARS = {"WW"}  # Wettercodes nicht mitteln, sondern den naechsten ICON-Punkt nehmen
 OPTIONAL_VARS = {"WW"}  # fehlt bei manchen Schritten; dann ohne Wetter-Anzeige fuer diesen Schritt
 
-DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf
+DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf (Druckflaechen, Wind, Segelflug)
+# Stuendliche Bodenfelder: Wolkenschichten (tief, mittel, hoch) und Niederschlag als Stundenmenge
+HOURLY_STEPS = list(range(0, 19))
+HOURLY_VARS = [("CLCL", "CLCL", "%"), ("CLCM", "CLCM", "%"), ("CLCH", "CLCH", "%"),
+               ("RR", "TOT_PREC", "mm/h")]  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
 DEFAULT_STEP_DEG = 0.1    # grobes Gitter, ca. 11 km
 FINE_STEP_DEG = 0.025     # feines Gitter fuer Gelaende und Hangaufwind, ca. 2,8 km
 
@@ -293,11 +297,14 @@ def grid_dict(lat: np.ndarray, lon: np.ndarray, step: float) -> dict:
 
 def build(args: argparse.Namespace) -> None:
     steps = [int(s) for s in args.steps.split(",")]
+    hourly = [int(s) for s in args.hourly.split(",")]
+    if hourly != list(range(hourly[0], hourly[-1] + 1)) or hourly[0] != 0:
+        raise SystemExit("--hourly muss lueckenlos ab 0 sein")
     levels = sorted(set(int(l) for l in args.levels.split(",")) | set(HANG_LEVELS), reverse=True)
     step_deg = args.step_deg
     os.makedirs(args.out, exist_ok=True)
 
-    run = args.run or find_latest_run(max(steps))
+    run = args.run or find_latest_run(max(hourly))
     log(f"Lauf: {run} UTC, Schritte {steps} h, Ebenen {levels} Pa, Gitter {step_deg}° / {FINE_STEP_DEG}°")
 
     lat_c = np.arange(LAT0, LAT1 + 1e-9, step_deg)
@@ -386,6 +393,20 @@ def build(args: argparse.Namespace) -> None:
                     regrid(values, ii, ww), unit, "coarse", "u16")
             log(f"  Segelflug-Felder Schritt +{step} h fertig")
 
+        # ---- Stuendlich: Wolkenschichten und Niederschlagsmenge je Stunde ----
+        prev_acc = None
+        for step in hourly:
+            for name, dwd_var, unit in HOURLY_VARS:
+                if name == "RR":
+                    acc = native(surface_url(dwd_var, run, step))
+                    rate = np.zeros_like(acc) if step == 0 else np.maximum(acc - prev_acc, 0.0)
+                    prev_acc = acc
+                    values = rate
+                else:
+                    values = native(surface_url(dwd_var, run, step))
+                add(name, f"{name}|{step}|-", step, None, regrid(values, idx_c, w_c), unit, "coarse", "u16")
+            log(f"  Stündliche Felder +{step} h fertig")
+
     # Bytes schreiben; jedes Feld beginnt auf gerader Byte-Position
     chunks: list[bytes] = []
     offset = 0
@@ -412,7 +433,8 @@ def build(args: argparse.Namespace) -> None:
             "coarse": grid_dict(lat_c, lon_c, step_deg),
             "fine": grid_dict(lat_f, lon_f, FINE_STEP_DEG),
         },
-        "steps_h": steps,
+        "steps_h": hourly,
+        "pressure_steps_h": steps,
         "levels_pa": levels,
         "hang_levels_pa": HANG_LEVELS,
         "heights_m": HEIGHTS_M,
@@ -440,6 +462,7 @@ def main() -> int:
     p.add_argument("--out", default=os.path.join("..", "web", "data"))
     p.add_argument("--run", help="Lauf erzwingen, z. B. 2026-12-18T06:00")
     p.add_argument("--steps", default=",".join(map(str, DEFAULT_STEPS)))
+    p.add_argument("--hourly", default=",".join(map(str, HOURLY_STEPS)))
     p.add_argument("--levels", default=",".join(map(str, DEFAULT_LEVELS)))
     p.add_argument("--step-deg", type=float, default=DEFAULT_STEP_DEG)
     p.add_argument("--skip-airports", action="store_true")

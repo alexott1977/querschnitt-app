@@ -16,14 +16,22 @@
     html, body { margin: 0; }
     body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
     header.top { background: var(--glass); border-bottom: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-    details.settings { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: rgba(20,32,61,.6); }
-    details.settings summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-    details.settings > .row, details.settings > .chips { margin-top: 6px; }
-    details.settings > .chips { margin-top: 6px; }
+    details.settings { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: linear-gradient(rgba(22,34,64,.72), rgba(14,22,44,.6)); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+    details.settings summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); padding: 10px 12px; list-style: none; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.03); }
+    details.settings summary::-webkit-details-marker { display: none; }
+    details.settings summary::before { content: "⚙"; opacity: .65; font-size: 14px; }
+    details.settings summary::after { content: "▾"; margin-left: auto; opacity: .55; transition: transform .2s; }
+    details.settings[open] summary { border-bottom: 1px solid var(--line); }
+    details.settings[open] summary::after { transform: rotate(180deg); }
+    details.settings > .row, details.settings > .chips { margin: 0; padding: 10px 12px; }
+    details.settings > .row + .chips { padding-top: 0; }
     .brand { font-weight: 800; font-size: 15px; letter-spacing: .2px; }
     .brand span { color: #7cc4ff; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .row label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+    .row label:has(> input[type=checkbox]) { background: #14203d; border: 1px solid #30406e; border-radius: 999px; padding: 5px 11px; color: #cdd9ef; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+    .row label:has(> input[type=checkbox]:checked) { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; color: #fff; }
+    .row label > input[type=checkbox] { accent-color: #7aa8ff; width: 14px; height: 14px; }
     input[type=text], input[type=number], input[type=password], select, button { font: inherit; border-radius: 8px; border: 1px solid #3a4c7e; background: #14203d; color: #fff; padding: 7px 10px; }
     input[type=text] { width: 170px; text-transform: uppercase; }
     input[type=text].wide { width: 230px; text-transform: none; }
@@ -52,7 +60,11 @@
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
+    .windfx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 14px; z-index: 2; }
     .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
+    .radarctl { display: flex; align-items: center; gap: 8px; margin: -4px 4px 10px; font-size: 12px; color: var(--muted); }
+    .radarctl button { padding: 4px 11px; }
+    .radarctl input[type=range] { flex: 1 1 120px; max-width: 280px; accent-color: #7aa8ff; }
     #map.vector { background: transparent; }
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
@@ -83,8 +95,11 @@
     .wp-handle-wrap.ghost .wp-handle { opacity: 0.7; border-style: dashed; }
     #map .mlbox { position: absolute; inset: 0; pointer-events: none; }
     #chart { width: 100%; display: block; border-radius: 14px; background: #070d1c; border: 1px solid var(--line); }
-    .legendBtn { font-size: 12px; padding: 6px 12px; background: rgba(16,24,46,.9); }
+    .legendtab { position: absolute; top: 44%; right: 0; transform: translateY(-50%); writing-mode: vertical-rl; text-orientation: mixed; font-size: 12px; font-weight: 600; padding: 12px 6px; background: rgba(16,24,46,.92); border: 1px solid var(--line); border-right: 0; border-radius: 10px 0 0 10px; color: var(--text); box-shadow: -2px 0 8px rgba(0,0,0,.35); z-index: 7; }
+    .legendtab[aria-expanded=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     .legend { margin: 8px 0 0; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 16px; }
+    .chartwrap > .legend { position: absolute; top: 8px; right: 8px; bottom: 8px; width: min(300px, 82%); margin: 0; z-index: 6; display: block; overflow-y: auto; box-shadow: -6px 0 20px rgba(0,0,0,.45); backdrop-filter: blur(3px); }
+    .chartwrap > .legend h3 { position: sticky; top: -10px; background: rgba(16,24,46,.98); margin: -10px -12px 6px; padding: 10px 12px 6px; }
     .legend h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 13px; }
     .lrow { display: flex; gap: 8px; align-items: center; margin: 5px 0; color: #d4def0; }
     .sw { display: inline-flex; gap: 2px; min-width: 40px; align-items: center; }
@@ -149,6 +164,11 @@
 
 <div id="map" role="region" aria-label="Karte"></div>
 <p class="maphint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
+<div id="radarCtl" class="radarctl" hidden>
+  <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
+  <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
+  <span id="radarInfo"></span>
+</div>
 
 <main>
   <details class="settings" open>
@@ -170,6 +190,8 @@
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
     <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Gewitter, Sicht, Föhn</label>
+    <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer, abspielbar)</label>
+    <label><input id="rainMapOn" type="checkbox"> Niederschlag-Vorhersage (Karte, ICON-D2)</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
       <button id="oaSave" type="button">Speichern</button>
@@ -187,11 +209,10 @@
   <div id="suggestOut" class="suggest" hidden></div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
+    <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
+    <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <button id="legendBtn" class="legendBtn" type="button" aria-expanded="false">Legende</button>
   </div>
   <section class="view3d" aria-label="3D-Ansicht der Strecke">
     <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
@@ -208,10 +229,11 @@
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
+  <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -263,7 +285,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), chips: $('chips'),
   tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
-  gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'),
+  gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'), windfx: $('windfx'),
   legendBtn: $('legendBtn'), legend: $('legend'), status: $('status'), info: $('info'), mapEl: $('map'),
 };
 
@@ -590,7 +612,7 @@ async function loadHiresCache() {
   HIRES = e ? { sig: e.sig, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
 }
 
-// Städte für die 3D-Beschriftung (web/places.json, Natural Earth); offline aus dem Speicher
+// Städte für die Beschriftung (web/places.json, GeoNames); offline aus dem Speicher
 async function loadPlaces() {
   try {
     const r = await fetch('places.json', { cache: 'no-cache' });
@@ -633,8 +655,23 @@ async function refreshPack(force = false) {
   throw new Error('Keine Daten vorhanden. Bitte einmal mit Internetverbindung öffnen.');
 }
 
+// Index des Zeitschritts im Lauf m, der dem Zeitpunkt ms am nächsten liegt
+function nearestStepIdx(m, ms) {
+  let best = 0, bd = Infinity;
+  m.steps_h.forEach((h, i) => {
+    const d = Math.abs(Date.parse(m.run_iso) + h * 3600e3 - ms);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+
 function usePack(entry) {
+  // Gewählten Zeitpunkt merken, damit er nach dem Datenupdate erhalten bleibt
+  const prevMs = state.manifest && state.manifest.steps_h[state.stepIdx] != null
+    ? Date.parse(state.manifest.run_iso) + state.manifest.steps_h[state.stepIdx] * 3600e3 : null;
   state.manifest = entry.manifest;
+  if (prevMs != null) state.stepIdx = nearestStepIdx(entry.manifest, prevMs);
+  else state.stepIdx = Math.min(state.stepIdx, entry.manifest.steps_h.length - 1);
   state.bytes = entry.bytes;
   state.index = new Map(entry.manifest.fields.map((f) => [f.key, f]));
   state.cache.clear();
@@ -914,11 +951,18 @@ function addWaypointFromInput() {
 }
 
 /* ---------- Abschnittsdaten je Zeitschritt ---------- */
+// Druckflächen, Wind und Segelflug gibt es nur im 3-Stunden-Takt: nächster vorhandener Schritt
+function nearestPressureStep(m, h) {
+  const ps = m.pressure_steps_h || m.steps_h;
+  return ps.reduce((best, x) => (Math.abs(x - h) < Math.abs(best - h) ? x : best), ps[0]);
+}
+
 function stepData(stepIdx) {
   let sd = state.stepCache.get(stepIdx);
   if (sd) return sd;
   const m = state.manifest;
   const step = m.steps_h[stepIdx];
+  const pstep = nearestPressureStep(m, step);
   const samples = state.route.samples;
   const N = samples.length;
   const gC = m.grids.coarse, gF = m.grids.fine;
@@ -935,43 +979,49 @@ function stepData(stepIdx) {
   const vals = {};
   for (const v of ['U', 'V', 'T', 'RH']) {
     vals[v] = m.levels_pa.map((lv) => {
-      const arr = field(`${v}|${step}|${lv}`);
+      const arr = field(`${v}|${pstep}|${lv}`);
       return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
     });
   }
 
   let hang = null;
-  if (m.hang_levels_pa && state.index.has(`HANG|${step}|${m.hang_levels_pa[0]}`)) {
+  if (m.hang_levels_pa && state.index.has(`HANG|${pstep}|${m.hang_levels_pa[0]}`)) {
     hang = m.hang_levels_pa.map((lv) => {
-      const arr = field(`HANG|${step}|${lv}`);
+      const arr = field(`HANG|${pstep}|${lv}`);
       return { z: isaHeight(lv), v: Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gF)) };
     });
   }
 
   let soar = null;
-  if (state.index.has(`HBAS|${step}|-`)) {
-    const hb = field(`HBAS|${step}|-`), ht = field(`HTOP|${step}|-`), cc = field(`CLCT|${step}|-`);
+  if (state.index.has(`HBAS|${pstep}|-`)) {
+    const hb = field(`HBAS|${pstep}|-`), ht = field(`HTOP|${pstep}|-`), cc = field(`CLCT|${pstep}|-`);
     soar = {
       base: Float64Array.from(samples, (p) => sampleGrid(hb, p.lat, p.lon, gC)),
       top: Float64Array.from(samples, (p) => sampleGrid(ht, p.lat, p.lon, gC)),
       cloud: Float64Array.from(samples, (p) => sampleGrid(cc, p.lat, p.lon, gC)),
       w: m.heights_m.map((h) => {
-        const arr = field(`W|${step}|${h}`);
+        const arr = field(`W|${pstep}|${h}`);
         return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
       }),
     };
   }
   // Wetter: Wettercode (nächster Punkt) und relative Feuchte in 2 m, Sicht als Schätzung
   let wx = null;
-  if (state.index.has(`WW|${step}|-`)) {
-    const ww = field(`WW|${step}|-`);
-    const rhArr = state.index.has(`RH2M|${step}|-`) ? field(`RH2M|${step}|-`) : null;
+  if (state.index.has(`WW|${pstep}|-`)) {
+    const ww = field(`WW|${pstep}|-`);
+    const rhArr = state.index.has(`RH2M|${pstep}|-`) ? field(`RH2M|${pstep}|-`) : null;
     const code = Float64Array.from(samples, (p) => sampleNearest(ww, p.lat, p.lon, gC));
     const rh = rhArr ? Float64Array.from(samples, (p) => sampleGrid(rhArr, p.lat, p.lon, gC)) : new Float64Array(N).fill(NaN);
     const vis = Float64Array.from(code, (c, j) => visibilityM(c, rh[j]));
     wx = { code, rh, vis };
   }
-  sd = { step, N, terrain, vals, hang, soar, wx, hg: null, valCache: new Map() };
+  // Wolkenbedeckung je Schicht (Modell, stündlich) und Niederschlagsmenge mm/h (stündlich)
+  const layerArr = (k) => (state.index.has(`${k}|${step}|-`) ? field(`${k}|${step}|-`) : null);
+  const lay = (arr) => (arr ? Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC)) : null);
+  const layers = { low: lay(layerArr('CLCL')), mid: lay(layerArr('CLCM')), high: lay(layerArr('CLCH')) };
+  const rainArr = layerArr('RR');
+  const rain = lay(rainArr);
+  sd = { step, pstep, N, terrain, vals, hang, soar, wx, layers, rain, hg: null, valCache: new Map() };
   state.stepCache.set(stepIdx, sd);
   return sd;
 }
@@ -1147,22 +1197,45 @@ function cloudStrength(sd) {
   return out;
 }
 
-// Wolkenbasis und -obergrenze je Stuetzpunkt (m MSL), NaN = keine Wolke
+// Wolkenbedeckung 0..1 je Zelle (Höhe × Strecke) aus den Wolkenschichten (CloudPath-Methode):
+// je Zelle die größte Schicht-Bedeckung, die diese Höhe abdeckt, mit weicher Kante an Basis/Obergrenze.
+const CLOUD_FADE_M = 250;
+function cloudCover(sd) {
+  if (sd.ccov) return sd.ccov;
+  const N = sd.N;
+  const out = new Float32Array(ROWS * N);
+  for (let j = 0; j < N; j++) {
+    const envs = cloudEnvelopes(sd, j);
+    if (!envs.length) continue;
+    for (let i = 0; i < ROWS; i++) {
+      const z = i * ALT_STEP_M;
+      if (z < sd.terrain[j]) continue;
+      let c = 0;
+      for (const e of envs) {
+        if (z < e.base - CLOUD_FADE_M || z > e.top + CLOUD_FADE_M) continue;
+        const fade = Math.min((z - (e.base - CLOUD_FADE_M)) / CLOUD_FADE_M,
+                              ((e.top + CLOUD_FADE_M) - z) / CLOUD_FADE_M);
+        c = Math.max(c, e.cov * clamp(fade, 0, 1));
+      }
+      if (c > 0) out[i * N + j] = c;
+    }
+  }
+  sd.ccov = out;
+  return out;
+}
+
+// Wolkenbasis und -obergrenze je Stuetzpunkt (m MSL), NaN = keine Wolke.
+// Aus den Wolkenschichten: unterste Basis und oberste Obergrenze ab ca. 2 Achtel Bedeckung.
 function cloudBT(sd) {
   if (sd.bt) return sd.bt;
-  const cs = cloudStrength(sd);
   const N = sd.N;
   const base = new Float64Array(N).fill(NaN);
   const top = new Float64Array(N).fill(NaN);
   for (let j = 0; j < N; j++) {
-    for (let i = 0; i < ROWS; i++) {
-      const z = i * ALT_STEP_M;
-      if (z < sd.terrain[j]) continue;
-      if (cs[i * N + j] >= 0.5) {
-        if (!Number.isFinite(base[j])) base[j] = z;
-        top[j] = z;
-      }
-    }
+    const envs = cloudEnvelopes(sd, j).filter((e) => e.cov >= 0.25);
+    if (!envs.length) continue;
+    base[j] = Math.min(...envs.map((e) => e.base));
+    top[j] = Math.max(...envs.map((e) => e.top));
   }
   sd.bt = { base, top };
   return sd.bt;
@@ -1193,12 +1266,12 @@ function fbm(x, y, seed) {
   return s / norm;
 }
 
-// Wolkenfeld als Rasterbild in Gerätepixeln. Dichte = Feuchte (bilinear) + Rauschen,
-// Licht von oben: Oberseiten hell, Unterseiten grau. Einmal je Zeitschritt berechnet.
+// Wolkenfeld als Rasterbild in Gerätepixeln. Dichte = Bedeckungsgrad je Schicht (CloudPath) + Rauschen,
+// Licht von oben: Oberseiten hell, Unterseiten grau; hohe Wolken (Cirrus) dünner. Einmal je Zeitschritt.
 function cloudTexture(sd, g) {
   const key = [g.cssW, g.cssH, g.padL, g.padT, g.W, g.H, g.len, g.dpr].join('|');
   if (sd.tex && sd.texKey === key) return sd.tex;
-  const cs = cloudStrength(sd);
+  const cs = cloudCover(sd);
   const N = sd.N, samples = state.route.samples;
   const dpr = g.dpr;
   const W = Math.max(2, Math.round(g.cssW * dpr)), H = Math.max(2, Math.round(g.cssH * dpr));
@@ -1235,9 +1308,11 @@ function cloudTexture(sd, g) {
       // Außerhalb des Diagramms (Ränder, Achsen) keine Wolke
       const xc = x / dpr;
       if (outY || xc < g.padL || xc > g.padL + g.W) { D[y * W + x] = 0; continue; }
-      const base = at(riOf[y], jfOf[x]);
-      // Ohne Feuchte keine Wolke: Rauschen allein erzeugt dort keine Wolke
-      D[y * W + x] = base < 0.02 ? base : base + (fbm(x / dpr / 42, y / dpr / 42, seed) - 0.5) * 0.7;
+      const cov = at(riOf[y], jfOf[x]);   // Bedeckung 0..1
+      // Rauschen bricht Löcher (wenig Bedeckung = aufgelockert); Blumenkohl-Struktur für fluffige Kuppen
+      const big = fbm(x / dpr / 46, y / dpr / 46, seed);
+      const bill = 1 - Math.abs(fbm(x / dpr / 20, y / dpr / 20, seed + 11) * 2 - 1);
+      D[y * W + x] = cov < 0.02 ? 0 : cov * (0.3 + 0.7 * big + 0.5 * bill * bill);
     }
   }
 
@@ -1248,16 +1323,17 @@ function cloudTexture(sd, g) {
   const px = img.data;
   for (let y = 0; y < H; y++) {
     const yu = Math.max(0, y - 3) * W, yd = Math.min(H - 1, y + 3) * W;
+    const hi = clamp((riOf[y] * ALT_STEP_M - 5500) / 3500, 0, 1);  // 0 tief … 1 hoch (Cirrus)
     for (let x = 0; x < W; x++) {
       const k = y * W + x;
-      const a = clamp((D[k] - 0.42) / 0.22, 0, 1);
-      if (a <= 0) continue;
-      // Oberseite (Dichte nimmt nach unten zu) hell, Unterseite grau
-      const light = clamp(0.6 + 2.2 * (D[yd + x] - D[yu + x]), 0.25, 1);
-      px[k * 4] = 150 + 105 * light;
-      px[k * 4 + 1] = 165 + 90 * light;
-      px[k * 4 + 2] = 190 + 65 * light;
-      px[k * 4 + 3] = 255 * a * 0.93;
+      const a = clamp(D[k], 0, 1) * (1 - 0.5 * hi);   // hohe Wolken dünner, durchsichtiger
+      if (a < 0.03) continue;
+      // Oberseite (Dichte nimmt nach unten zu) hell, Unterseite grau; hohe Wolken heller
+      const light = clamp(0.6 + 2.0 * (D[yd + x] - D[yu + x]) + 0.3 * hi, 0.3, 1);
+      px[k * 4] = 160 + 95 * light;
+      px[k * 4 + 1] = 172 + 83 * light;
+      px[k * 4 + 2] = 195 + 60 * light;
+      px[k * 4 + 3] = 255 * a * 0.9;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -1958,8 +2034,8 @@ function render3d() {
   placeLabels3d();
 }
 
-// Orte über der 3D-Ansicht: Städte (Natural Earth) und Flugplätze (wie auf der Karte), nur nahe der Strecke
-const LABEL_NEAR_KM = 12, LABEL_MAX_CITY = 40, LABEL_MAX_AP = 80;
+// Orte über der 3D-Ansicht: Städte (GeoNames) und Flugplätze (wie auf der Karte), bis 7 km links/rechts der Strecke
+const LABEL_NEAR_KM = 7, LABEL_MAX_CITY = 40, LABEL_MAX_AP = 80;
 const AP_RANK = { large_airport: 0, medium_airport: 1, small_airport: 2 };
 function buildLabels() {
   const v = view3d;
@@ -1967,7 +2043,17 @@ function buildLabels() {
   v.labels = [];
   // Abstand zur Strecke in km (Karten-Koordinaten); jeder vierte Stützpunkt genügt
   const line = v.xz.filter((_, i) => i % 4 === 0);
+  // Bounding-Box der Strecke (lat/lon) zum schnellen Vorfiltern der 12000+ Orte
+  const sm = (state.route && state.route.samples) || [];
+  let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
+  for (const q of sm) {
+    if (q.lat < laMin) laMin = q.lat; if (q.lat > laMax) laMax = q.lat;
+    if (q.lon < loMin) loMin = q.lon; if (q.lon > loMax) loMax = q.lon;
+  }
+  const PAD = 0.1;
+  const inBox = (lat, lon) => lat >= laMin - PAD && lat <= laMax + PAD && lon >= loMin - PAD && lon <= loMax + PAD;
   const near = (lat, lon) => {
+    if (!inBox(lat, lon)) return false;
     const p = toXY(lat, lon);
     let best = Infinity;
     for (const q of line) {
@@ -2702,16 +2788,17 @@ function makeCloudTexture(T) {
       const i = y * n + x;
       const dsv = dens[i];
       // Selbstschatten: viel Wolke oberhalb macht darunter dunkler (Licht von oben)
-      const above = dens[Math.max(0, y - 7) * n + x];
-      const shade = clamp(1 - 0.5 * above, 0.45, 1);
-      const bright = (0.42 + 0.58 * clamp(1 - vv / 0.8, 0, 1)) * shade;  // oben hell, unten dunkel
-      const grey = [0.6, 0.66, 0.76];   // graublaue Unterseite
-      const lit = clamp(bright, 0, 1);
+      const above = dens[Math.max(0, y - 6) * n + x] * 0.6 + dens[Math.max(0, y - 12) * n + x] * 0.4;
+      const shade = clamp(1 - 0.62 * above, 0.4, 1);
+      const top = clamp(1 - vv / 0.85, 0, 1);                 // 1 ganz oben … 0 unten
+      let bright = clamp((0.5 + 0.5 * top) * shade, 0, 1);
+      bright = bright * bright * (3 - 2 * bright);            // mehr Kontrast: sonnige Kuppen, weiche Schatten
+      const base = [0.66, 0.72, 0.82];                        // graublaue Unterseite, aber heller
       const idx = i * 4;
-      img.data[idx] = (grey[0] + (1 - grey[0]) * lit) * 255;
-      img.data[idx + 1] = (grey[1] + (1 - grey[1]) * lit) * 255;
-      img.data[idx + 2] = (grey[2] + (1 - grey[2]) * lit) * 255;
-      img.data[idx + 3] = clamp(dsv * 2.1, 0, 1) * 255;
+      img.data[idx] = (base[0] + (1 - base[0]) * bright) * 255;
+      img.data[idx + 1] = (base[1] + (1 - base[1]) * bright) * 255;
+      img.data[idx + 2] = (base[2] + (1 - base[2]) * bright) * 255;
+      img.data[idx + 3] = smoothstep(0.04, 0.5, dsv) * 255;   // weiche, gefederte Ränder
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -2720,61 +2807,133 @@ function makeCloudTexture(T) {
   return tex;
 }
 
+// CloudPath-Methode (Doku "Clouds and ceiling"): Feuchte-Schwelle je Druck, Suchbänder je Schichttyp.
+// Schwelle: 93 % bei 1000 hPa, 90 % bei 850, 85 % bei 700, 80 % bei 400 (linear in Druck).
+const CP_THR = [[100000, 93], [85000, 90], [70000, 85], [40000, 80]];   // [Pa, %]
+const CP_BANDS = [
+  { name: 'low', pHi: 100000, pLo: 80000 },    // 1000-800 hPa
+  { name: 'mid', pHi: 80000, pLo: 45000 },     // 800-450 hPa
+  { name: 'high', pHi: 45000, pLo: 15000 },    // 450-150 hPa
+];
+function cpThreshold(p) {
+  if (p >= CP_THR[0][0]) return CP_THR[0][1];
+  if (p <= CP_THR[CP_THR.length - 1][0]) return CP_THR[CP_THR.length - 1][1];
+  for (let i = 0; i < CP_THR.length - 1; i++) {
+    const [p1, t1] = CP_THR[i], [p2, t2] = CP_THR[i + 1];
+    if (p <= p1 && p >= p2) return t1 + (t2 - t1) * ((p1 - p) / (p1 - p2));
+  }
+  return 80;
+}
+// Wolkenschichten an Stützpunkt j: {base, top (m MSL), cov (0..1), kind}
+// kind: cu (Cumulus, dick), st (Stratus, flach), ac (Altocumulus), ci (Cirrus)
+// Bedeckung: aus dem Feuchte-Peak der Schicht, begrenzt durch die ICON-Gesamtbedeckung CLCT.
+// Standard-Geometrie je Schicht (hPa in Pa), wenn die Feuchte keine Basis liefert (CloudPath-Doku)
+const CP_DEFAULT = { low: [90000, 80000], mid: [80000, 45000], high: [45000, 15000] };
+// Wolkenschichten an Stützpunkt j: {base, top (m MSL), cov (0..1), kind}
+// Bedeckung: Modell je Schicht (CLCL/CLCM/CLCH); Basis und Obergrenze: Feuchte-Methode (CloudPath)
+// kind: cu (Cumulus, dick), st (Stratus, flach), ac (Altocumulus), ci (Cirrus)
+function cloudEnvelopes(sd, j) {
+  const lev = state.manifest.levels_pa;
+  const out = [];
+  const clc = sd.soar ? sd.soar.cloud[j] : NaN;
+  const capCov = Number.isFinite(clc) ? clamp(clc / 100, 0, 1) : 1;
+  const terr = sd.terrain[j];
+  for (const band of CP_BANDS) {
+    const lv = sd.layers && sd.layers[band.name] ? sd.layers[band.name][j] : NaN;
+    const covModel = Number.isFinite(lv) ? clamp(lv / 100, 0, 1) : null;
+    const idx = lev.map((p, i) => i).filter(i => lev[i] <= band.pHi && lev[i] >= band.pLo)
+      .sort((x, y) => lev[y] - lev[x]);            // vom Boden nach oben
+    const flag = idx.map(i => {
+      const z = isaHeight(lev[i]), rh = sd.vals.RH[i][j];
+      return { p: lev[i], z, rh, ok: Number.isFinite(rh) && z > terr + 30 && rh >= cpThreshold(lev[i]) };
+    });
+    let b = -1;
+    for (let k = 0; k < flag.length - 1; k++) if (flag[k].ok && flag[k + 1].ok) { b = k; break; }
+    let base, top, cov, rhCov = null;
+    if (b >= 0) {
+      let t = -1;
+      for (let k = flag.length - 1; k >= 0; k--) if (flag[k].ok) { t = k; break; }
+      base = flag[b].z; top = Math.max(flag[t].z, base + 200);
+      const rhPeak = Math.max(...flag.filter(f => f.ok).map(f => f.rh));
+      const thr = cpThreshold(flag[b].p);
+      rhCov = capCov * clamp((rhPeak - thr) / (100 - thr) * 2 + 0.3, 0.2, 1);
+    } else {
+      // Ohne Feuchte-Basis: Standard-Geometrie, nur wenn das Modell die Schicht bedeckt
+      if (covModel === null || covModel < 0.3) continue;
+      base = isaHeight(CP_DEFAULT[band.name][0]); top = isaHeight(CP_DEFAULT[band.name][1]);
+    }
+    base = Math.max(base, terr + 30); top = Math.max(top, base + 200);
+    cov = covModel !== null ? covModel : (rhCov !== null ? rhCov : 0);
+    if (cov < 0.05) continue;
+    const kind = band.name === 'low' ? (top - base >= 1000 ? 'cu' : 'st') : band.name === 'mid' ? 'ac' : 'ci';
+    out.push({ base, top, cov, kind });
+  }
+  return out;
+}
+
 function buildCloudPoints(T, sd) {
   const v = view3d;
-  const { base, top } = cloudBT(sd);
   const N = sd.N;
   if (!v.cloudTex) v.cloudTex = makeCloudTexture(T);
-  // Wolkendecken: zusammenhängende Strecken (mind. ca. 10 km)
-  const isDeck = new Uint8Array(N);
-  for (let j = 0; j < N;) {
-    if (!Number.isFinite(base[j])) { j++; continue; }
-    let e = j;
-    while (e + 1 < N && Number.isFinite(base[e + 1])) e++;
-    if (e - j + 1 >= CLOUD_DECK_MIN_J) for (let q = j; q <= e; q++) isDeck[q] = 1;
-    j = e + 1;
-  }
   const P = [], C = [], S = [], A = [], R = [];
   const push = (x, y, z, col, size, alpha, rot) => { P.push(x, y, z); C.push(col[0], col[1], col[2]); S.push(size); A.push(alpha); R.push(rot); };
-  const CUM = [1.0, 1.0, 1.0], DECK = [1.0, 0.94, 0.97];
-  const cs = cloudStrength(sd);
-  // Dichte an Höhe z (m) an Stützpunkt j: dichte Wolke wird deckender
-  const dAt = (j, zM) => cs[clamp(Math.round(zM / ALT_STEP_M), 0, ROWS - 1) * N + j];
+  const CU = [1.0, 1.0, 1.0], ST = [0.93, 0.95, 0.98], AC = [0.97, 0.98, 1.0];
+  // Sprite-Mitte liegt 0,3 Größen über der flachen Unterkante (Textur hat flache Basis)
+  const yAt = (zM, size) => (zM / 1000 + 0.3 * size) * V3_VEX;
   for (let j = 0; j < N; j += 2) {
-    if (!Number.isFinite(base[j]) || !v.xz[j]) continue;
-    const deck = isDeck[j] === 1;
+    if (!v.xz[j]) continue;
     const prev = v.xz[Math.max(0, j - 1)], next = v.xz[Math.min(N - 1, j + 1)];
     const tx = next.x - prev.x, tz = next.z - prev.z;
     const L = Math.hypot(tx, tz) || 1;
     const ux = tx / L, uz = tz / L, px = -uz, pz = ux;
     const a = v.xz[j];
-    const b = base[j], t = top[j] + ALT_STEP_M, thick = Math.max(200, t - b);
-    const col = deck ? DECK : CUM;
-    if (deck) {
-      // Decke: breite, flache Sprites entlang der Strecke (Unterseite an der Basis)
-      if (j % 4 !== 0) continue;
-      for (let q = -2; q <= 2; q++) {
-        const h = hash2(j, q + 5, 61);
-        const across = q * 2.6 + (h - 0.5) * 1.2;
-        const size = 2.2 + 1.0 * h;
-        // Mittelpunkt liegt 0,3 Sprite-Größen über der flachen Unterkante (Basis)
-        push(a.x + px * across, (b / 1000 + 0.3 * size) * V3_VEX, a.z + pz * across,
-          col, size * 0.9, 0.3 + 0.35 * dAt(j, b), (h - 0.5) * 0.4);
-      }
-      continue;
-    }
-    // Haufenwolken: Sprites mit flacher Unterseite auf der Wolkenbasis, Oberseite bis zur Obergrenze
-    for (let k = 0; k < 3; k++) {
-      const hz = (k + 0.5) / 3;
-      for (let q = 0; q < 3; q++) {
-        const h = hash2(j * 13 + q, k, 31);
-        const along = (hash2(j, k * 17 + q, 53) - 0.5) * 1.8;
-        const across = (q - 1) * 1.3 + (h - 0.5) * 0.8;
-        const size = 2.8 + 1.6 * h;
-        const yBottom = b + thick * 0.04 + thick * 0.6 * hz * (0.5 + 0.5 * h);
-        const yM = (yBottom + size * 1000 * 0.3) / 1000 * V3_VEX;
-        push(a.x + ux * along + px * across, yM, a.z + uz * along + pz * across,
-          col, size, 0.6 + 0.4 * dAt(j, yBottom), (h - 0.5) * 0.5);
+    for (const e of cloudEnvelopes(sd, j)) {
+      if (e.cov < 0.05) continue;
+      const cov = e.cov, thick = Math.max(200, e.top - e.base);
+      if (e.kind === 'cu' || e.kind === 'st') {
+        // Cumulus: Lappen mit flacher Basis; Stratus: flache Decke über die Breite
+        const W = e.kind === 'st' ? 6 : 2.4;
+        const n = Math.round(2 + cov * (e.kind === 'st' ? 4 : 3));
+        const lv = e.kind === 'cu' ? 2 : 1;
+        for (let q = 0; q < n; q++) {
+          for (let k = 0; k < lv; k++) {
+            const h = hash2(j * 7 + q, k, 71);
+            const hz = lv === 1 ? 0 : k / (lv - 1);
+            const across = e.kind === 'st'
+              ? ((q / Math.max(1, n - 1)) - 0.5) * 2 * W + (h - 0.5) * 1.2
+              : (q - (n - 1) / 2) * 1.0 + (h - 0.5) * 0.6;
+            const along = (hash2(j, q + 13 * k, 73) - 0.5) * 1.5;
+            const size = e.kind === 'st' ? 2.2 + 1.0 * h : 1.2 + 1.5 * h;   // mehr Größenvariation
+            const zB = e.base + (e.kind === 'cu' ? thick * (0.04 + 0.5 * hz * (0.5 + 0.5 * h)) : 0);
+            const t = 0.88 + 0.12 * hash2(j * 7 + q, k + 5, 51);           // leichte Helligkeitsvariation je Wolke
+            const col = e.kind === 'st' ? ST : [t, t, Math.min(1, t * 1.02)];
+            push(a.x + ux * along + px * across, yAt(zB, size), a.z + uz * along + pz * across,
+              col, size, e.kind === 'st' ? 0.25 + 0.4 * cov : 0.5 + 0.45 * cov, (h - 0.5) * 0.9);
+          }
+        }
+      } else if (e.kind === 'ac') {
+        // Altocumulus: viele kleine, hellgraue Schäfchen in einer flachen Schicht
+        const n = Math.round(2 + cov * 4);
+        for (let q = 0; q < n; q++) {
+          const h = hash2(j * 5 + q, 3, 81);
+          const along = (hash2(j, q + 9, 83) - 0.5) * 2.4;
+          const across = (hash2(j, q + 17, 85) - 0.5) * 7;
+          const size = 0.8 + 0.5 * h;
+          push(a.x + ux * along + px * across, yAt(e.base + thick * (0.25 + 0.4 * h), size),
+            a.z + uz * along + pz * across, AC, size, 0.28 + 0.35 * cov, (h - 0.5) * 0.5);
+        }
+      } else {
+        // Cirrus: breite, flache, sehr durchsichtige Schleier dicht unter der Obergrenze
+        const n = Math.round(3 + cov * 5);
+        for (let q = 0; q < n; q++) {
+          const h = hash2(j * 3 + q, 5, 91);
+          const along = (hash2(j, q + 3, 93) - 0.5) * 4.5;
+          const across = (hash2(j, q + 11, 95) - 0.5) * 11;
+          const size = 2.6 + 2.2 * h;
+          const zC = e.top - thick * 0.1 * h;
+          push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
+            [1, 1, 1], size, 0.05 + 0.13 * cov, (h - 0.5) * 0.3);
+        }
       }
     }
   }
@@ -2910,6 +3069,28 @@ function addAirspaces3d(T, parent) {
 }
 
 // Wetter- und Luftraum-Ebene neu aufbauen, wenn Zeitstufe oder Schalter wechseln
+// Regen in der 3D-Ansicht: dünne Striche vom Gelände bis 1,5 km darüber, Anzahl mit der Menge
+function addRain3d(T, sd, parent) {
+  const v = view3d;
+  const P = [];
+  for (let j = 0; j < sd.N; j += 2) {
+    const r = sd.rain && sd.rain[j];
+    if (!(r > 0.1) || !v.xz[j]) continue;
+    const a = v.xz[j];
+    const g = sd.terrain[j] / 1000 * V3_VEX;
+    const top = (sd.terrain[j] + 1500) / 1000 * V3_VEX;
+    const n = Math.min(6, 1 + Math.round(r));
+    for (let q = 0; q < n; q++) {
+      const ox = (hash2(j, q, 201) - 0.5) * 1.2, oz = (hash2(j, q, 203) - 0.5) * 1.2;
+      P.push(a.x + ox, g, a.z + oz, a.x + ox, top, a.z + oz);
+    }
+  }
+  if (!P.length) return;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+  parent.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.55, depthWrite: false })));
+}
+
 function rebuildOverlays(T) {
   const v = view3d;
   disposeGroup(v.overlayGroup);
@@ -2924,6 +3105,7 @@ function rebuildOverlays(T) {
   v.labels = v.labels.filter((x) => !x.cloud);
   // Wettererscheinungen: am Wetter-Schalter; Wolken: eigener Schalter in der 3D-Ansicht
   if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
+  if (state.wxOn !== false && sd.rain) addRain3d(T, sd, v.overlayGroup);
   if (state.cloudOn !== false) { addClouds3d(T, sd, v.overlayGroup); addCloudLines3d(T, sd, v.overlayGroup); }
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
@@ -2951,7 +3133,98 @@ function schedule3d() {
   });
 }
 
+// Städte und Flugplätze bis 7 km links/rechts der Strecke, mit Abstand entlang der Strecke (km); je Strecke einmal berechnet
+const XLAB_NEAR_KM = 7;
+function routeNamesS() {
+  if (state.rnRoute === state.route) return state.rnList;
+  const samples = state.route.samples;
+  const step = Math.max(1, Math.floor(samples.length / 400));
+  const pts = samples.filter((_, i) => i % step === 0);
+  // Bounding-Box der Strecke, großzügig erweitert, zum schnellen Vorfiltern (sonst 12000+ Orte je Mal)
+  let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
+  for (const q of pts) {
+    if (q.lat < laMin) laMin = q.lat; if (q.lat > laMax) laMax = q.lat;
+    if (q.lon < loMin) loMin = q.lon; if (q.lon > loMax) loMax = q.lon;
+  }
+  const PAD = 0.12;   // ~13 km Puffer um die Box
+  const inBox = (lat, lon) => lat >= laMin - PAD && lat <= laMax + PAD && lon >= loMin - PAD && lon <= loMax + PAD;
+  const nearest = (lat, lon) => {
+    let best = Infinity, bs = 0;
+    for (const q of pts) {
+      const d = haversineKm(lat, lon, q.lat, q.lon);
+      if (d < best) { best = d; bs = q.s; }
+    }
+    return { d: best, s: bs };
+  };
+  const list = [];
+  for (const c of state.places || []) {
+    if (!inBox(c.lat, c.lon)) continue;
+    const r = nearest(c.lat, c.lon);
+    if (r.d <= XLAB_NEAR_KM) list.push({ name: c.name, s: r.s, kind: 'city', pop: c.pop || 0 });
+  }
+  for (const a of state.airList || []) {
+    if (!AIRPORT_TYPES.has(a.type) || !inBox(a.lat, a.lon)) continue;
+    const r = nearest(a.lat, a.lon);
+    if (r.d <= XLAB_NEAR_KM) list.push({ name: /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code), s: r.s, kind: 'ap', pop: Infinity });
+  }
+  list.sort((x, y) => x.s - y.s);
+  state.rnRoute = state.route;
+  state.rnList = list;
+  return list;
+}
+
+// Niederschlag-Vorhersage (ICON-D2, Stundenmenge) auf der Karte als Bild über das Gebiet
+function rainColor(r) {
+  if (!(r >= 0.1)) return null;
+  const stops = [[0.1, [150, 215, 255]], [1, [60, 150, 255]], [4, [0, 200, 90]], [10, [255, 220, 0]], [20, [255, 130, 0]], [40, [220, 0, 70]]];
+  let c = stops[stops.length - 1][1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (r <= stops[i + 1][0]) { c = stops[i][1]; break; }
+  }
+  return [...c, 170];
+}
+function rainStepLabel(m, h) {
+  const valid = new Date(Date.parse(m.run_iso) + h * 3600e3);
+  return valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function drawRainMap() {
+  const m = state.manifest;
+  const info = document.getElementById('rainInfo');
+  const on = state.rainMapOn !== false && m && state.map && typeof L !== 'undefined';
+  const h = m ? m.steps_h[state.stepIdx] : null;
+  const key = on ? `${h}|${state.manifest.generated}` : null;
+  if (!on || !state.index || !state.index.has(`RR|${h}|-`)) {
+    if (state.rainLayer) { state.map.removeLayer(state.rainLayer); state.rainLayer = null; }
+    state.rainKey = null;
+    if (info) info.textContent = '';
+    return;
+  }
+  if (info) info.textContent = `Niederschlag ${rainStepLabel(m, h)} (+${h} h, ICON-D2)`;
+  if (state.rainLayer && state.rainKey === key) return;
+  const g = m.grids.coarse;
+  const arr = field(`RR|${h}|-`);
+  const cv = document.createElement('canvas');
+  cv.width = g.nlon; cv.height = g.nlat;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(g.nlon, g.nlat);
+  for (let i = 0; i < g.nlat; i++) {
+    for (let j = 0; j < g.nlon; j++) {
+      const c = rainColor(arr[i * g.nlon + j]);
+      if (!c) continue;
+      const py = g.nlat - 1 - i;                  // Zeile 0 oben = Norden
+      const k = (py * g.nlon + j) * 4;
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = c[3];
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  if (state.rainLayer) state.map.removeLayer(state.rainLayer);
+  const bounds = [[m.bounds.lat[0], m.bounds.lon[0]], [m.bounds.lat[1], m.bounds.lon[1]]];
+  state.rainLayer = L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0.75, interactive: false }).addTo(state.map);
+  state.rainKey = key;
+}
+
 function drawSection(opts = {}) {
+  drawRainMap();
   if (!state.route || !state.manifest) return;
   const canvas = el.chart;
   const dpr = window.devicePixelRatio || 1;
@@ -2964,7 +3237,7 @@ function drawSection(opts = {}) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const narrow = cssW < 520;
-  const padL = narrow ? 42 : 62, padR = narrow ? 40 : 62, padT = 56, padB = 56;
+  const padL = narrow ? 42 : 62, padR = narrow ? 40 : 62, padT = 56, padB = 74;
   const W = cssW - padL - padR, H = cssH - padT - padB;
   const layer = state.layer;
   const mode = el.mode.value;
@@ -2988,10 +3261,11 @@ function drawSection(opts = {}) {
 
   ctx.fillStyle = '#070d1c';
   ctx.fillRect(0, 0, cssW, cssH);
+  // Himmel-Verlauf wie bei cloudpath.app: oben kräftiges Blau, zum Horizont hin heller
   const sky = ctx.createLinearGradient(0, padT, 0, padT + H);
-  sky.addColorStop(0, '#0c1733');
-  sky.addColorStop(0.55, '#1f3d6c');
-  sky.addColorStop(1, '#4f82b8');
+  sky.addColorStop(0, '#2a5a8c');
+  sky.addColorStop(0.5, '#4d82b4');
+  sky.addColorStop(1, '#a9cbe4');
   ctx.fillStyle = sky;
   ctx.fillRect(padL, padT, W, H);
 
@@ -3019,7 +3293,31 @@ function drawSection(opts = {}) {
   const topRows = Math.min(ROWS, Math.ceil(topRealM() / ALT_STEP_M) + 1);
   ctx.drawImage(off, jStart, ROWS - topRows, Math.max(1, jEnd - jStart), topRows, padL, padT, W, H);
 
-  // Wolken aus Feuchte mit Rauschen für Kuppen und Ausfransungen
+  // Durchscheinende Schicht-Hüllen (cloudpath.app-Stil): zeigen Basis–Obergrenze je Wolkenschicht
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, W, H);
+  ctx.clip();
+  for (let j = 0; j < N - 1; j++) {
+    const envs = cloudEnvelopes(sd, j);
+    if (!envs.length) continue;
+    const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s), w = Math.max(1, x1 - x0 + 0.6);
+    for (const e of envs) {
+      if (e.cov < 0.12) continue;
+      const yT = yOf(e.top), yB = yOf(e.base);
+      if (yB - yT < 1) continue;
+      const al = 0.08 + 0.16 * e.cov;
+      const grd = ctx.createLinearGradient(0, yT, 0, yB);
+      grd.addColorStop(0, `rgba(198,224,248,${al * 0.6})`);
+      grd.addColorStop(0.5, `rgba(168,205,236,${al})`);
+      grd.addColorStop(1, `rgba(140,184,222,${al * 0.75})`);
+      ctx.fillStyle = grd;
+      ctx.fillRect(x0, yT, w, yB - yT);
+    }
+  }
+  ctx.restore();
+
+  // Wolken aus dem Bedeckungsgrad mit Rauschen für Kuppen und Ausfransungen
   // Die Wolkentextur deckt immer die ganze Strecke ab; hier wird nur das Sichtfenster ausgeschnitten
   const cloudTex = cloudTexture(sd, { cssW, cssH, dpr, padL, padT, W, H, len: total });
   ctx.drawImage(cloudTex, (padL + (vA / total) * W) * dpr, 0, (len / total) * W * dpr, cloudTex.height, padL, 0, W, cssH);
@@ -3268,26 +3566,25 @@ function drawSection(opts = {}) {
     tag(ctx, wp.code, `${fmtNum(wp.s * NM_PER_KM)} NM / ${hm(eta.t[j])}`, xOf(wp.s), padT - 6, '#ffffff');
   }
 
-  // Kilometer-Skala und Flugkategorie-Leiste
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillStyle = '#9fb3d1';
-  ctx.textAlign = 'center';
-  // Kilometer-Abstand so waehlen, dass Beschriftungen mindestens 62 px auseinanderliegen
-  const tickKm = [10, 25, 50, 100, 200].find((k) => (k / len) * W >= 62) || 200;
-  for (let km = Math.ceil(vA / tickKm) * tickKm; km <= view.b + 1e-6; km += tickKm) ctx.fillText(`${Math.round(km)} km`, xOf(km), padT + H + 14);
-
-  if (sd.soar) {
-    const yBar = padT + H + 24, hBar = 8;
+  // Niederschlag (ICON-D2, Stundenmenge am gewählten Zeitpunkt): blaue Spur über dem Gelände
+  state.rainMaxSec = 0;
+  if (sd.rain) {
     for (let j = 0; j < N - 1; j++) {
-      const cat = flightCat(sd, j);
+      const r = sd.rain[j];
+      if (!(r > 0.1)) continue;
+      state.rainMaxSec = Math.max(state.rainMaxSec, r);
       const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
-      ctx.fillStyle = FLIGHT_COLORS[cat];
-      ctx.fillRect(x0, yBar, Math.max(1, x1 - x0 + 0.5), hBar);
+      const yG = yOf(sd.terrain[j]);
+      const hPx = clamp(10 + 18 * Math.log10(1 + r), 10, 70);
+      ctx.fillStyle = `rgba(70,160,255,${clamp(0.35 + 0.2 * Math.log10(1 + r), 0.35, 0.8)})`;
+      ctx.fillRect(x0, yG - hPx, Math.max(1, x1 - x0 + 0.5), hPx);
     }
-    ctx.font = '600 10px system-ui, sans-serif';
-    ctx.fillStyle = '#c7d3ea';
-    ctx.textAlign = 'left';
-    ctx.fillText('Flugkategorie (Schätzung)', padL, yBar + hBar + 12);
+    if (state.rainMaxSec > 0) {
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillStyle = '#8fd0ff';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Regen bis ${fmtNum(state.rainMaxSec, 1)} mm/h`, padL + 6, padT + H - 6);
+    }
   }
 
   // Eigene Position
@@ -3323,6 +3620,53 @@ function drawSection(opts = {}) {
   }
 
   ctx.restore();
+  // Achse mit km, Flugkategorie und Städten/Flugplätzen liegt außerhalb des beschnittenen Diagramms
+  // Kilometer-Skala und Flugkategorie-Leiste
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillStyle = '#9fb3d1';
+  ctx.textAlign = 'center';
+  // Kilometer-Abstand so waehlen, dass Beschriftungen mindestens 62 px auseinanderliegen
+  const tickKm = [10, 25, 50, 100, 200].find((k) => (k / len) * W >= 62) || 200;
+  for (let km = Math.ceil(vA / tickKm) * tickKm; km <= view.b + 1e-6; km += tickKm) ctx.fillText(`${Math.round(km)} km`, xOf(km), padT + H + 14);
+
+  // Städte und Flugplätze auf der X-Achse: Name unter der Achse, überlappende Namen weggelassen
+  ctx.save();
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  const yLab = padT + H + 62;
+  // Städte zuerst (Vorrang), danach Flugplätze; was sich überlappt, entfällt
+  const placed = [];
+  const names = routeNamesS().filter((n) => n.s >= vA - 1e-6 && n.s <= view.b + 1e-6);
+  for (const kind of ['city', 'ap']) {
+    // Größere Orte zuerst platzieren: sie haben bei Überlappung Vorrang
+    const grp = names.filter((n) => n.kind === kind).sort((a, b) => (b.pop || 0) - (a.pop || 0));
+    for (const n of grp) {
+      const x = xOf(n.s);
+      const w = ctx.measureText(n.name).width;
+      const x0 = x - w / 2, x1 = x + w / 2;
+      if (x0 < 4 || x1 > cssW - 4) continue;
+      if (placed.some((p) => x0 < p.x1 + 6 && x1 > p.x0 - 6)) continue;
+      placed.push({ x0, x1 });
+      ctx.fillStyle = n.kind === 'city' ? '#ffd21f' : '#7fd8ff';
+      ctx.fillText(n.name, x, yLab);
+    }
+  }
+  ctx.restore();
+
+  if (sd.soar) {
+    const yBar = padT + H + 24, hBar = 8;
+    for (let j = 0; j < N - 1; j++) {
+      const cat = flightCat(sd, j);
+      const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+      ctx.fillStyle = FLIGHT_COLORS[cat];
+      ctx.fillRect(x0, yBar, Math.max(1, x1 - x0 + 0.5), hBar);
+    }
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.fillStyle = '#c7d3ea';
+    ctx.textAlign = 'left';
+    ctx.fillText('Flugkategorie (Schätzung)', padL, yBar + hBar + 12);
+  }
+
   // IFR-Wegpunkte im Querschnitt: Dreieck auf dem Boden mit Kennung und Frequenz
   if (state.navOn !== false && state.navAll) {
     ctx.save();
@@ -3376,9 +3720,86 @@ function drawSection(opts = {}) {
       ctx.restore();
     }
   }
+  // Wind-Animation: Overlay nur in der Ebene „Wind" speisen, sonst anhalten
+  setWindFx(layer === 'wind'
+    ? { sd, hg: getHg(sd), samples, vA, len, total, padL, W, padT, H, cssW, cssH, dpr, topM: topRealM() }
+    : null);
+
   updateInfo(sd, eta);
   if (!el.legend.hidden) renderLegend(sd);
   if (!opts.fromFly) schedule3d();
+}
+
+/* ---------- Wind-Animation im Querschnitt (Ebene „Wind") ---------- */
+// Partikel driften entlang der Strömung (Rückenwind nach vorn, Gegenwind zurück); Tempo = Windstärke.
+function setWindFx(cfg) {
+  state.windCtx = cfg;
+  const fx = el.windfx;
+  if (!fx) return;
+  if (!cfg) { stopWindFx(); return; }
+  fx.width = Math.round(cfg.cssW * cfg.dpr);
+  fx.height = Math.round(cfg.cssH * cfg.dpr);
+  fx.style.height = `${cfg.cssH}px`;
+  const c = fx.getContext('2d');
+  c.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, 0);
+  c.clearRect(0, 0, cfg.cssW, cfg.cssH);
+  const n = Math.round(clamp(cfg.W / 7, 50, 220));
+  state.windParts = [];
+  for (let i = 0; i < n; i++) state.windParts.push(windSpawn(cfg));
+  startWindFx();
+}
+function stopWindFx() {
+  if (state.windRaf) { cancelAnimationFrame(state.windRaf); state.windRaf = 0; }
+  const fx = el.windfx;
+  if (fx) { const c = fx.getContext('2d'); if (c) c.clearRect(0, 0, fx.width, fx.height); }
+}
+function windSpawn(W) {
+  return { x: W.padL + Math.random() * W.W, y: W.padT + Math.random() * W.H, life: 0.6 + Math.random() * 2.6 };
+}
+function windAlongKt(W, x, y) {
+  const s = W.vA + ((x - W.padL) / W.W) * W.len;
+  const z = (1 - (y - W.padT) / W.H) * W.topM;
+  const N = W.sd.N;
+  let j = Math.round((s / W.total) * (N - 1));
+  j = j < 0 ? 0 : j > N - 1 ? N - 1 : j;
+  if (z < W.sd.terrain[j] + 80) return null;      // unter Grund kein Wind
+  const i = Math.round(z / ALT_STEP_M);
+  if (i < 0 || i >= ROWS) return null;
+  const k = i * N + j;
+  const U = W.hg.U[k], V = W.hg.V[k];
+  if (!Number.isFinite(U) || !Number.isFinite(V)) return null;
+  const th = toRad(W.samples[j].track);
+  return (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;   // + = Rückenwind (nach vorn)
+}
+function startWindFx() {
+  if (state.windRaf || !state.windCtx || !el.windfx) return;
+  let last = performance.now();
+  const PXPS_PER_KT = 3.2;
+  const tick = (now) => {
+    const W = state.windCtx;
+    if (!W) { state.windRaf = 0; return; }
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const c = el.windfx.getContext('2d');
+    c.globalCompositeOperation = 'destination-out';
+    c.fillStyle = 'rgba(0,0,0,0.14)';
+    c.fillRect(0, 0, W.cssW, W.cssH);
+    c.globalCompositeOperation = 'source-over';
+    c.lineWidth = 1.3;
+    for (const p of state.windParts) {
+      const along = windAlongKt(W, p.x, p.y);
+      p.life -= dt;
+      if (along == null || p.life <= 0 || p.x < W.padL || p.x > W.padL + W.W || p.y < W.padT || p.y > W.padT + W.H) {
+        Object.assign(p, windSpawn(W)); continue;
+      }
+      const nx = p.x + along * PXPS_PER_KT * dt;
+      const sp = Math.abs(along);
+      c.strokeStyle = `rgba(180,220,255,${clamp(sp / 45, 0.12, 0.65)})`;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(nx, p.y); c.stroke();
+      p.x = nx;
+    }
+    state.windRaf = requestAnimationFrame(tick);
+  };
+  state.windRaf = requestAnimationFrame(tick);
 }
 
 function meanComp(arr) {
@@ -3409,8 +3830,8 @@ function renderLegend(sd) {
     rows.push(row('<i class="wxsw" style="background:rgba(255,140,0,0.5)"></i>', 'Föhn-Verdacht: orange Schicht über dem Gelände bis rund 1450 m, wo starker Wind (ab 23 kt in 1500 m) den Hang hinabweht. Modellhinweis, kein Beweis: Föhnlage im amtlichen Briefing prüfen'));
     rows.push(row('<i class="visbar"></i>', 'Sichtweite, grobe Schätzung aus Wettercode und Feuchte (ICON-D2 liefert keine Sicht): Leiste oben im Diagramm, rot unter 1 km, orange unter 5 km, gelb unter 10 km. Ohne Farbe: 10 km und mehr'));
   }
-  rows.push(row('<i class="cloudsw"></i>', 'Wolken: weiß, Dichte aus der Luftfeuchte ab 80 %. Helle Oberseite, graue Unterseite'));
-  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der Wolkenschicht über dem Meeresspiegel'));
+  rows.push(row('<i class="cloudsw"></i>', 'Wolken: Dichte aus dem Bedeckungsgrad des Modells (tief, mittel, hoch). Tiefe Wolken dicht mit grauer Unterseite, hohe (Cirrus) dünn und durchsichtig'));
+  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der untersten Wolkenschicht über dem Meeresspiegel'));
   if (sd.soar) {
     rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken über Gelände; ohne Sichtweite und Niederschlag)
       <table class="fcat">
@@ -3476,7 +3897,7 @@ function updateInfo(sd, eta) {
   }
   if (sd.soar) {
     const cloudAt = route.waypoints.map((wp) => {
-      const v = sampleKey(`CLCT|${sd.step}|-`, wp.lat, wp.lon);
+      const v = sampleKey(`CLCT|${sd.pstep}|-`, wp.lat, wp.lon);
       return `${wp.code} ${Number.isFinite(v) ? Math.round(v) + ' %' : 'k. A.'}`;
     });
     lines.push(`Bewölkung an Wegpunkten  ${cloudAt.join(' · ')}`);
@@ -3605,6 +4026,89 @@ function syncVectorBase() {
   state.ml.jumpTo({ center: [c.lng, c.lat], zoom: state.map.getZoom() - 1 });
 }
 
+// Regenradar: RainViewer-Frames (Beobachtung letzte ~2 h + Nowcast), abspielbar. Braucht Internet.
+const RADAR_REFRESH_MS = 4 * 60e3;   // Frames aktuell halten (alle 4 min neu holen)
+function radarState() {
+  if (!state.radar) state.radar = { frames: [], host: '', idx: 0, nPast: 0, layers: {}, timer: null, fetchedAt: 0 };
+  return state.radar;
+}
+async function loadRadarFrames() {
+  const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error('radar ' + r.status);
+  const j = await r.json();
+  const past = (j.radar && j.radar.past) || [];
+  const now = (j.radar && j.radar.nowcast) || [];
+  const frames = past.concat(now);
+  if (!frames.length) throw new Error('radar leer');
+  const R = radarState();
+  R.host = j.host; R.frames = frames; R.nPast = past.length; R.fetchedAt = Date.now();
+  R.idx = Math.max(0, past.length - 1);     // neuester Beobachtungs-Frame
+}
+function radarLayer(i) {
+  const R = radarState();
+  if (R.layers[i]) return R.layers[i];
+  const url = `${R.host}${R.frames[i].path}/256/{z}/{x}/{y}/2/1_1.png`;
+  R.layers[i] = L.tileLayer(url, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 5, attribution: 'Radar © RainViewer' });
+  return R.layers[i];
+}
+function radarFrameLabel(i) {
+  const R = radarState(), f = R.frames[i];
+  const t = new Date(f.time * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (i >= R.nPast) return `Radar ${t} · Nowcast`;
+  return i === R.nPast - 1 ? `Radar ${t} · jetzt` : `Radar ${t}`;
+}
+function showRadarFrame(i) {
+  const R = radarState();
+  if (!R.frames.length || !state.map) return;
+  R.idx = (i + R.frames.length) % R.frames.length;
+  for (const k in R.layers) R.layers[k].setOpacity(0);
+  const lyr = radarLayer(R.idx);
+  if (!state.map.hasLayer(lyr)) lyr.addTo(state.map);
+  lyr.setOpacity(0.75);
+  const info = document.getElementById('radarInfo');
+  if (info) info.textContent = radarFrameLabel(R.idx);
+  const sl = document.getElementById('radarSlider');
+  if (sl) { sl.max = String(R.frames.length - 1); sl.value = String(R.idx); }
+}
+function stopRadarPlay() {
+  const R = radarState();
+  if (R.timer) { clearInterval(R.timer); R.timer = null; }
+  const b = document.getElementById('radarPlay');
+  if (b) b.textContent = '▶';
+}
+function toggleRadarPlay() {
+  const R = radarState();
+  if (R.timer) { stopRadarPlay(); return; }
+  if (!R.frames.length) return;
+  const b = document.getElementById('radarPlay');
+  if (b) b.textContent = '⏸';
+  R.timer = setInterval(() => showRadarFrame(R.idx + 1), 650);
+}
+function clearRadar() {
+  stopRadarPlay();
+  const R = radarState();
+  for (const k in R.layers) if (state.map && state.map.hasLayer(R.layers[k])) state.map.removeLayer(R.layers[k]);
+  R.layers = {};
+}
+async function setRadar() {
+  const ctl = document.getElementById('radarCtl');
+  if (!state.radarOn || !state.map) { clearRadar(); if (ctl) ctl.hidden = true; return; }
+  const lab = document.getElementById('radarOn').parentElement;
+  const R = radarState();
+  try {
+    if (!R.frames.length || Date.now() - R.fetchedAt > RADAR_REFRESH_MS) {
+      clearRadar();
+      await loadRadarFrames();
+    }
+    if (!state.radarOn) return;   // inzwischen ausgeschaltet
+    showRadarFrame(R.idx);
+    if (ctl) ctl.hidden = false;
+    lab.title = '';
+  } catch (e) {
+    lab.title = 'Radar nicht erreichbar (offline?)';
+    if (ctl) ctl.hidden = true;
+  }
+}
 function setBase(key, initial = false) {
   if (!state.map) return;
   let cfg;
@@ -3830,6 +4334,48 @@ function toggleGps() {
   );
 }
 
+/* ---------- Niederschlag abspielen ---------- */
+let rainTimer = null;
+function setStepOn() {
+  [...el.steps.children].forEach((c, i) => c.classList.toggle('on', i === state.stepIdx));
+}
+function toggleRainPlay() {
+  const btn = document.getElementById('playRain');
+  if (rainTimer) {
+    clearInterval(rainTimer); rainTimer = null;
+    btn.textContent = '▶ Vorhersage abspielen';
+    return;
+  }
+  if (!state.manifest) return;
+  state.rainMapOn = true;
+  document.getElementById('rainMapOn').checked = true;
+  localStorage.setItem('querschnitt.rainMapOn', '1');
+  btn.textContent = '■ Anhalten';
+  rainTimer = setInterval(() => {
+    state.stepIdx = (state.stepIdx + 1) % state.manifest.steps_h.length;
+    setStepOn();
+    drawSection();
+  }, 1200);
+}
+
+/* ---------- Automatische Datenprüfung ---------- */
+// Prüft alle 10 min (und bei Rückkehr in den Tab), ob ein neuerer Lauf da ist; dann werden
+// Zeitleiste und Querschnitt ohne Neuladen aktualisiert.
+const DATA_CHECK_MS = 10 * 60e3;
+async function checkDataUpdate() {
+  if (!navigator.onLine || !state.manifest) return;
+  try {
+    const entry = await refreshPack(false);
+    if (!entry || entry.manifest.generated === state.manifest.generated) return;
+    usePack(entry);
+    const gen = new Date(entry.manifest.generated).toLocaleString('de-DE');
+    const stamp = document.getElementById('dataStamp');
+    if (stamp) stamp.textContent = `Stand Lauf ${entry.manifest.run} · geladen ${new Date().toLocaleString('de-DE')}`;
+    setStatus(`Neuer Datenstand: Lauf ${entry.manifest.run} · erzeugt ${gen}`);
+    if (state.route) { drawRouteOnMap(); drawSection(); }
+  } catch (e) { /* bei Fehlern bleibt der bisherige Stand */ }
+}
+
 /* ---------- Start ---------- */
 async function loadData(force = false) {
   try {
@@ -3983,6 +4529,21 @@ function init() {
     out.append(p1, p2, btn);
     out.hidden = false;
   });
+  // Regenradar (RainViewer-Frames, abspielbar): an oder aus, Standard aus
+  state.radarOn = localStorage.getItem('querschnitt.radarOn') === '1';
+  const radarCb = document.getElementById('radarOn');
+  radarCb.checked = state.radarOn;
+  radarCb.addEventListener('change', () => {
+    state.radarOn = radarCb.checked;
+    localStorage.setItem('querschnitt.radarOn', state.radarOn ? '1' : '0');
+    if (!state.radarOn) stopRadarPlay();
+    setRadar();
+  });
+  document.getElementById('radarPlay').addEventListener('click', toggleRadarPlay);
+  document.getElementById('radarSlider').addEventListener('input', (e) => { stopRadarPlay(); showRadarFrame(+e.target.value); });
+  // Radar aktuell halten: alle paar Minuten neue Frames holen, solange es an ist und nicht abspielt
+  setInterval(() => { if (state.radarOn && !radarState().timer) setRadar(); }, RADAR_REFRESH_MS);
+  setRadar();
   // Wetter-Ebene (Nebel, Niederschlag, Gewitter, Sicht): an oder aus, die Wahl wird gemerkt
   state.wxOn = localStorage.getItem('querschnitt.wxOn') !== '0';
   const wxCb = document.getElementById('wxOn');
@@ -4015,15 +4576,12 @@ function init() {
   // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
   const settingsEl = document.querySelector('details.settings');
   if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
-  // Auf breiten Bildschirmen die Legende gleich offen zeigen
-  if (window.innerWidth >= 700) {
-    el.legend.hidden = false;
-    el.legendBtn.setAttribute('aria-expanded', 'true');
-  }
+  // Legende als ausklappbare Lasche am rechten Rand (standardmäßig eingeklappt)
   el.legendBtn.addEventListener('click', () => {
     const open = el.legend.hidden;
     el.legend.hidden = !open;
     el.legendBtn.setAttribute('aria-expanded', String(open));
+    el.legendBtn.textContent = open ? 'Legende ›' : 'Legende ‹';
     if (open && state.route) renderLegend(stepData(state.stepIdx));
   });
   el.gps.addEventListener('click', toggleGps);
@@ -4048,6 +4606,17 @@ function init() {
     raf = requestAnimationFrame(() => drawSection());
   }).observe(el.chart);
   window.addEventListener('online', () => loadData(false));
+  document.getElementById('playRain').addEventListener('click', toggleRainPlay);
+  state.rainMapOn = localStorage.getItem('querschnitt.rainMapOn') !== '0';
+  const rainCb = document.getElementById('rainMapOn');
+  rainCb.checked = state.rainMapOn;
+  rainCb.addEventListener('change', () => {
+    state.rainMapOn = rainCb.checked;
+    localStorage.setItem('querschnitt.rainMapOn', state.rainMapOn ? '1' : '0');
+    drawRainMap();
+  });
+  setInterval(checkDataUpdate, DATA_CHECK_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDataUpdate(); });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
   }
