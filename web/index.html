@@ -2685,10 +2685,11 @@ function makeCloudTexture(T) {
       const m = 1 - smoothstep(0.3, 1.0, r);
       const warp = cloudFbm(u * 3 + 7.1, vv * 3 + 2.3) - 0.5;
       const d = cloudFbm((u + warp * 0.35) * 6.0, (vv + warp * 0.35) * 6.0);
-      const billow = 1 - Math.abs(cloudFbm(u * 12.0 + 3.0, vv * 12.0) * 2 - 1); // Blumenkohl-Kanten
+      const billow = 1 - Math.abs(cloudFbm(u * 9.0 + 3.0, vv * 9.0) * 2 - 1); // Blumenkohl-Kanten
       let sh = m * (0.1 + 0.95 * d + 0.35 * billow * billow);
       sh *= 1 - smoothstep(flatY - 0.04, flatY + 0.02, vv);
-      dens[y * n + x] = clamp(sh * 1.25, 0, 1);
+      const q = clamp(sh * 1.25, 0, 1);
+      dens[y * n + x] = q * q * (3 - 2 * q);   // knackige Lappen mit weichem Rand
     }
   }
   const cv = document.createElement('canvas');
@@ -2702,15 +2703,15 @@ function makeCloudTexture(T) {
       const dsv = dens[i];
       // Selbstschatten: viel Wolke oberhalb macht darunter dunkler (Licht von oben)
       const above = dens[Math.max(0, y - 7) * n + x];
-      const shade = clamp(1 - 0.55 * above, 0.25, 1);
-      const bright = (0.55 + 0.45 * clamp(1 - vv / 0.8, 0, 1)) * shade;  // oben hell, unten dunkel
-      const grey = [0.6, 0.66, 0.76];
+      const shade = clamp(1 - 0.5 * above, 0.45, 1);
+      const bright = (0.42 + 0.58 * clamp(1 - vv / 0.8, 0, 1)) * shade;  // oben hell, unten dunkel
+      const grey = [0.6, 0.66, 0.76];   // graublaue Unterseite
       const lit = clamp(bright, 0, 1);
       const idx = i * 4;
       img.data[idx] = (grey[0] + (1 - grey[0]) * lit) * 255;
       img.data[idx + 1] = (grey[1] + (1 - grey[1]) * lit) * 255;
       img.data[idx + 2] = (grey[2] + (1 - grey[2]) * lit) * 255;
-      img.data[idx + 3] = clamp(dsv * 1.6, 0, 1) * 255;
+      img.data[idx + 3] = clamp(dsv * 2.1, 0, 1) * 255;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -2735,7 +2736,10 @@ function buildCloudPoints(T, sd) {
   }
   const P = [], C = [], S = [], A = [], R = [];
   const push = (x, y, z, col, size, alpha, rot) => { P.push(x, y, z); C.push(col[0], col[1], col[2]); S.push(size); A.push(alpha); R.push(rot); };
-  const CUM = [1.0, 1.0, 1.0], DECK = [1.0, 0.84, 0.91];
+  const CUM = [1.0, 1.0, 1.0], DECK = [1.0, 0.94, 0.97];
+  const cs = cloudStrength(sd);
+  // Dichte an Höhe z (m) an Stützpunkt j: dichte Wolke wird deckender
+  const dAt = (j, zM) => cs[clamp(Math.round(zM / ALT_STEP_M), 0, ROWS - 1) * N + j];
   for (let j = 0; j < N; j += 2) {
     if (!Number.isFinite(base[j]) || !v.xz[j]) continue;
     const deck = isDeck[j] === 1;
@@ -2755,7 +2759,7 @@ function buildCloudPoints(T, sd) {
         const size = 2.2 + 1.0 * h;
         // Mittelpunkt liegt 0,3 Sprite-Größen über der flachen Unterkante (Basis)
         push(a.x + px * across, (b / 1000 + 0.3 * size) * V3_VEX, a.z + pz * across,
-          col, size * 0.9, 0.22, (h - 0.5) * 0.4);
+          col, size * 0.9, 0.3 + 0.35 * dAt(j, b), (h - 0.5) * 0.4);
       }
       continue;
     }
@@ -2770,7 +2774,7 @@ function buildCloudPoints(T, sd) {
         const yBottom = b + thick * 0.04 + thick * 0.6 * hz * (0.5 + 0.5 * h);
         const yM = (yBottom + size * 1000 * 0.3) / 1000 * V3_VEX;
         push(a.x + ux * along + px * across, yM, a.z + uz * along + pz * across,
-          col, size, 1.0, (h - 0.5) * 0.5);
+          col, size, 0.6 + 0.4 * dAt(j, yBottom), (h - 0.5) * 0.5);
       }
     }
   }
