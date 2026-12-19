@@ -65,6 +65,8 @@
     .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
     .v3lab.city { font-size: 12px; }
     .v3lab.ap { color: #ffe082; font-weight: 700; }
+    .v3lab.mk { color: #00e5ff; font-weight: 700; font-size: 12px; }
+    .v3lab.cl { color: #bfeaff; font-weight: 700; font-size: 11px; }
     .v3lab.as { color: #cfe8ff; font-weight: 600; }
     .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
@@ -209,7 +211,7 @@
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -1561,7 +1563,7 @@ function drawGafor() {
     for (const w of gaforDoc.webcams) {
       L.circleMarker([w.lat, w.lon], { radius: 6, color: '#ffd21f', weight: 2, fillColor: '#070d1c', fillOpacity: 1 })
         .bindTooltip(escHtml(w.name), { direction: 'top' })
-        .bindPopup(`<b>${escHtml(w.name)}</b><br>Nähe Route ${escHtml(w.route)}<br><a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer">Webcam bei der Quelle öffnen</a><br><small>Nur ein Link. Das Bild kommt von der Quelle.</small>`)
+        .bindPopup(`<b>${escHtml(w.name)}</b><br>${w.route ? `Nähe Route ${escHtml(w.route)}` : `Platz ${escHtml(w.place || '')}`}<br><a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer">Webcam bei der Quelle öffnen</a><br><small>Nur ein Link. Das Bild kommt von der Quelle.</small>`)
         .addTo(state.wcLayer);
     }
   }
@@ -1754,6 +1756,7 @@ function markCrossSection(lat, lon) {
     drawSection();
   }
   setStatus(`Karte: Stelle bei ${fmtNum(s * NM_PER_KM, 1)} NM im Querschnitt markiert (${fmtNum(offKm * NM_PER_KM, 1)} NM neben der Route).`);
+  if (view3d.THREE) schedule3d();
 }
 
 function setView(a, b) {
@@ -1804,7 +1807,7 @@ function initZoom() {
     const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, Math.round(topRealM() * FT_PER_M));
     el.alt.value = String(ft);
     localStorage.setItem('querschnitt.alt', el.alt.value);
-    if (!planRaf) planRaf = requestAnimationFrame(() => { planRaf = 0; drawSection(); });
+    if (!planRaf) planRaf = requestAnimationFrame(() => { planRaf = 0; drawSection(); if (view3d.THREE) update3d(); });
   };
   const fracOf = (clientX) => {
     const L = state.layout;
@@ -1990,6 +1993,73 @@ function buildLabels() {
     .slice(0, LABEL_MAX_AP);
   // ICAO-Kürzel, sonst der Name (z. B. Segelfluggelände ohne Kürzel)
   for (const a of aps) add('ap', /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code), a.lat, a.lon);
+}
+
+// Kartenklick-Position in der 3D-Ansicht: Säule vom Gelände bis zur Plan-Höhe, Bodenscheibe,
+// Positionsname und die nächsten Städte und Flugplätze am Boden (innerhalb von MARK_NEAR_KM)
+const MARK_NEAR_KM = 15, MARK_MAX_NAMES = 6;
+function drawMark3d(T, planKm) {
+  const v = view3d;
+  const key = state.mark ? `${state.mark.s.toFixed(3)}|${planKm.toFixed(3)}|${v.over ? 'o' : 'f'}` : '-';
+  if (v.markKey === key) return;
+  v.markKey = key;
+  disposeGroup(v.markGroup);
+  v.markGroup = null;
+  for (const L of v.labels.filter((x) => x.mark)) L.el.remove();
+  v.labels = v.labels.filter((x) => !x.mark);
+  if (!state.mark) return;
+  const s = state.mark.s;
+  const p = pointAt(s);
+  const ll = latLonAt(s);
+  const gKm = v.groundAt(ll.lat, ll.lon);
+  const top = planKm * V3_VEX;
+  const gY = gKm * V3_VEX;
+  const group = new T.Group();
+  // In der Übersicht (ca. 225 km breit) dicker, damit die Säule sichtbar bleibt
+  const r = v.over ? 1.2 : 0.05;
+  const pole = new T.Mesh(
+    new T.CylinderGeometry(r, r, Math.max(0.01, top - gY), 8),
+    new T.MeshBasicMaterial({ color: 0x00e5ff })
+  );
+  pole.position.set(p.x, (top + gY) / 2, p.z);
+  group.add(pole);
+  const disc = new T.Mesh(
+    new T.CylinderGeometry(v.over ? 3 : 0.35, v.over ? 3 : 0.35, 0.02, 24),
+    new T.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.8, depthWrite: false })
+  );
+  disc.position.set(p.x, gY + 0.01, p.z);
+  group.add(disc);
+  v.scene.add(group);
+  v.markGroup = group;
+
+  const add = (cls, name, lat, lon, g) => {
+    const el = document.createElement('div');
+    el.className = `v3lab ${cls}`;
+    el.textContent = name;
+    v.labelBox.appendChild(el);
+    const q = toXY(lat, lon);
+    return { el, x: q.x, z: q.z, g, mark: true };
+  };
+  // Nächste Orte am Boden um die Kartenposition
+  const near = [];
+  const consider = (list, kind) => {
+    for (const c of list || []) {
+      const q = toXY(c.lat, c.lon);
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d <= MARK_NEAR_KM) near.push({ d, kind, c });
+    }
+  };
+  consider(state.places, 'city');
+  consider((state.airList || []).filter((a) => AIRPORT_TYPES.has(a.type)), 'ap');
+  near.sort((a, b) => a.d - b.d);
+  const items = [];
+  for (const n of near.slice(0, MARK_MAX_NAMES)) {
+    const name = n.kind === 'ap' ? (/^[A-Z]{4}$/.test(n.c.code) ? n.c.code : (n.c.name || n.c.code)) : n.c.name;
+    items.push(add(n.kind === 'ap' ? 'ap' : 'city', name, n.c.lat, n.c.lon, v.groundAt(n.c.lat, n.c.lon)));
+  }
+  // Positionsname zuerst in der Liste: hat bei überlappenden Namen Vorrang
+  items.unshift(add('mk', `Karte: ${fmtNum(s * NM_PER_KM, 1)} NM`, ll.lat, ll.lon, gKm));
+  v.labels.unshift(...items);
 }
 
 // Beschriftung an die Bildschirmposition heften; hinter der Kamera ausblenden
@@ -2269,12 +2339,14 @@ function update3d() {
     buildLabels();
     v.trackKey = '';
     v.ovKey = '';
+    v.markKey = '';
   }
   const planFt = Number(el.alt.value);
   const groundMax = Math.max(...state.route.samples.map((p) => v.groundAt(p.lat, p.lon)));
   const planKm = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M / 1000 : groundMax + 0.5;
   if (v.trackKey !== String(planKm)) buildTrack(T, planKm);
   if (v.ovKey !== overlayKey()) rebuildOverlays(T);
+  drawMark3d(T, planKm);
 
   const total = state.route.length;
   const useGps = state.pos && state.gpsInfo && !v.posOverride;
@@ -2549,44 +2621,231 @@ function addWeather3d(T, sd, parent) {
 }
 
 // Wolkenschichten entlang der Strecke: von der Wolkenbasis bis zur Obergrenze (gleiche Daten wie der Wetterquerschnitt)
-function addClouds3d(T, sd, parent) {
-  const { base, top } = cloudBT(sd);
-  const segs = [];
-  for (let j = 0; j < sd.N - 1; j++) {
-    if (!Number.isFinite(base[j]) || !Number.isFinite(base[j + 1])) continue;
-    segs.push({ j, bA: base[j], tA: top[j] + ALT_STEP_M, bB: base[j + 1], tB: top[j + 1] + ALT_STEP_M });
+// Wolken-Material: Mitte durchsichtig, Ränder weiß (Umriss); fill = Füllfarbe der Mitte
+// Wolken als texturierte Billboards: eine gerenderte Wolkentextur (Rauschen, flache Unterseite,
+// helle Oberseite) auf vielen Partikeln, die immer zur Kamera zeigen und sich drehen.
+const CLOUD_PT_VERT = `
+  attribute float aSize;
+  attribute vec3 aColor;
+  attribute float aAlpha;
+  attribute float aRot;
+  uniform float uH;
+  varying vec3 vC;
+  varying float vA;
+  varying float vRot;
+  void main() {
+    vC = aColor;
+    vA = aAlpha;
+    vRot = aRot;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float px = aSize * projectionMatrix[1][1] * uH * 0.5 / max(-mv.z, 0.01);
+    gl_PointSize = clamp(px, 1.0, 600.0);
+  }`;
+const CLOUD_PT_FRAG = `
+  uniform sampler2D uMap;
+  varying vec3 vC;
+  varying float vA;
+  varying float vRot;
+  void main() {
+    vec2 p = gl_PointCoord - 0.5;
+    float c = cos(vRot), s = sin(vRot);
+    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    vec4 t = texture2D(uMap, p + 0.5);
+    if (t.a < 0.02) discard;
+    gl_FragColor = vec4(t.rgb * vC, t.a * vA);
+  }`;
+
+// Wertrauschen mit fester Saat (gleiche Textur bei jedem Laden)
+function cloudValueNoise(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const h = (i, j) => { const q = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return q - Math.floor(q); };
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function cloudFbm(x, y) {
+  let v = 0, amp = 0.5, f = 1;
+  for (let o = 0; o < 5; o++) { v += amp * cloudValueNoise(x * f, y * f); f *= 2.03; amp *= 0.5; }
+  return v;
+}
+// Wolkentextur (an Fotos orientiert): Blumenkohl-Struktur aus Rauschen, weicher Rand, Licht von oben,
+// dunklere Unterseite, flache Wolkenbasis. Fester Seed: gleiche Textur bei jedem Laden.
+function makeCloudTexture(T) {
+  const n = 256;
+  const dens = new Float32Array(n * n);
+  const flatY = 0.8;                       // flache Unterkante
+  for (let y = 0; y < n; y++) {
+    const vv = y / n;
+    for (let x = 0; x < n; x++) {
+      const u = x / n;
+      const dx = (u - 0.5) * 2, dy = (vv - 0.42) * 2.1;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      const m = 1 - smoothstep(0.3, 1.0, r);
+      const warp = cloudFbm(u * 3 + 7.1, vv * 3 + 2.3) - 0.5;
+      const d = cloudFbm((u + warp * 0.35) * 6.0, (vv + warp * 0.35) * 6.0);
+      const billow = 1 - Math.abs(cloudFbm(u * 12.0 + 3.0, vv * 12.0) * 2 - 1); // Blumenkohl-Kanten
+      let sh = m * (0.1 + 0.95 * d + 0.35 * billow * billow);
+      sh *= 1 - smoothstep(flatY - 0.04, flatY + 0.02, vv);
+      dens[y * n + x] = clamp(sh * 1.25, 0, 1);
+    }
   }
-  addRibbons3d(T, parent, segs, 0xffffff, 0.55);
-  addCloudDeck3d(T, segs, parent);
+  const cv = document.createElement('canvas');
+  cv.width = n; cv.height = n;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    const vv = y / n;
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const dsv = dens[i];
+      // Selbstschatten: viel Wolke oberhalb macht darunter dunkler (Licht von oben)
+      const above = dens[Math.max(0, y - 7) * n + x];
+      const shade = clamp(1 - 0.55 * above, 0.25, 1);
+      const bright = (0.55 + 0.45 * clamp(1 - vv / 0.8, 0, 1)) * shade;  // oben hell, unten dunkel
+      const grey = [0.6, 0.66, 0.76];
+      const lit = clamp(bright, 0, 1);
+      const idx = i * 4;
+      img.data[idx] = (grey[0] + (1 - grey[0]) * lit) * 255;
+      img.data[idx + 1] = (grey[1] + (1 - grey[1]) * lit) * 255;
+      img.data[idx + 2] = (grey[2] + (1 - grey[2]) * lit) * 255;
+      img.data[idx + 3] = clamp(dsv * 1.6, 0, 1) * 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new T.CanvasTexture(cv);
+  tex.flipY = false;   // Zeile 0 = Oberseite, passt zu gl_PointCoord
+  return tex;
 }
 
-// Wolkenböden: waagerechte Flächen an der Wolkenbasis, ±2 km quer zur Strecke (von oben sichtbar)
-function addCloudDeck3d(T, segs, parent) {
-  if (!segs.length) return;
+function buildCloudPoints(T, sd) {
   const v = view3d;
-  const W = 2;
-  const pos = new Float32Array(segs.length * 12);
-  const idx = [];
-  segs.forEach((g, n) => {
-    const a = v.xz[g.j], b = v.xz[g.j + 1];
-    const dx = b.x - a.x, dz = b.z - a.z;
-    const L = Math.hypot(dx, dz) || 1;
-    const px = (-dz / L) * W, pz = (dx / L) * W;
-    const ya = (g.bA / 1000) * V3_VEX, yb = (g.bB / 1000) * V3_VEX;
-    const corners = [[a.x + px, ya, a.z + pz], [a.x - px, ya, a.z - pz], [b.x + px, yb, b.z + pz], [b.x - px, yb, b.z - pz]];
-    corners.forEach(([x, y, z], q) => {
-      const k = (n * 4 + q) * 3;
-      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
-    });
-    const o = n * 4;
-    idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
-  });
+  const { base, top } = cloudBT(sd);
+  const N = sd.N;
+  if (!v.cloudTex) v.cloudTex = makeCloudTexture(T);
+  // Wolkendecken: zusammenhängende Strecken (mind. ca. 10 km)
+  const isDeck = new Uint8Array(N);
+  for (let j = 0; j < N;) {
+    if (!Number.isFinite(base[j])) { j++; continue; }
+    let e = j;
+    while (e + 1 < N && Number.isFinite(base[e + 1])) e++;
+    if (e - j + 1 >= CLOUD_DECK_MIN_J) for (let q = j; q <= e; q++) isDeck[q] = 1;
+    j = e + 1;
+  }
+  const P = [], C = [], S = [], A = [], R = [];
+  const push = (x, y, z, col, size, alpha, rot) => { P.push(x, y, z); C.push(col[0], col[1], col[2]); S.push(size); A.push(alpha); R.push(rot); };
+  const CUM = [1.0, 1.0, 1.0], DECK = [1.0, 0.84, 0.91];
+  for (let j = 0; j < N; j += 2) {
+    if (!Number.isFinite(base[j]) || !v.xz[j]) continue;
+    const deck = isDeck[j] === 1;
+    const prev = v.xz[Math.max(0, j - 1)], next = v.xz[Math.min(N - 1, j + 1)];
+    const tx = next.x - prev.x, tz = next.z - prev.z;
+    const L = Math.hypot(tx, tz) || 1;
+    const ux = tx / L, uz = tz / L, px = -uz, pz = ux;
+    const a = v.xz[j];
+    const b = base[j], t = top[j] + ALT_STEP_M, thick = Math.max(200, t - b);
+    const col = deck ? DECK : CUM;
+    if (deck) {
+      // Decke: breite, flache Sprites entlang der Strecke (Unterseite an der Basis)
+      if (j % 4 !== 0) continue;
+      for (let q = -2; q <= 2; q++) {
+        const h = hash2(j, q + 5, 61);
+        const across = q * 2.6 + (h - 0.5) * 1.2;
+        const size = 2.2 + 1.0 * h;
+        // Mittelpunkt liegt 0,3 Sprite-Größen über der flachen Unterkante (Basis)
+        push(a.x + px * across, (b / 1000 + 0.3 * size) * V3_VEX, a.z + pz * across,
+          col, size * 0.9, 0.22, (h - 0.5) * 0.4);
+      }
+      continue;
+    }
+    // Haufenwolken: Sprites mit flacher Unterseite auf der Wolkenbasis, Oberseite bis zur Obergrenze
+    for (let k = 0; k < 3; k++) {
+      const hz = (k + 0.5) / 3;
+      for (let q = 0; q < 3; q++) {
+        const h = hash2(j * 13 + q, k, 31);
+        const along = (hash2(j, k * 17 + q, 53) - 0.5) * 1.8;
+        const across = (q - 1) * 1.3 + (h - 0.5) * 0.8;
+        const size = 2.8 + 1.6 * h;
+        const yBottom = b + thick * 0.04 + thick * 0.6 * hz * (0.5 + 0.5 * h);
+        const yM = (yBottom + size * 1000 * 0.3) / 1000 * V3_VEX;
+        push(a.x + ux * along + px * across, yM, a.z + uz * along + pz * across,
+          col, size, 1.0, (h - 0.5) * 0.5);
+      }
+    }
+  }
+  if (!P.length) return null;
   const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  parent.add(new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false })));
+  geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+  geo.setAttribute('aColor', new T.Float32BufferAttribute(C, 3));
+  geo.setAttribute('aSize', new T.Float32BufferAttribute(S, 1));
+  geo.setAttribute('aAlpha', new T.Float32BufferAttribute(A, 1));
+  geo.setAttribute('aRot', new T.Float32BufferAttribute(R, 1));
+  const mat = new T.ShaderMaterial({
+    uniforms: { uH: { value: v.renderer.domElement.height || 600 }, uMap: { value: v.cloudTex } },
+    vertexShader: CLOUD_PT_VERT,
+    fragmentShader: CLOUD_PT_FRAG,
+    transparent: true,
+    depthWrite: false,
+  });
+  return new T.Points(geo, mat);
 }
 
+function addClouds3d(T, sd, parent) {
+  const pts = buildCloudPoints(T, sd);
+  if (pts) parent.add(pts);
+}
+
+// Wolkenunter- und -obergrenze als Linien (wie im Querschnitt): Untergrenze hellblau gestrichelt
+// im Querschnitt, hier als Schlauch; Obergrenze weiß. Beschriftung mit Flugfläche am Kartenklick-Punkt (sonst Streckenmitte).
+function addCloudLines3d(T, sd, parent) {
+  const v = view3d;
+  const { base, top } = cloudBT(sd);
+  const N = sd.N;
+  const addLine = (arr, off, color) => {
+    let j = 0;
+    while (j < N) {
+      if (!Number.isFinite(arr[j]) || !v.xz[j]) { j++; continue; }
+      let e = j;
+      while (e + 1 < N && Number.isFinite(arr[e + 1]) && v.xz[e + 1]) e++;
+      if (e > j) {
+        const pts = [];
+        for (let q = j; q <= e; q++) pts.push(new T.Vector3(v.xz[q].x, ((arr[q] + off) / 1000) * V3_VEX, v.xz[q].z));
+        const tube = new T.TubeGeometry(new T.CatmullRomCurve3(pts), Math.max(4, (e - j) * 2), 0.025, 6, false);
+        parent.add(new T.Mesh(tube, new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, fog: false })));
+      }
+      j = e + 1;
+    }
+  };
+  addLine(base, 0, 0x7fd8ff);
+  addLine(top, ALT_STEP_M, 0xffffff);
+  // Beschriftung: 12 km hinter der Kartenposition (sonst ab Streckenmitte), damit sie nicht vom Positionsnamen verdeckt wird
+  const sm = state.route.samples;
+  const sTarget = Math.min(state.route.length, (state.mark ? state.mark.s : state.route.length / 2) + 12);
+  let j = -1, bd = Infinity;
+  for (let q = 0; q < N && q < sm.length; q++) {
+    if (!Number.isFinite(base[q]) || !v.xz[q]) continue;
+    const d = Math.abs(sm[q].s - sTarget);
+    if (d < bd) { bd = d; j = q; }
+  }
+  if (j < 0) return;
+  const addCloudLabel = (text, m) => { // m: Höhe (m MSL) für die Position der Beschriftung
+    const el = document.createElement('div');
+    el.className = 'v3lab cl';
+    el.textContent = text;
+    v.labelBox.appendChild(el);
+    v.labels.unshift({ el, x: v.xz[j].x, z: v.xz[j].z, g: m / 1000 * V3_VEX, cloud: true });
+  };
+  // Eine Zeile, damit sich Untergrenze und Obergrenze am gleichen Punkt nicht überdecken
+  addCloudLabel(`Wolke ${flLabel(base[j] * FT_PER_M)}–${flLabel((top[j] + ALT_STEP_M) * FT_PER_M)}`, base[j]);
+}
+
+// Wolkenschichten: zusammenhängende Strecken mit Wolke (mind. ca. 10 km) werden als Wolkendecke gezeichnet:
+// flache Oberseite, weich auslaufende Seiten, leicht rosa transparente Füllung und weißer Rand.
+// Auf der Oberseite sitzen Haufenwolken-Polster, damit die Decke wie eine echte Wolkenschicht aussieht.
+const CLOUD_DECK_MIN_J = 20;
+const CLOUD_DECK_W = 6;          // halbe Breite der Decke quer zur Strecke (km)
+const CLOUD_TOP_STEP = 6;        // Abstand der Oberseiten-Polster (Stützpunkte)
 // Lufträume als Wände von Unter- bis Oberkante, Ränder als Linien; höchstens 200 nahe der Route
 function addAirspaces3d(T, parent) {
   const v = view3d;
@@ -2656,9 +2915,12 @@ function rebuildOverlays(T) {
   for (const L of v.asLabels || []) L.el.remove();
   v.asLabels = [];
   const sd = stepData(state.stepIdx);
+  // Wolken-Beschriftungen neu setzen (stehen vorn in der Liste: haben Vorrang vor Ortsnamen)
+  for (const L of v.labels.filter((x) => x.cloud)) L.el.remove();
+  v.labels = v.labels.filter((x) => !x.cloud);
   // Wettererscheinungen: am Wetter-Schalter; Wolken: eigener Schalter in der 3D-Ansicht
   if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
-  if (state.cloudOn !== false) addClouds3d(T, sd, v.overlayGroup);
+  if (state.cloudOn !== false) { addClouds3d(T, sd, v.overlayGroup); addCloudLines3d(T, sd, v.overlayGroup); }
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
 }
@@ -3599,7 +3861,7 @@ function init() {
   el.wpAdd.addEventListener('click', addWaypointFromInput);
   el.wpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addWaypointFromInput(); });
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
-  el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); });
+  el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); if (view3d.THREE) update3d(); });
   initZoom();
   // Lufträume: standardmäßig an; Schalter merkt sich die Wahl
   state.asOn = localStorage.getItem('querschnitt.asOn') !== '0';
@@ -3711,6 +3973,7 @@ function init() {
       el.alt.value = String(b.ft);
       localStorage.setItem('querschnitt.alt', el.alt.value);
       drawSection();
+      if (view3d.THREE) update3d();
       setStatus(`Plan-Höhe auf ${flLabel(b.ft)} gesetzt.`);
     });
     out.append(p1, p2, btn);

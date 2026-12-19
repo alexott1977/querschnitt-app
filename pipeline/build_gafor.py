@@ -10,6 +10,7 @@ Ausgabe: web/gafor.json. Webcams werden nur übernommen, wenn sie einen Link hab
 und höchstens 3 km von einer GAFOR-Route entfernt liegen; sie erhalten die nächste Route.
 Nur Links, keine Bilder oder Einbettungen.
 """
+import html
 import json
 import math
 import re
@@ -24,6 +25,23 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "gafor.json"
 WEBCAM_URL = "https://www.flyalps.de/wp-json/flugwetter/v1/webcams"
 WEBCAM_MAX_KM = 3.0
+# Schweizer Webcams: Liste auf jetag.ch (Name in der Liste -> ICAO des Platzes, Koordinaten aus web/data/airports.json)
+JETAG_URL = "https://www.jetag.ch/livecam/135-livecam.html?layout=blog"
+CH_CAMS = {
+    "Altenrhein": "LSZR", "Ambri": "LSPM", "Bern-Belp aéroport": "LSZB", "Bad Ragaz S/E": "LSZE",
+    "Bad Ragaz N/W": "LSZE", "Bex": "LSGB", "Beromünster": "LSZO", "Biel": "LSZP", "Birrfeld West": "LSZF",
+    "Birrfeld East": "LSZF", "Bressaucourt 1": "LSZQ", "Bressaucourt 2": "LSZQ", "Buochs 1": "LSZC",
+    "Buochs 2": "LSZC", "Buttwil": "LSZU", "Dittingen": "LSPD", "Ecuvillens W": "LSGE", "Ecuvillens O": "LSGE",
+    "Eplatures": "LSGC", "Fricktal NW": "LSZI", "Fricktal NO": "LSZI", "Grenchen": "LSZG", "Gruyère": "LSGT",
+    "Kägiswil NE/SE": "LSPG", "Langenthal": "LSPL", "La Blécherette Nord": "LSGL", "La Blécherette Sud": "LSGL",
+    "Lugano": "LSZA", "Locarno": "LSZL", "Lommis 1": "LSZT", "Lommis 2": "LSZT", "Mollis N": "LSZM",
+    "Mollis S": "LSZM", "Môtiers 1": "LSTO", "Môtiers 2": "LSTO", "Neuchatel E": "LSGN", "Neuchatel W": "LSGN",
+    "Reichenbach 1": "LSGR", "Reichenbach 2": "LSGR", "Saanen 1": "LSGK", "Saanen 2": "LSGK", "Samedan W": "LSZS",
+    "Samedan E": "LSZS", "Schänis": "LSZX", "Schindellegi": "LSXS", "Sion 1": "LSGS", "Speck-Fehraltorf.": "LSZK",
+    "St. Stephan": "LSTS", "Thun": "LSZW", "Triengen 1": "LSPN", "Triengen 2": "LSPN", "Wangen - Lachen 1": "LSPV",
+    "Wangen - Lachen 2": "LSPV", "Yverdon": "LSGY", "Zurich-Kloten": "LSZH", "Zweisimmen": "LSTZ",
+}
+AIRPORTS_JSON = ROOT / "web" / "data" / "airports.json"
 
 # Max. Geländehöhe laut AIP (ft), Schlüssel = Name in der KMZ ohne " e005"
 # Quelle: hubair.de, Stand der Seite Dezember 2026. "not in AIP" sind Alternativen ohne AIP-Angabe.
@@ -92,6 +110,31 @@ def fetch_webcams():
         return json.loads(r.read().decode("utf-8"))
 
 
+def jetag_cams():
+    """Schweizer Webcams aus der jetag-Liste: Name, Quell-Link und Platz (Koordinaten aus OurAirports)."""
+    req = urllib.request.Request(JETAG_URL, headers={"User-Agent": "querschnitt-build/1.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        src = r.read().decode("utf-8", "replace")
+    urls = {}
+    for href, text in re.findall(r'<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', src, re.S):
+        t = html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
+        urls.setdefault(t, html.unescape(href))
+    airports = {a["code"]: a for a in json.loads(AIRPORTS_JSON.read_text(encoding="utf-8"))}
+    cams, per_place = [], {}
+    for name, icao in CH_CAMS.items():
+        url = urls.get(name)
+        ap = airports.get(icao)
+        if not url or not ap:
+            print(f"Schweiz übersprungen: {name} ({icao})", file=sys.stderr)
+            continue
+        k = per_place.get(icao, 0)
+        per_place[icao] = k + 1
+        # Mehrere Kameras am gleichen Platz leicht versetzen (ca. 220 m je Kamera)
+        cams.append({"name": name, "url": url, "lat": round(ap["lat"] + 0.002 * k, 5), "lon": round(ap["lon"], 5),
+                     "route": None, "place": f"{icao} {ap['name']}", "country": "CH"})
+    return cams
+
+
 def build(kmz_path):
     routes = kml_routes(kmz_path)
     for r in routes:
@@ -125,11 +168,12 @@ def build(kmz_path):
         cams.append({"name": p.get("name", "Webcam"), "url": url, "lat": round(lat, 5), "lon": round(lon, 5),
                      "route": best[1], "km": round(best[0], 2)})
 
+    cams += jetag_cams()
     doc = {
         "built": date.today().isoformat(),
         "routesSource": "GAFOR-Routen Österreich (KMZ e005, hubair.de, Daten 2018-12-08)",
         "maxElevSource": "Max. Geländehöhe entlang der Route lt. AIP, hubair.de",
-        "webcamSource": "Webcam-Links: flyalps.de (Verweise auf die Quellen der Betreiber)",
+        "webcamSource": "Webcam-Links: flyalps.de (Österreich) und jetag.ch Livecam-Liste (Schweiz); nur Verweise auf die Quellen der Betreiber",
         "disclaimer": "Keine Navigationsdaten. GAFOR-Linien ersetzen nicht die amtliche Flugvorbereitung und die AIP.",
         "routes": routes,
         "webcams": cams,
