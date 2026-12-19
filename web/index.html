@@ -165,6 +165,8 @@
     </select></label>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
     <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
+    <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
+    <label><input id="wcOn" type="checkbox"> Webcams</label>
     <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Gewitter, Sicht, Föhn</label>
     <span id="oaWrap" class="row" hidden>
       <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
@@ -207,7 +209,7 @@
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: Natural Earth · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -1390,16 +1392,49 @@ function tag(ctx, l1, l2, x, y, color) {
   ctx.restore();
 }
 
-/* ---------- Lufträume (openAIP Core-API, mit eigenem Schlüssel direkt aus dem Browser) ---------- */
+/* ---------- Lufträume (open flightmaps, web/ofm/airspace.json: Namen, Funkfrequenzen, Höhen; ohne Schlüssel) ---------- */
 // Ungefähre Länderrechtecke (lat min, lat max, lon min, lon max): nur Länder laden, die die Route berühren
 const AS_COUNTRY_BOX = {
   DE: [47.2, 55.1, 5.8, 15.1], AT: [46.3, 49.1, 9.5, 17.2], CH: [45.8, 47.9, 5.9, 10.6], IT: [36.6, 47.1, 6.6, 18.6],
   FR: [41.3, 51.1, -5.2, 9.6], SI: [45.4, 46.9, 13.3, 16.6], LI: [47.0, 47.3, 9.4, 9.7], CZ: [48.5, 51.1, 12.1, 18.9],
 };
 // Farbe nach ICAO-Luftraumklasse: A–C rot, D orange, E gelb, F/G grün, sonst blaugrau
-const AS_CLASS_COL = { 0: [230, 60, 60], 1: [230, 60, 60], 2: [240, 100, 50], 3: [255, 150, 40], 4: [255, 220, 60], 5: [90, 200, 120], 6: [90, 200, 120] };
+const AS_CLASS_COL = { 0: [230, 60, 60], 1: [230, 60, 60], 2: [240, 100, 50], 3: [255, 150, 40], 4: [255, 220, 60], 5: [90, 200, 120], 6: [90, 200, 120], 7: [230, 60, 60] };
 const AS_DEFAULT_COL = [130, 160, 205];
-let asBusy = false, asPending = false;
+
+// open flightmaps (Lufträume, Frequenzen): Daten einmal laden, dann im Speicher
+let ofmDoc = null;
+async function loadOfmAirspace() {
+  if (ofmDoc) return ofmDoc;
+  const r = await fetch('ofm/airspace.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  ofmDoc = await r.json();
+  return ofmDoc;
+}
+
+// Gleiches Format wie zuvor für openAIP (lo/hi in m, ring als [lon, lat]), dazu Frequenz und Rohwerte für die Anzeige
+function ofmToAirspaces(doc) {
+  return doc.airspaces.map((o) => {
+    const ring = o.r;
+    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+    for (const [x, y] of ring) {
+      minLon = Math.min(minLon, x); maxLon = Math.max(maxLon, x);
+      minLat = Math.min(minLat, y); maxLat = Math.max(maxLat, y);
+    }
+    return {
+      name: o.n || 'Luftraum',
+      freq: (o.f || []).join(' / '),
+      type: o.t || null,
+      cls: o.c,
+      lo: { m: o.lo[0] / FT_PER_M, agl: !!o.lo[1] },
+      hi: { m: o.hi[0] / FT_PER_M, agl: !!o.hi[1] },
+      loRaw: { unit: 1, value: o.lo[0], referenceDatum: o.lo[1] ? 0 : 1 },
+      hiRaw: { unit: 1, value: o.hi[0], referenceDatum: o.hi[1] ? 0 : 1 },
+      ring,
+      bbox: [minLat, maxLat, minLon, maxLon],
+    };
+  });
+}
 
 // openAIP-Höhenangabe in m: Einheit 0 = m, 1 = ft, 6 = Flugfläche; Bezug 0 = Gelände (über Grund)
 function asToM(lim) {
@@ -1410,21 +1445,6 @@ function asToM(lim) {
   else if (lim.unit === 0) m = lim.value;
   else return null;
   return { m, agl: lim.referenceDatum === 0 };
-}
-
-function parseAirspace(it) {
-  const lo = asToM(it.lowerLimit), hi = asToM(it.upperLimit);
-  if (!lo || !hi || !it.geometry || it.geometry.type !== 'Polygon') return null;
-  // Informationsgebiete (FIR, UIR, Fluginformationsdienst) sind keine Sperr- oder Lufträume zum Ausweichen
-  const name = it.name || '';
-  if (it.type === 10 || it.type === 11 || /(^|\s)(FIR|UIR|FIS)(\s|$)/.test(name)) return null;
-  const ring = it.geometry.coordinates[0];
-  let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-  for (const [x, y] of ring) {
-    minLon = Math.min(minLon, x); maxLon = Math.max(maxLon, x);
-    minLat = Math.min(minLat, y); maxLat = Math.max(maxLat, y);
-  }
-  return { name: name || 'Luftraum', type: it.type, cls: it.icaoClass, lo, hi, loRaw: it.lowerLimit, hiRaw: it.upperLimit, ring, bbox: [minLat, maxLat, minLon, maxLon] };
 }
 
 // Punkt-im-Polygon (Strahlverfahren); Koordinaten als [lon, lat]
@@ -1503,6 +1523,50 @@ function drawNavaids() {
   }
 }
 
+/* ---------- GAFOR-Routen (Österreich, hubair.de-KMZ) und Webcam-Links (flyalps.de): web/gafor.json ---------- */
+let gaforDoc = null;
+async function loadGafor() {
+  if (gaforDoc) return gaforDoc;
+  const r = await fetch('gafor.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  gaforDoc = await r.json();
+  return gaforDoc;
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function gaforPopup(r) {
+  const elev = r.maxFt == null ? 'keine Angabe' : `${fmtInt(r.maxFt)} ft${r.aip ? '' : ' (nicht im AIP)'}`;
+  return `<b>GAFOR ${escHtml(r.name)}</b><br>Max. Geländehöhe entlang der Route (lt. AIP): ${elev}<br><small>${escHtml(gaforDoc.disclaimer)}<br>${escHtml(gaforDoc.routesSource)}</small>`;
+}
+
+function drawGafor() {
+  if (!state.map) return;
+  if (!state.gaforLayer) state.gaforLayer = L.layerGroup().addTo(state.map);
+  if (!state.wcLayer) state.wcLayer = L.layerGroup().addTo(state.map);
+  state.gaforLayer.clearLayers();
+  state.wcLayer.clearLayers();
+  if (!gaforDoc) return;
+  if (state.gaforOn !== false) {
+    for (const r of gaforDoc.routes) {
+      L.polyline(r.coords, { color: '#ff7a00', weight: 3, opacity: 0.9, dashArray: '8 5' })
+        .bindTooltip(`GAFOR ${escHtml(r.name)}`, { sticky: true, className: 'wp-label' })
+        .bindPopup(gaforPopup(r))
+        .addTo(state.gaforLayer);
+    }
+  }
+  if (state.wcOn !== false) {
+    for (const w of gaforDoc.webcams) {
+      L.circleMarker([w.lat, w.lon], { radius: 6, color: '#ffd21f', weight: 2, fillColor: '#070d1c', fillOpacity: 1 })
+        .bindTooltip(escHtml(w.name), { direction: 'top' })
+        .bindPopup(`<b>${escHtml(w.name)}</b><br>Nähe Route ${escHtml(w.route)}<br><a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer">Webcam bei der Quelle öffnen</a><br><small>Nur ein Link. Das Bild kommt von der Quelle.</small>`)
+        .addTo(state.wcLayer);
+    }
+  }
+}
+
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
 function routeBox() {
   let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
@@ -1536,37 +1600,18 @@ function asRouteHits() {
   return list;
 }
 
-// Lufträume laden: pro Land einmal (dann bleibt es im Speicher), nur für Länder, die die Route berühren
+// Lufträume laden: open flightmaps (ohne Schlüssel), einmal je Sitzung
 async function loadAirspaces() {
-  const key = localStorage.getItem('querschnitt.oaKey');
-  if (!key || !state.route || state.asOn === false) return;
-  if (asBusy) { asPending = true; return; }
-  state.asCountry = state.asCountry || {};
-  const need = countriesFor(routeBox()).filter((c) => !state.asCountry[c]);
-  if (need.length) {
-    asBusy = true;
+  if (!state.route || state.asOn === false) return;
+  if (!state.airspacesAll) {
     setStatus('Lufträume werden geladen …');
     try {
-      for (const c of need) {
-        const items = [];
-        for (let p = 1; p <= 8; p++) {
-          const r = await fetch(`https://api.core.openaip.net/api/airspaces?limit=1000&page=${p}&country=${c}&apiKey=${encodeURIComponent(key)}`);
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          const d = await r.json();
-          for (const it of d.items || []) { const a = parseAirspace(it); if (a) items.push(a); }
-          if (!d.nextPage) break;
-        }
-        state.asCountry[c] = items;
-      }
+      state.airspacesAll = ofmToAirspaces(await loadOfmAirspace());
     } catch (e) {
-      setStatus(`Lufträume konnten nicht geladen werden (${e.message}). Schlüssel und Verbindung prüfen.`, true);
+      setStatus(`Lufträume konnten nicht geladen werden (${e.message}).`, true);
       return;
-    } finally {
-      asBusy = false;
     }
   }
-  if (asPending) { asPending = false; loadAirspaces(); return; }
-  state.airspacesAll = Object.values(state.asCountry).flat();
   state.asHits = null;
   drawSection();
   const n = asRouteHits().length;
@@ -1677,7 +1722,8 @@ function showAirspaceInfo(b) {
   sw.style.cssText = `display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:rgb(${col.join(',')})`;
   head.append(sw, a.name);
   const texts = [
-    `ICAO-Klasse ${AS_CLASS_NAME[a.cls] || '–'} · Typ ${a.type ?? '–'}`,
+    `${a.cls === 7 ? 'Gesperrt/eingeschränkt' : `ICAO-Klasse ${AS_CLASS_NAME[a.cls] || '–'}`} · Typ ${a.type || '–'}`,
+    a.freq ? `Funkfrequenz: ${a.freq} MHz` : 'Funkfrequenz: nicht in den Daten (open flightmaps)',
     `Von ${fmtAsLimit(a.loRaw)} bis ${fmtAsLimit(a.hiRaw)}`,
     b.onRun
       ? `⚠ Deine Plan-Höhe (${fmtInt(Number(el.alt.value))} ft) liegt in diesem Luftraum. Freigabe und NOTAM prüfen.`
@@ -2182,7 +2228,7 @@ function buildTrack(T, planKm) {
   v.trackGroup = new T.Group();
   const pts = v.xz.map((p) => new T.Vector3(p.x, planKm * V3_VEX, p.z));
   const curve = new T.CatmullRomCurve3(pts);
-  const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.03, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb }));
+  const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.03, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb, transparent: true, opacity: 0.6, depthWrite: false }));
   v.trackGroup.add(tube);
   const pillarMat = new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.75 });
   for (const wp of state.route.waypoints) {
@@ -2587,7 +2633,7 @@ function addAirspaces3d(T, parent) {
       const c = toXY(cy, cx);
       const el = document.createElement('div');
       el.className = 'v3lab as';
-      el.textContent = a.name;
+      el.textContent = a.freq ? `${a.name} · ${a.freq}` : a.name;
       v.labelBox.appendChild(el);
       v.asLabels.push({ el, x: c.x, z: c.z, g: (floorKm([cx, cy]) + ceilKm([cx, cy])) / 2 });
     }
@@ -3165,9 +3211,9 @@ function updateInfo(sd, eta) {
   }
   if (state.asOn !== false) {
     if (!state.airspacesAll) {
-      lines.push(localStorage.getItem('querschnitt.oaKey') ? 'Luftraum: wird geladen …' : 'Luftraum: braucht den openAIP-Schlüssel (oben eintragen)');
+      lines.push('Luftraum: wird geladen …');
     } else if (state.asOnPlan && state.asOnPlan.length) {
-      const names = state.asOnPlan.map((a) => a.name).join(', ');
+      const names = state.asOnPlan.map((a) => (a.freq ? `${a.name} (${a.freq})` : a.name)).join(', ');
       lines.push(`Luftraum auf Plan-Höhe: ${names}  ⚠ vorher Freigabe und NOTAM prüfen`);
     } else {
       lines.push('Luftraum auf Plan-Höhe: keiner auf der Strecke (Angaben ohne Gewähr)');
@@ -3590,6 +3636,16 @@ function init() {
     drawNavaids();
     drawSection();
   });
+  // GAFOR-Routen und Webcam-Links: zwei Schalter, die Wahl wird gemerkt
+  state.gaforOn = localStorage.getItem('querschnitt.gaforOn') !== '0';
+  state.wcOn = localStorage.getItem('querschnitt.wcOn') !== '0';
+  const gaforCb = document.getElementById('gaforOn');
+  const wcCb = document.getElementById('wcOn');
+  gaforCb.checked = state.gaforOn;
+  wcCb.checked = state.wcOn;
+  gaforCb.addEventListener('change', () => { state.gaforOn = gaforCb.checked; localStorage.setItem('querschnitt.gaforOn', state.gaforOn ? '1' : '0'); drawGafor(); });
+  wcCb.addEventListener('change', () => { state.wcOn = wcCb.checked; localStorage.setItem('querschnitt.wcOn', state.wcOn ? '1' : '0'); drawGafor(); });
+  loadGafor().then(drawGafor).catch((e) => console.warn('GAFOR nicht geladen:', e.message));
   // 3D-Ansicht: Abspielen, Übersicht, Schieber
   const flyPos = document.getElementById('flyPos');
   flyPos.addEventListener('input', () => {
