@@ -301,7 +301,7 @@
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS), Höhe und Kurs aus dem GPS, die Querneigung aus dem Lagesensor des Geräts (Freigabe beim Einschalten; je nach Einbaulage kann sie abweichen – kein Ersatz für Bordinstrumente). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS), Höhe und Kurs aus dem GPS, die Querneigung aus dem Lagesensor des Geräts (Freigabe beim Einschalten; je nach Einbaulage kann sie abweichen – kein Ersatz für Bordinstrumente). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -3200,16 +3200,12 @@ function addRibbons3d(T, parent, segs, color, opacity) {
 // Wetter entlang der Strecke: Nebel bis 300 m über Grund, Niederschlag von der Wolkenbasis bis zum Boden, Föhn
 const WX3_STYLE = { nebel: [0xdfe6ee, 0.35], regen: [0x3b82d6, 0.3], schnee: [0xffffff, 0.4], hagel: [0xaae4ff, 0.42], gewitter: [0xffd600, 0.45], foehn: [0xff8c00, 0.25] };
 function addWeather3d(T, sd, parent) {
-  const bins = { nebel: [], regen: [], schnee: [], hagel: [], gewitter: [], foehn: [] };
+  // Nebel (und Föhn) bleiben als Bänder entlang der Strecke; Niederschlag wird flächig über
+  // addPrecip3d dort gezeigt, wo er wirklich ist (nicht nur auf der Route).
+  const bins = { nebel: [], foehn: [] };
   for (let j = 0; j < sd.N - 1; j++) {
-    const k = wxKind(sd.wx.code[j]);
-    if (k && k !== 'dunst') {
-      const gA = sd.terrain[j], gB = sd.terrain[j + 1];
-      const nebel = k === 'nebel';
-      bins[k].push({
-        j, bA: gA, tA: nebel ? gA + 300 : precipTopM(sd, j),
-        bB: gB, tB: nebel ? gB + 300 : precipTopM(sd, j + 1),
-      });
+    if (wxKind(sd.wx.code[j]) === 'nebel') {
+      bins.nebel.push({ j, bA: sd.terrain[j], tA: sd.terrain[j] + 300, bB: sd.terrain[j + 1], tB: sd.terrain[j + 1] + 300 });
     }
   }
   if (sd.hang) {
@@ -3637,57 +3633,141 @@ function addAirspaces3d(T, parent) {
 }
 
 // Wetter- und Luftraum-Ebene neu aufbauen, wenn Zeitstufe oder Schalter wechseln
-// Regen in der 3D-Ansicht: dünne Striche vom Gelände bis 1,5 km darüber, Anzahl mit der Menge
-// Niederschlag in 3D: fällt von der Wolkenbasis zum Boden. Regen/Gewitter als Striche,
-// Schnee als weiße Flocken, Hagel als eisige Körner – je nach Wettercode entlang der Strecke.
-function addRain3d(T, sd, parent) {
-  const v = view3d;
-  const lines = [], snowPts = [], hailPts = [];
-  for (let j = 0; j < sd.N; j++) {
-    if (!v.xz[j]) continue;
-    const r = (sd.rain && sd.rain[j]) || 0;
-    let kind = sd.wx && sd.wx.code ? wxKind(sd.wx.code[j]) : null;
-    if (kind !== 'regen' && kind !== 'schnee' && kind !== 'hagel' && kind !== 'gewitter') {
-      if (r > 0.1) kind = 'regen'; else continue;   // nur Niederschlag, kein Nebel/Dunst
+// Niederschlags-Symbole (Blitz für Gewitter, Schneeflocke für Vereisung): einmalig als Textur
+function makeBoltTexture(T) {
+  const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d');
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  const pts = [[34, 4], [22, 30], [32, 30], [20, 60], [48, 24], [36, 24], [46, 4]];
+  const path = () => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
+  g.strokeStyle = 'rgba(255,214,0,0.5)'; g.lineWidth = 11; path(); g.stroke();   // Glühen
+  g.fillStyle = '#ffe23a'; g.strokeStyle = '#fff6b0'; g.lineWidth = 2; path(); g.closePath(); g.fill(); g.stroke();
+  const tex = new T.CanvasTexture(cv); tex.needsUpdate = true; return tex;
+}
+function makeFlakeTexture(T) {
+  const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d');
+  g.translate(n / 2, n / 2);
+  g.strokeStyle = '#1c47c8'; g.lineWidth = 3; g.lineCap = 'round';   // dunkelblau
+  for (let a = 0; a < 6; a++) {
+    g.save(); g.rotate((a * Math.PI) / 3);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -26); g.stroke();
+    g.beginPath(); g.moveTo(0, -14); g.lineTo(7, -20); g.moveTo(0, -14); g.lineTo(-7, -20); g.stroke();
+    g.beginPath(); g.moveTo(0, -21); g.lineTo(5, -26); g.moveTo(0, -21); g.lineTo(-5, -26); g.stroke();
+    g.restore();
+  }
+  g.fillStyle = '#0b2a8a'; g.beginPath(); g.arc(0, 0, 3.5, 0, 7); g.fill();
+  const tex = new T.CanvasTexture(cv); tex.needsUpdate = true; return tex;
+}
+
+// Niederschlag flächig in der 3D-Sicht: WW/RR und Wolken werden über den ganzen Geländestreifen
+// (±18 km quer, alle ~5 km) abgetastet und dort gezeigt, wo das Wetter wirklich ist – nicht nur auf
+// der Route. Regen = blaue Striche, Schnee = weiße Flocken, Hagel = gelbe Körner, Gewitter = Blitz-
+// Symbol, Vereisung (Wolke mit Frostgrenze darin) = dunkelblaue Schneeflocke.
+function addPrecip3d(T, sd, parent) {
+  const v = view3d, m = state.manifest, gC = m.grids.coarse;
+  const has = (k) => state.index.has(k);
+  const wwArr = has(`WW|${sd.pstep}|-`) ? field(`WW|${sd.pstep}|-`) : null;
+  const rrArr = has(`RR|${sd.step}|-`) ? field(`RR|${sd.step}|-`) : null;
+  const hbArr = has(`HBAS|${sd.pstep}|-`) ? field(`HBAS|${sd.pstep}|-`) : null;
+  // Vereisung flächig: Temperatur und Feuchte über die Druckflächen am Ort (gleiche Schwellen wie icingGrid)
+  const levs = m.levels_pa;
+  const Tlev = levs.map((lv) => (has(`T|${sd.pstep}|${lv}`) ? field(`T|${sd.pstep}|${lv}`) : null));
+  const RHlev = levs.map((lv) => (has(`RH|${sd.pstep}|${lv}`) ? field(`RH|${sd.pstep}|${lv}`) : null));
+  const Zlev = levs.map((lv) => isaHeight(lv));
+  const hasIce = Tlev.some(Boolean) && RHlev.some(Boolean);
+  if (!wwArr && !rrArr && !hasIce) return;
+  const total = state.route.length;
+  const rain = [], snow = [], hail = [], storms = [], ices = [];
+  const offs = [-18, -13.5, -9, -4.5, 0, 4.5, 9, 13.5, 18];
+  let si = 0;
+  for (let s = 0; s <= total + 1e-6; s += 5, si++) {
+    const sc = Math.min(total, s);
+    const c = pointAt(sc);
+    const cA = pointAt(Math.max(0, sc - 0.05)), cB = pointAt(Math.min(total, sc + 0.05));
+    let tx = cB.x - cA.x, tz = cB.z - cA.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    const px = -tz, pz = tx;
+    for (let di = 0; di < offs.length; di++) {
+      const d = offs[di];
+      const x = c.x + px * d, z = c.z + pz * d;
+      const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
+      const gm = v.groundAt(lat, lon);           // km MSL (Gelände)
+      if (!Number.isFinite(gm)) continue;
+      const gY = gm * V3_VEX, seed = di * 10;
+      const r = rrArr ? sampleGrid(rrArr, lat, lon, gC) : 0;
+      let kind = wwArr ? wxKind(sampleNearest(wwArr, lat, lon, gC)) : null;
+      if (kind !== 'regen' && kind !== 'schnee' && kind !== 'hagel' && kind !== 'gewitter') {
+        kind = (Number.isFinite(r) && r > 0.1) ? 'regen' : null;
+      }
+      if (kind) {
+        const baseM = hbArr ? sampleGrid(hbArr, lat, lon, gC) : NaN;
+        const topM = (Number.isFinite(baseM) && baseM > gm * 1000 + 100) ? baseM : gm * 1000 + 1500;
+        const topY = (topM / 1000) * V3_VEX;
+        const inten = clamp(1 + Math.round(r || 0), 1, 6);
+        if (kind === 'regen' || kind === 'gewitter') {
+          const nn = Math.min(7, inten + (kind === 'gewitter' ? 2 : 1));
+          for (let q = 0; q < nn; q++) {
+            const ox = (hash2(si, seed + q, 201) - 0.5) * 3.2, oz = (hash2(si, seed + q, 203) - 0.5) * 3.2;
+            rain.push(x + ox, gY, z + oz, x + ox, topY, z + oz);
+          }
+          if (kind === 'gewitter') storms.push({ x, y: topY + 0.4, z });
+        } else if (kind === 'schnee') {
+          const nn = Math.min(12, 4 + inten * 2);
+          for (let q = 0; q < nn; q++) {
+            const ox = (hash2(si, seed + q, 211) - 0.5) * 3.6, oz = (hash2(si, seed + q, 213) - 0.5) * 3.6;
+            snow.push(x + ox, gY + (topY - gY) * hash2(si, seed + q, 215), z + oz);
+          }
+        } else if (kind === 'hagel') {
+          const nn = Math.min(10, 3 + inten * 2);
+          for (let q = 0; q < nn; q++) {
+            const ox = (hash2(si, seed + q, 221) - 0.5) * 3.2, oz = (hash2(si, seed + q, 223) - 0.5) * 3.2;
+            hail.push(x + ox, gY + (topY - gY) * hash2(si, seed + q, 225), z + oz);
+          }
+        }
+      }
+      // Vereisung am Ort: Druckflächen nach unterkühltem Wasser durchsuchen (T 0…−25 °C, RH ≥ 70 %)
+      if (hasIce && si % 2 === 0 && di % 2 === 0) {
+        let icLo = Infinity, icHi = -Infinity, sev = 0;
+        for (let Lv = 0; Lv < levs.length; Lv++) {
+          if (!Tlev[Lv] || !RHlev[Lv]) continue;
+          const zz = Zlev[Lv];
+          if (zz < gm * 1000 + 100 || zz > 8000) continue;      // über Grund, bis ~8 km
+          const tc = sampleGrid(Tlev[Lv], lat, lon, gC) - 273.15;
+          const RH = sampleGrid(RHlev[Lv], lat, lon, gC);
+          if (!Number.isFinite(tc) || !Number.isFinite(RH)) continue;
+          if (tc > 0 || tc < -25 || RH < 70) continue;
+          const prime = tc <= -2 && tc >= -12;
+          const s2 = (prime && RH >= 95) ? 3 : ((prime && RH >= 85) || RH >= 92) ? 2 : (RH >= 78) ? 1 : 0;
+          if (s2 <= 0) continue;
+          if (zz < icLo) icLo = zz;
+          if (zz > icHi) icHi = zz;
+          sev = Math.max(sev, s2);
+        }
+        if (sev > 0 && icHi >= icLo) ices.push({ x, y: ((icLo + icHi) / 2 / 1000) * V3_VEX, z });
+      }
     }
-    const a = v.xz[j];
-    const g = sd.terrain[j] / 1000 * V3_VEX;
-    const top = Math.max(sd.terrain[j] + 200, precipTopM(sd, j)) / 1000 * V3_VEX;
-    const inten = clamp(1 + Math.round(r), 1, 8);
-    if (kind === 'regen' || kind === 'gewitter') {
-      const n = Math.min(9, inten + (kind === 'gewitter' ? 3 : 1));
-      for (let q = 0; q < n; q++) {
-        const ox = (hash2(j, q, 201) - 0.5) * 1.3, oz = (hash2(j, q, 203) - 0.5) * 1.3;
-        lines.push(a.x + ox, g, a.z + oz, a.x + ox, top, a.z + oz);
-      }
-    } else if (kind === 'schnee') {
-      const n = Math.min(16, 5 + inten * 2);
-      for (let q = 0; q < n; q++) {
-        const ox = (hash2(j, q, 211) - 0.5) * 1.7, oz = (hash2(j, q, 213) - 0.5) * 1.7;
-        snowPts.push(a.x + ox, g + (top - g) * hash2(j, q, 215), a.z + oz);
-      }
-    } else if (kind === 'hagel') {
-      const n = Math.min(13, 4 + inten * 2);
-      for (let q = 0; q < n; q++) {
-        const ox = (hash2(j, q, 221) - 0.5) * 1.5, oz = (hash2(j, q, 223) - 0.5) * 1.5;
-        hailPts.push(a.x + ox, g + (top - g) * hash2(j, q, 225), a.z + oz);
-      }
-    }
   }
-  if (lines.length) {
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(lines, 3));
-    parent.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x7fc4ff, transparent: true, opacity: 0.55, depthWrite: false })));
+  if (rain.length) {
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(rain, 3));
+    parent.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: 0x4aa3ff, transparent: true, opacity: 0.5, depthWrite: false })));
   }
-  if (snowPts.length) {
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(snowPts, 3));
-    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xffffff, size: 2.6, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false })));
+  if (snow.length) {
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(snow, 3));
+    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xffffff, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false })));
   }
-  if (hailPts.length) {
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(hailPts, 3));
-    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xbfe9ff, size: 3.4, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false })));
+  if (hail.length) {
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(hail, 3));
+    parent.add(new T.Points(geo, new T.PointsMaterial({ color: 0xffe23a, size: 3.2, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false })));
+  }
+  if (storms.length) {
+    if (!v.boltTex) v.boltTex = makeBoltTexture(T);
+    const mat = new T.SpriteMaterial({ map: v.boltTex, transparent: true, depthWrite: false, fog: false });
+    for (const p of storms) { const sp = new T.Sprite(mat); sp.position.set(p.x, p.y, p.z); sp.scale.set(1.2, 1.9, 1); parent.add(sp); }
+  }
+  if (ices.length) {
+    if (!v.flakeTex) v.flakeTex = makeFlakeTexture(T);
+    const mat = new T.SpriteMaterial({ map: v.flakeTex, transparent: true, opacity: 0.92, depthWrite: false, fog: false });
+    for (const p of ices) { const sp = new T.Sprite(mat); sp.position.set(p.x, p.y, p.z); sp.scale.set(0.5, 0.5, 1); parent.add(sp); }
   }
 }
 
@@ -3705,7 +3785,7 @@ function rebuildOverlays(T) {
   v.labels = v.labels.filter((x) => !x.cloud);
   // Wettererscheinungen: am Wetter-Schalter; Wolken: eigener Schalter in der 3D-Ansicht
   if (state.wxOn !== false && sd.wx) addWeather3d(T, sd, v.overlayGroup);
-  if (state.wxOn !== false && (sd.rain || sd.wx)) addRain3d(T, sd, v.overlayGroup);
+  if (state.wxOn !== false) addPrecip3d(T, sd, v.overlayGroup);
   if (state.cloudOn !== false) { addClouds3d(T, sd, v.overlayGroup); addCloudLines3d(T, sd, v.overlayGroup); }
   if (state.asOn !== false && state.airspacesAll) addAirspaces3d(T, v.overlayGroup);
   v.ovKey = overlayKey();
