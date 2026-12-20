@@ -2688,7 +2688,7 @@ function buildTrack(T, planKm) {
   v.trackKey = String(planKm);
 }
 
-function update3d() {
+function update3d(opts = {}) {
   const v = view3d;
   if (!v.THREE || !v.renderer || !state.route || !state.manifest) return;
   const T = v.THREE;
@@ -2728,7 +2728,9 @@ function update3d() {
   // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
   state.flyS = s;
   drawPosition();
-  drawSection({ fromFly: true });
+  // Beim Abspielen (light) nicht jeden Frame den teuren 2D-Querschnitt neu zeichnen – sonst ruckelt
+  // es und der Stopp-Klick kommt kaum durch. Der Querschnitt wird dann nur gedrosselt aktualisiert.
+  if (!opts.light) drawSection({ fromFly: true });
   const svOn = !!v.sv && !v.over;
   v.marker.visible = !svOn;
   // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet);
@@ -3176,6 +3178,7 @@ function buildCloudPoints(T, sd) {
   const CU = [1.0, 1.0, 1.0], ST = [0.93, 0.95, 0.98], AC = [0.97, 0.98, 1.0];
   // Sprite-Mitte liegt 0,3 Größen über der flachen Unterkante (Textur hat flache Basis)
   const yAt = (zM, size) => (zM / 1000 + 0.3 * size) * V3_VEX;
+  let lastCuS = -99;                        // letzte Cumulus-Zelle (km) – für Lücken zwischen Haufen
   for (let j = 0; j < N; j += 2) {
     if (!v.xz[j]) continue;
     const prev = v.xz[Math.max(0, j - 1)], next = v.xz[Math.min(N - 1, j + 1)];
@@ -3187,23 +3190,28 @@ function buildCloudPoints(T, sd) {
       if (e.cov < 0.05) continue;
       const cov = e.cov, thick = Math.max(200, e.top - e.base);
       if (e.kind === 'cu') {
-        // Cumulus: Haufen aus vielen überlappenden Lappen – unten breit, oben schmaler
-        // (Blumenkohl), flache Basis. Mehr Lappen + Größen-/Lagestreuung = Volumen statt Wattebausch.
-        const puffs = Math.round(7 + cov * 16);
-        const widthKm = 1.3 + 2.2 * cov;              // halbe Haufenbreite quer zur Strecke
+        // Cumulus als EINZELNE Zellen mit blauen Lücken (nicht jede Spalte): bei wenig Bedeckung
+        // mehr Lücken, bei viel fast geschlossen. Jede Zelle ein Blumenkohl-Haufen (unten breit, oben
+        // schmaler, flache Basis) mit kräftigem Verlauf: graublaue, schattige Basis → weiße, sonnige Kuppe.
+        const sHere = state.route.samples[j].s;
+        if (sHere < lastCuS + 2.6) continue;              // Mindestabstand zwischen Haufen (km)
+        if (hash2(j, 0, 101) > 0.2 + 0.8 * cov) continue; // Wahrscheinlichkeit ~ Bedeckung → Lücken
+        lastCuS = sHere;
+        const puffs = Math.round(9 + cov * 16);
+        const widthKm = 0.7 + 1.0 * cov;                  // kompakte Zelle = klar getrennte Haufen
         for (let q = 0; q < puffs; q++) {
           const h1 = hash2(j * 7 + q, 1, 71), h2 = hash2(j * 7 + q, 2, 73);
           const h3 = hash2(j * 7 + q, 3, 77), h4 = hash2(j * 7 + q, 4, 79);
-          const frac = h1 * h1;                        // mehr Lappen unten (Blumenkohl wächst von unten)
-          const taper = 1 - 0.72 * frac;               // oben schmaler
+          const frac = h1 * h1;                           // mehr Lappen unten (Blumenkohl wächst von unten)
+          const taper = 1 - 0.72 * frac;                  // oben schmaler
           const across = (h2 - 0.5) * 2 * widthKm * taper;
-          const along = (h3 - 0.5) * 2.4 * taper;
-          const size = (1.1 + 1.7 * h4) * (0.75 + 0.45 * (1 - frac)); // unten größere Ballen
+          const along = (h3 - 0.5) * 2.0 * taper;
+          const size = (1.0 + 1.6 * h4) * (0.8 + 0.4 * (1 - frac)); // unten größere Ballen
           const zB = e.base + frac * thick;
-          const shade = 0.80 + 0.20 * frac;            // sonnige Kuppen heller, Basis etwas dunkler/bläulich
-          const col = [shade, shade, Math.min(1, shade * 1.04)];
+          const t = frac;                                 // 0 schattige Basis … 1 sonnige Kuppe
+          const col = [0.56 + 0.44 * t, 0.60 + 0.40 * t, 0.69 + 0.31 * t]; // graublau unten, weiß oben
           push(a.x + ux * along + px * across, yAt(zB, size), a.z + uz * along + pz * across,
-            col, size, 0.5 + 0.42 * cov, (h2 - 0.5) * 1.3);
+            col, size, 0.55 + 0.4 * cov, (h2 - 0.5) * 1.3);
         }
       } else if (e.kind === 'st') {
         // Stratus: dichte, flache Decke über die ganze Breite, leicht gewellt
@@ -5163,26 +5171,32 @@ function init() {
   });
   document.getElementById('flyPlay').addEventListener('click', (e) => {
     if (!state.route) return;
-    view3d.playing = !view3d.playing;
-    e.currentTarget.textContent = view3d.playing ? '❚❚ Pause' : '▶ Abspielen';
-    if (view3d.playing) {
-      if (view3d.s >= state.route.length) view3d.s = 0;
-      view3d.last = performance.now();
-      const step = (ts) => {
-        if (!view3d.playing) return;
-        const total = state.route.length;
-        const dt = Math.min(0.1, (ts - view3d.last) / 1000);
-        view3d.last = ts;
-        view3d.s = Math.min(total, view3d.s + (dt * total) / 40); // ganze Strecke in 40 s
-        if (view3d.s >= total) {
-          view3d.playing = false;
-          e.currentTarget.textContent = '▶ Abspielen';
-        }
-        update3d();
-        if (view3d.playing) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
+    const btn = e.currentTarget;                       // stabile Referenz (currentTarget ist in der Schleife null)
+    const stop = () => {
+      view3d.playing = false;
+      if (view3d.playRaf) { cancelAnimationFrame(view3d.playRaf); view3d.playRaf = 0; }
+      btn.textContent = '▶ Abspielen';
+      update3d();                                       // Querschnitt einmal sauber nachziehen
+    };
+    if (view3d.playing) { stop(); return; }
+    view3d.playing = true;
+    btn.textContent = '❚❚ Pause';
+    if (view3d.s >= state.route.length) view3d.s = 0;
+    view3d.last = performance.now();
+    let frame = 0;
+    const step = (ts) => {
+      if (!view3d.playing) return;
+      const total = state.route.length;
+      const dt = Math.min(0.1, (ts - view3d.last) / 1000);
+      view3d.last = ts;
+      view3d.s = Math.min(total, view3d.s + (dt * total) / 40); // ganze Strecke in 40 s
+      if (view3d.s >= total) { stop(); return; }
+      // Beim Abspielen den teuren 2D-Querschnitt nur jeden 6. Frame mitzeichnen – 3D bleibt flüssig,
+      // der Haupt-Thread frei, damit „Pause" sofort greift.
+      update3d({ light: (frame++ % 6) !== 0 });
+      view3d.playRaf = requestAnimationFrame(step);
+    };
+    view3d.playRaf = requestAnimationFrame(step);
   });
   // Flughöhe vorschlagen: zeigt die Empfehlung und übernimmt sie auf Knopfdruck
   document.getElementById('suggest').addEventListener('click', () => {
