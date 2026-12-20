@@ -146,6 +146,14 @@
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
     .asinfo { font-size: 13px; line-height: 1.5; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+    .secpop { position: fixed; z-index: 9999; max-width: 310px; font-size: 13px; line-height: 1.45; color: var(--fg); background: rgba(16,24,46,.97); border: 1px solid var(--line); border-radius: 12px; padding: 10px 30px 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+    .secpop h5 { margin: 0 0 4px; font-size: 13px; }
+    .secpop .row { margin: 1px 0; }
+    .secpop .sub { color: #8aa0c0; margin: 7px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    .secpop .asitem { margin: 2px 0; padding-left: 16px; position: relative; }
+    .secpop .asitem i { position: absolute; left: 0; top: 4px; width: 10px; height: 10px; border-radius: 3px; }
+    .secpop .pclose { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #8aa0c0; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+    .secpop .pclose:hover { color: #fff; }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
@@ -275,6 +283,7 @@
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
+    <p class="elevinfo">Tipp: 2 Sekunden auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
@@ -2058,6 +2067,98 @@ function showAirspaceInfo(b) {
   box.hidden = false;
 }
 
+// Info-Popup beim 2-Sekunden-Druck auf den Querschnitt: Wetter (Sicht, Wolken, Niederschlag) und Lufträume an der Stelle
+let secPopEl = null;
+function hideSectionPop() {
+  if (secPopEl) { secPopEl.remove(); secPopEl = null; }
+  if (secPopEl === null && hideSectionPop._doc) { document.removeEventListener('pointerdown', hideSectionPop._doc, true); hideSectionPop._doc = null; }
+}
+function showSectionInfo(px, py, clientX, clientY) {
+  hideSectionPop();
+  const L = state.layout;
+  if (!L || !state.route || !state.manifest) return;
+  const samples = state.route.samples, total = state.route.length;
+  const s = clamp(L.vA + ((px - L.padL) / L.W) * L.len, 0, total);
+  const mClick = Math.max(0, L.top * (1 - (py - L.padT) / L.H));
+  let j = 0, best = Infinity;
+  samples.forEach((p, k) => { const d = Math.abs(p.s - s); if (d < best) { best = d; j = k; } });
+  const sd = stepData(state.stepIdx);
+  const terr = sd.terrain[j];
+  const box = document.createElement('div');
+  box.className = 'secpop';
+  const h = document.createElement('h5');
+  h.textContent = `Bei ${fmtNum(s * NM_PER_KM, 1)} NM · ${flLabel(mClick * FT_PER_M)} (${fmtInt(mClick * FT_PER_M)} ft)`;
+  box.appendChild(h);
+  const row = (html) => { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = html; box.appendChild(d); };
+  const sub = (t) => { const d = document.createElement('div'); d.className = 'sub'; d.textContent = t; box.appendChild(d); };
+  row(mClick > terr
+    ? `Gelände ${fmtInt(terr * FT_PER_M)} ft · ${fmtInt((mClick - terr) * FT_PER_M)} ft über Grund`
+    : `Gelände ${fmtInt(terr * FT_PER_M)} ft · <span style="color:#ff5252">unter dem Gelände</span>`);
+  // Wetter an der Stelle
+  sub('Wetter an dieser Stelle (Modell, Schätzung)');
+  if (sd.wx) {
+    const vis = sd.wx.vis[j], vc = visColor(vis);
+    const visTxt = vis >= VIS_CAP_M ? 'über 10 km' : `${fmtNum(vis / 1000, 1)} km`;
+    row(`Sicht: <b style="color:${vc || '#d9f5d0'}">${visTxt}</b>`);
+    const k = wxKind(sd.wx.code[j]);
+    row(`Erscheinung: ${k ? WX_LABEL[k] : 'kein Niederschlag/Nebel'}`);
+  }
+  if (sd.rain) {
+    const rr = sd.rain[j];
+    row(`Niederschlag: ${Number.isFinite(rr) && rr > 0.05 ? `${fmtNum(rr, 1)} mm/h` : 'keiner'}`);
+  }
+  if (sd.layers) {
+    const f = (x) => (Number.isFinite(x) ? `${Math.round(x)} %` : 'k. A.');
+    const lv = (sd.cloudSrc && sd.cloudSrc.live) ? ' · ICON-D2 live' : '';
+    row(`Bewölkung — tief ${f(sd.layers.low && sd.layers.low[j])} · mittel ${f(sd.layers.mid && sd.layers.mid[j])} · hoch ${f(sd.layers.high && sd.layers.high[j])}${lv}`);
+  }
+  if (sd.soar && sd.soar.base && Number.isFinite(sd.soar.base[j]) && sd.soar.base[j] > 0) {
+    const topTxt = (sd.soar.top && Number.isFinite(sd.soar.top[j]) && sd.soar.top[j] > 0) ? ` · Obergrenze ~${fmtInt(sd.soar.top[j] * FT_PER_M)} ft` : '';
+    row(`Wolkenbasis ~${fmtInt(sd.soar.base[j] * FT_PER_M)} ft${topTxt}`);
+  }
+  if (sd.zero && Number.isFinite(sd.zero[j])) row(`0-Grad-Grenze ~${fmtInt(sd.zero[j] * FT_PER_M)} ft`);
+  // Lufträume an dieser Stelle (Treffer gegen die gezeichneten Bänder)
+  sub('Lufträume an dieser Stelle');
+  const seen = new Set(), hits = (state.asBands || []).filter((b) => pointInRing(px, py, b.poly));
+  if (!hits.length) {
+    row('keiner an dieser Stelle');
+  } else {
+    hits.forEach((b) => {
+      const a = b.a;
+      if (seen.has(a.name)) return;
+      seen.add(a.name);
+      const col = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
+      const d = document.createElement('div'); d.className = 'asitem';
+      const ic = document.createElement('i'); ic.style.background = `rgb(${col.join(',')})`;
+      const nm = document.createElement('b'); nm.textContent = a.name;
+      const cls = a.cls === 7 ? 'gesperrt/beschränkt' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
+      const meta = document.createElement('div');
+      meta.textContent = `${cls} · ${fmtAsLimit(a.loRaw)}–${fmtAsLimit(a.hiRaw)}${a.freq ? ` · ${a.freq} MHz` : ''}`;
+      d.append(ic, nm, meta);
+      box.appendChild(d);
+    });
+  }
+  const note = document.createElement('div');
+  note.className = 'row'; note.style.cssText = 'margin-top:7px;color:#8aa0c0;font-size:11px';
+  note.textContent = 'Nur zur Vorplanung – offizielle Quellen (DWD/AIP/NOTAM) maßgeblich.';
+  box.appendChild(note);
+  const cl = document.createElement('button');
+  cl.className = 'pclose'; cl.type = 'button'; cl.textContent = '×'; cl.setAttribute('aria-label', 'Schließen');
+  cl.addEventListener('click', hideSectionPop);
+  box.appendChild(cl);
+  document.body.appendChild(box);
+  secPopEl = box;
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  let left = clientX + 12, top = clientY + 12;
+  if (left + bw > window.innerWidth - 8) left = clientX - bw - 12;
+  if (top + bh > window.innerHeight - 8) top = clientY - bh - 12;
+  box.style.left = `${Math.max(8, left)}px`;
+  box.style.top = `${Math.max(8, top)}px`;
+  // Klick außerhalb schließt das Popup
+  hideSectionPop._doc = (ev) => { if (secPopEl && !secPopEl.contains(ev.target)) hideSectionPop(); };
+  setTimeout(() => { if (secPopEl) document.addEventListener('pointerdown', hideSectionPop._doc, true); }, 0);
+}
+
 // Kartenklick: nächste Stelle der Strecke suchen und auf dem Querschnitt markieren
 function markCrossSection(lat, lon) {
   if (!state.route) return;
@@ -2106,6 +2207,7 @@ function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
   let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false;
+  let lpTimer = 0, lpStart = null, longPressed = false;   // 2-Sekunden-Druck für das Info-Popup
   // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen
   const nearPos = (e) => {
     if (state.flyX == null || state.flyS == null) return false;
@@ -2215,10 +2317,30 @@ function initZoom() {
   document.getElementById('zIn').addEventListener('click', () => zoomAt(1 / 1.5, 0.5));
   document.getElementById('zOut').addEventListener('click', () => zoomAt(1.5, 0.5));
   document.getElementById('zAll').addEventListener('click', () => { if (state.route) { resetViewTop(); setView(0, state.route.length); } });
-  // Tippen (ohne Ziehen) auf einen Luftraum: Infos anzeigen
+  // 2 Sekunden drücken (Maus oder Finger): Info-Popup mit Wetter und Lufträumen an der Stelle
+  const clearLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } lpStart = null; };
+  c.addEventListener('pointerdown', (e) => {
+    if (!state.route) return;
+    longPressed = false;
+    const sx = e.clientX, sy = e.clientY;
+    lpStart = { x: sx, y: sy };
+    clearTimeout(lpTimer);
+    lpTimer = setTimeout(() => {
+      lpTimer = 0; longPressed = true;
+      const r = c.getBoundingClientRect();
+      showSectionInfo(sx - r.left, sy - r.top, sx, sy);
+    }, 2000);
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 8) clearLp();
+  });
+  c.addEventListener('pointercancel', clearLp);
+  // Tippen (ohne Ziehen, kein Langdruck) auf einen Luftraum: Kurzinfo anzeigen
   let downAt = null;
   c.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
   c.addEventListener('pointerup', (e) => {
+    clearLp();
+    if (longPressed) { longPressed = false; downAt = null; return; }
     if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) { downAt = null; return; }
     downAt = null;
     const r = c.getBoundingClientRect();
@@ -3733,7 +3855,7 @@ function drawSection(opts = {}) {
   const view = state.view && state.view.b > state.view.a ? state.view : { a: 0, b: total };
   const vA = view.a, len = view.b - view.a;
   const xOf = (s) => padL + ((s - vA) / len) * W;
-  state.layout = { padL, W, padT, H };
+  state.layout = { padL, W, padT, H, vA, len, top: topRealM() };
   updateZoomInfo();
   // Gleiche Überhöhung wie in der 3D-Ansicht: Höhen werden mit V3_VEX gestreckt, die Beschriftung bleibt real
   const yOf = (m) => padT + (1 - m / topRealM()) * H;
