@@ -1,6 +1,6 @@
 {
-  "name": "Querschnitt Offline",
-  "short_name": "Querschnitt",
+  "name": "Test 3D-Flight-Cross-Section",
+  "short_name": "3D-Flight-Cross-Section",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
