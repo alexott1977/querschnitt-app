@@ -135,6 +135,65 @@ def jetag_cams():
     return cams
 
 
+# Schweizer GAFOR-Strecken: Namen und Bezugshöhen (ft AMSL) lt. GAFOR-Streckenübersicht
+# (MeteoSwiss/Skyguide). Es gibt kein freies Linien-KMZ, daher werden die Strecken schematisch
+# über die genannten Eckpunkte gezeichnet (Koordinaten der Orte/Flugplätze, grob gerundet).
+CH_WP = {
+    "Basel": (47.590, 7.529), "Schaffhausen": (47.700, 8.630), "Altenrhein": (47.485, 9.561),
+    "Genève": (46.238, 6.109), "Morges": (46.511, 6.498), "Grenchen": (47.182, 7.417),
+    "Bremgarten": (47.350, 8.343), "Zürich": (47.458, 8.548), "Attikon": (47.490, 8.840),
+    "Montreux": (46.433, 6.911), "Romont": (46.696, 6.918), "Fribourg": (46.803, 7.151),
+    "Neuenegg": (46.898, 7.300), "Bern": (46.914, 7.497), "Sursee": (47.172, 8.110),
+    "Spiez": (46.686, 7.680), "Meiringen": (46.743, 8.110), "Brünig": (46.758, 8.138),
+    "Küssnacht": (47.087, 8.441), "Goldau": (47.049, 8.547), "Sion": (46.219, 7.327),
+    "Brig": (46.319, 7.988), "Simplonpass": (46.250, 8.031), "Domodossola": (46.117, 8.292),
+    "Luino": (45.999, 8.742), "Lugano": (46.004, 8.906), "Langenbruck": (47.347, 7.769),
+    "Gemmipass": (46.393, 7.628), "Grimselpass": (46.561, 8.342), "Gotthardpass": (46.558, 8.566),
+    "Biasca": (46.359, 8.971), "Horgen": (47.261, 8.600), "Weesen": (47.133, 9.099),
+    "Ragaz": (47.005, 9.504), "Lukmanierpass": (46.566, 8.802), "Lenzerheide": (46.728, 9.558),
+    "Julierpass": (46.472, 9.733), "Samedan": (46.534, 9.884), "Malojapass": (46.403, 9.696),
+    "Menaggio": (46.022, 9.237),
+}
+CH_ROUTES = [
+    ("01", "Basel - Schaffhausen", ["Basel", "Schaffhausen"], 1600),
+    ("02", "Schaffhausen - Altenrhein", ["Schaffhausen", "Altenrhein"], 1600),
+    ("11", "Genève - Morges - Grenchen", ["Genève", "Morges", "Grenchen"], 1900),
+    ("12", "Grenchen - Bremgarten - Zürich", ["Grenchen", "Bremgarten", "Zürich"], 1900),
+    ("13", "Zürich - Attikon - Altenrhein", ["Zürich", "Attikon", "Altenrhein"], 1900),
+    ("21", "Montreux - Romont - Fribourg - Neuenegg - Bern", ["Montreux", "Romont", "Fribourg", "Neuenegg", "Bern"], 2900),
+    ("22", "Bern - Sursee - Bremgarten - Zürich", ["Bern", "Sursee", "Bremgarten", "Zürich"], 2900),
+    ("32", "Spiez - Meiringen", ["Spiez", "Meiringen"], 1900),
+    ("33", "Meiringen - Brünig - Küssnacht - Goldau", ["Meiringen", "Brünig", "Küssnacht", "Goldau"], 3600),
+    ("41", "Genève - Montreux", ["Genève", "Montreux"], 1600),
+    ("42", "Montreux - Sion", ["Montreux", "Sion"], 1600),
+    ("43", "Sion - Brig", ["Sion", "Brig"], 2300),
+    ("44", "Brig - Simplonpass - Domodossola", ["Brig", "Simplonpass", "Domodossola"], 6800),
+    ("45", "Domodossola - Luino - Lugano", ["Domodossola", "Luino", "Lugano"], 1600),
+    ("51", "Basel - Langenbruck - Grenchen", ["Basel", "Langenbruck", "Grenchen"], 2600),
+    ("52", "Grenchen - Bern - Spiez", ["Grenchen", "Bern", "Spiez"], 1900),
+    ("53", "Spiez - Gemmipass - Sion", ["Spiez", "Gemmipass", "Sion"], 7700),
+    ("61", "Meiringen - Grimselpass - Brig", ["Meiringen", "Grimselpass", "Brig"], 7200),
+    ("71", "Zürich - Bremgarten - Goldau", ["Zürich", "Bremgarten", "Goldau"], 1900),
+    ("72", "Goldau - Gotthardpass - Biasca", ["Goldau", "Gotthardpass", "Biasca"], 7200),
+    ("73", "Biasca - Lugano", ["Biasca", "Lugano"], 1900),
+    ("81", "Zürich - Horgen - Weesen", ["Zürich", "Horgen", "Weesen"], 1600),
+    ("82", "Weesen - Ragaz", ["Weesen", "Ragaz"], 1600),
+    ("83", "Ragaz - Lukmanierpass - Biasca", ["Ragaz", "Lukmanierpass", "Biasca"], 6500),
+    ("91", "Altenrhein - Ragaz", ["Altenrhein", "Ragaz"], 1600),
+    ("92", "Ragaz - Lenzerheide - Julierpass - Samedan", ["Ragaz", "Lenzerheide", "Julierpass", "Samedan"], 7500),
+    ("93", "Samedan - Malojapass - Menaggio - Lugano", ["Samedan", "Malojapass", "Menaggio", "Lugano"], 6200),
+]
+
+
+def ch_routes():
+    out = []
+    for num, label, wps, ft in CH_ROUTES:
+        coords = [[round(CH_WP[w][0], 5), round(CH_WP[w][1], 5)] for w in wps]
+        out.append({"id": "CH" + num, "name": num + " " + label, "coords": coords,
+                    "maxFt": ft, "aip": True, "country": "CH", "schematic": True})
+    return out
+
+
 def build(kmz_path):
     routes = kml_routes(kmz_path)
     for r in routes:
@@ -147,6 +206,7 @@ def build(kmz_path):
     missing = [k for k in MAX_ELEV_FT if k not in {r["name"] for r in routes}]
     if missing:
         print("in KMZ nicht gefunden:", missing, file=sys.stderr)
+    routes += ch_routes()   # Schweizer GAFOR-Strecken (schematisch) anhängen
 
     cams = []
     for f in fetch_webcams().get("features", []):
@@ -172,6 +232,7 @@ def build(kmz_path):
     doc = {
         "built": date.today().isoformat(),
         "routesSource": "GAFOR-Routen Österreich (KMZ e005, hubair.de, Daten 2018-12-08)",
+        "routesSourceCH": "Schweizer GAFOR-Strecken und Bezugshöhen lt. GAFOR-Streckenübersicht (MeteoSwiss/Skyguide); Linien schematisch über die genannten Eckpunkte.",
         "maxElevSource": "Max. Geländehöhe entlang der Route lt. AIP, hubair.de",
         "webcamSource": "Webcam-Links: flyalps.de (Österreich) und jetag.ch Livecam-Liste (Schweiz); nur Verweise auf die Quellen der Betreiber",
         "disclaimer": "Keine Navigationsdaten. GAFOR-Linien ersetzen nicht die amtliche Flugvorbereitung und die AIP.",

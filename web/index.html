@@ -167,6 +167,11 @@
     .helpbox .leg i { width: 26px; height: 13px; border-radius: 3px; flex: none; display: inline-block; }
     .helpclose { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #9fb3d1; font-size: 24px; line-height: 1; cursor: pointer; padding: 2px 6px; }
     .helpclose:hover { color: #fff; }
+    .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+    .gaforleg[hidden] { display: none; }
+    .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #d8e3f3; font-weight: 700; }
+    .gaforleg .gl i { width: 16px; height: 8px; border-radius: 2px; display: inline-block; }
+    .gaforleg small { font-weight: 400; color: var(--muted); }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
@@ -246,6 +251,12 @@
     <div class="leg"><i style="background:#ffe23a"></i> Hagel</div>
     <div class="leg"><span style="font-size:17px">⚡</span> Gewitter (Blitz-Symbol)</div>
     <div class="leg"><span style="color:#1c47c8;font-size:17px">❄</span> Vereisung (dunkelblaue Schneeflocke)</div>
+    <h4>GAFOR-Streckenbewertung (Schätzung)</h4>
+    <div class="leg"><i style="background:#2e9e48"></i> <b>O</b> offen (Sicht ≥ 8 km und Wolkenbasis ≥ 2000 ft)</div>
+    <div class="leg"><i style="background:#f5d400"></i> <b>D</b> eingeschränkt (Sicht 5–8 km oder Basis 1500–2000 ft)</div>
+    <div class="leg"><i style="background:#ff8c00"></i> <b>M</b> stark eingeschränkt (Sicht 2–5 km oder Basis 1000–1500 ft)</div>
+    <div class="leg"><i style="background:#e53935"></i> <b>X</b> geschlossen (Sicht &lt; 2 km oder Basis &lt; 1000 ft)</div>
+    <p style="font-size:11px;color:#8aa0c0;margin:4px 0 0">GAFOR-Farben sind eine Schätzung aus ICON-D2 nach den offiziellen Austro-Control-Schwellen – <b>kein amtlicher GAFOR</b>. Amtlich: Austro Control Homebriefing bzw. DWD Flugwetter.</p>
     <p style="font-size:11px;color:#8aa0c0;margin:12px 0 0">Alle Angaben nur zur Vorplanung – das amtliche Briefing (DWD/AIP/NOTAM) bleibt maßgeblich.</p>
   </div>
 </div>
@@ -276,6 +287,7 @@
 
 <div id="map" role="region" aria-label="Karte"></div>
 <p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
+<div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
   <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
@@ -1061,6 +1073,7 @@ function runRoute() {
     renderChips();
     drawRouteOnMap();
     drawSection();
+    drawGafor();     // GAFOR-Einstufung neu berechnen, sobald das Datenpaket da ist
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
     loadAirspaces();
     loadNavaids();
@@ -1929,9 +1942,108 @@ function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function gaforPopup(r) {
+// ---- GAFOR-Streckenbewertung: Schätzung aus ICON-D2 mit den offiziellen Austro-Control-Schwellen ----
+// Kategorien O/D/M/X aus minimaler Sicht (km) und tiefster BKN/OVC-Wolkenbasis über der Bezugshöhe (ft).
+// Das ist KEIN amtlicher GAFOR – amtlich bleiben Austro Control (Homebriefing) bzw. DWD Flugwetter.
+const GAFOR_CAT_COL = { O: '#2e9e48', D: '#f5d400', M: '#ff8c00', X: '#e53935' };
+const GAFOR_CAT_NAME = { O: 'offen', D: 'nur für in Sichtnavigation trainierte Piloten', M: 'nur für sehr gut trainierte Piloten mit Ortskenntnis', X: 'geschlossen' };
+const GAFOR_BKN = 62.5;   // BKN = ab 5/8 Bedeckung
+
+function gaforCategory(visKm, ceilFt) {
+  if (!Number.isFinite(visKm)) return null;
+  if (visKm < 2 || ceilFt < 1000) return 'X';
+  if (visKm < 5 || ceilFt < 1500) return 'M';
+  if (visKm < 8 || ceilFt < 2000) return 'D';
+  return 'O';
+}
+// Felder des aktuellen Zeitschritts einmal holen und zwischenspeichern (viele Punkte, ein Schritt)
+let gaforFieldCache = { run: null, stepIdx: -1, f: null };
+function gaforFields() {
+  const m = state.manifest; if (!m || !state.index) return null;
+  const stepIdx = state.stepIdx, step = m.steps_h[stepIdx];
+  if (gaforFieldCache.run === m.run && gaforFieldCache.stepIdx === stepIdx && gaforFieldCache.f) return gaforFieldCache.f;
+  const pstep = nearestPressureStep(m, step), has = (k) => state.index.has(k);
+  const f = {
+    g: m.grids.coarse, lev: m.levels_pa,
+    RHlev: m.levels_pa.map((lv) => (has(`RH|${pstep}|${lv}`) ? field(`RH|${pstep}|${lv}`) : null)),
+    GHlev: has(`GH|${pstep}|${m.levels_pa[0]}`) ? m.levels_pa.map((lv) => field(`GH|${pstep}|${lv}`)) : null,
+    CLCL: has(`CLCL|${step}|-`) ? field(`CLCL|${step}|-`) : null,
+    CLCM: has(`CLCM|${step}|-`) ? field(`CLCM|${step}|-`) : null,
+    WW: has(`WW|${pstep}|-`) ? field(`WW|${pstep}|-`) : null,
+    RH2M: has(`RH2M|${pstep}|-`) ? field(`RH2M|${pstep}|-`) : null,
+  };
+  gaforFieldCache = { run: m.run, stepIdx, f };
+  return f;
+}
+// Tiefste BKN/OVC-Wolkenbasis (m MSL) an einem Punkt; Infinity = keine maßgebliche Wolke
+function gaforCloudBaseAMSL(f, lat, lon) {
+  if (!f.RHlev) return Infinity;
+  const g = f.g, terr = terrainAt(lat, lon), lev = f.lev;
+  const clcl = f.CLCL ? sampleGrid(f.CLCL, lat, lon, g) : NaN;
+  const clcm = f.CLCM ? sampleGrid(f.CLCM, lat, lon, g) : NaN;
+  const bands = [];
+  if (Number.isFinite(clcl) && clcl >= GAFOR_BKN) bands.push({ pHi: 100000, pLo: 80000 });
+  if (Number.isFinite(clcm) && clcm >= GAFOR_BKN) bands.push({ pHi: 80000, pLo: 45000 });
+  if (!bands.length) return Infinity;
+  let base = Infinity;
+  for (const band of bands) {
+    const idx = lev.map((p, i) => i).filter((i) => lev[i] <= band.pHi && lev[i] >= band.pLo).sort((a, b) => lev[b] - lev[a]);
+    for (const i of idx) {
+      const arr = f.RHlev[i]; if (!arr) continue;
+      const rh = sampleGrid(arr, lat, lon, g);
+      const z = f.GHlev ? sampleGrid(f.GHlev[i], lat, lon, g) : isaHeight(lev[i]);
+      if (Number.isFinite(rh) && Number.isFinite(z) && z > terr + 30 && rh >= cpThreshold(lev[i])) { base = Math.min(base, z); break; }
+    }
+  }
+  return base;
+}
+function gaforVisKm(f, lat, lon) {
+  if (!f.WW) return NaN;
+  const code = sampleNearest(f.WW, lat, lon, f.g);
+  const rh = f.RH2M ? sampleGrid(f.RH2M, lat, lon, f.g) : NaN;
+  const v = visibilityM(code, rh);
+  return Number.isFinite(v) ? v / 1000 : NaN;
+}
+// Strecke bewerten: schlechteste Sicht und tiefste Wolkenbasis über der Bezugshöhe entlang der Linie
+function gaforRateRoute(r) {
+  const f = gaforFields(); if (!f || !Array.isArray(r.coords) || !r.coords.length) return null;
+  const refM = (r.maxFt != null ? r.maxFt : 0) / FT_PER_M;
+  let minVis = Infinity, minCeil = Infinity, any = false;
+  for (const c of r.coords) {
+    const vk = gaforVisKm(f, c[0], c[1]);
+    if (!Number.isFinite(vk)) continue;   // außerhalb des Datengitters
+    any = true;
+    if (vk < minVis) minVis = vk;
+    const baseM = gaforCloudBaseAMSL(f, c[0], c[1]);
+    if (Number.isFinite(baseM)) { const ceil = (baseM - refM) * FT_PER_M; if (ceil < minCeil) minCeil = ceil; }
+  }
+  if (!any) return null;
+  return { cat: gaforCategory(minVis, minCeil), visKm: minVis, ceilFt: minCeil };
+}
+function updateGaforLegend(show) {
+  const box = document.getElementById('gaforLegend');
+  if (!box) return;
+  box.hidden = !show;
+  if (show && !box.dataset.filled) {
+    box.innerHTML = 'GAFOR-Einstufung (Schätzung aus ICON-D2): '
+      + ['O', 'D', 'M', 'X'].map((c) => `<span class="gl"><i style="background:${GAFOR_CAT_COL[c]}"></i>${c}</span>`).join(' ')
+      + ' <small>— O offen · D/M eingeschränkt · X geschlossen · kein amtlicher GAFOR</small>';
+    box.dataset.filled = '1';
+  }
+}
+
+function gaforPopup(r, info) {
   const elev = r.maxFt == null ? 'keine Angabe' : `${fmtInt(r.maxFt)} ft${r.aip ? '' : ' (nicht im AIP)'}`;
-  return `<b>GAFOR ${escHtml(r.name)}</b><br>Max. Geländehöhe entlang der Route (lt. AIP): ${elev}<br><small>${escHtml(gaforDoc.disclaimer)}<br>${escHtml(gaforDoc.routesSource)}</small>`;
+  let rate = '';
+  if (info && info.cat) {
+    const visTxt = info.visKm >= 10 ? '≥ 10 km' : `${fmtNum(info.visKm, 1)} km`;
+    const ceilTxt = Number.isFinite(info.ceilFt) ? `${fmtInt(Math.max(0, Math.round(info.ceilFt)))} ft über Bezugshöhe` : 'frei';
+    rate = `<br><b>Einstufung (Schätzung): <span style="color:${GAFOR_CAT_COL[info.cat]}">${info.cat}</span></b> – ${escHtml(GAFOR_CAT_NAME[info.cat])}`
+      + `<br>Sicht ${visTxt} · Wolkenbasis ${ceilTxt}`
+      + `<br><small>Schätzung aus ICON-D2, kein amtlicher GAFOR. Amtlich: Austro Control Homebriefing bzw. DWD Flugwetter.</small>`;
+  }
+  const src = (r.country === 'CH' && gaforDoc.routesSourceCH) ? gaforDoc.routesSourceCH : gaforDoc.routesSource;
+  return `<b>GAFOR ${escHtml(r.name)}</b><br>Max. Geländehöhe entlang der Route (lt. AIP): ${elev}${rate}<br><small>${escHtml(gaforDoc.disclaimer)}<br>${escHtml(src)}</small>`;
 }
 
 function drawGafor() {
@@ -1941,11 +2053,16 @@ function drawGafor() {
   state.gaforLayer.clearLayers();
   state.wcLayer.clearLayers();
   if (!gaforDoc) return;
-  if (state.gaforOn !== false) {
+  const showGafor = state.gaforOn !== false;
+  const canRate = !!(state.manifest && state.index);
+  updateGaforLegend(showGafor && canRate);
+  if (showGafor) {
     for (const r of gaforDoc.routes) {
-      L.polyline(r.coords, { color: '#ff7a00', weight: 3, opacity: 0.9, dashArray: '8 5' })
-        .bindTooltip(`GAFOR ${escHtml(r.name)}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(gaforPopup(r))
+      let col = '#ff7a00', dash = '8 5', cat = null, info = null;
+      if (canRate) { info = gaforRateRoute(r); if (info && info.cat) { cat = info.cat; col = GAFOR_CAT_COL[cat]; dash = null; } }
+      L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
+        .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
+        .bindPopup(gaforPopup(r, info))
         .addTo(state.gaforLayer);
     }
   }
@@ -5212,6 +5329,7 @@ function setStep(idx) {
   setStepOn();
   syncTimeCtl();
   drawSection();     // Querschnitt + Karte; 3D folgt über schedule3d()
+  drawGafor();       // GAFOR-Streckenbewertung folgt dem Zeitschritt
 }
 // Zeitstrahl (Slider + Info) an den aktuellen Schritt angleichen
 function syncTimeCtl() {
