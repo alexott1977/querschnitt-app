@@ -366,11 +366,12 @@
       <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
       <label class="flytog"><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
+      <button id="tiltCal" type="button" title="Gerät ruhig in Flughaltung halten und tippen – setzt Quer- und Längsneigung auf Null" hidden>Horizont 0</button>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS), Höhe und Kurs aus dem GPS, die Querneigung aus dem Lagesensor des Geräts (Freigabe beim Einschalten; je nach Einbaulage kann sie abweichen – kein Ersatz für Bordinstrumente). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -451,7 +452,7 @@ const state = {
   tokens: [], route: null,
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
-  tilt: { roll: 0, pitch: 0, active: false, listening: false },   // Lagesensor (Querneigung) des Geräts
+  tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
@@ -3124,8 +3125,12 @@ function update3d(opts = {}) {
     v.camera.up.set(0, 1, 0);
     v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
     v.camera.lookAt(eye.x + tx * 2, flyKm * V3_VEX, eye.z + tz * 2);
-    // Querneigung aus dem Lagesensor: Kamera um die Blickachse rollen (echte Attitude-Darstellung)
-    if (state.tilt && state.tilt.active) v.camera.rotateZ((state.tilt.roll || 0) * Math.PI / 180);
+    // Lage aus dem Lagesensor: Querneigung um die Blickachse, Längsneigung um die (gerollte) Querachse
+    if (state.tilt && state.tilt.active) {
+      const D2R = Math.PI / 180;
+      v.camera.rotateZ(-(state.tilt.roll || 0) * D2R);   // Vorzeichen so, dass Neigen nach rechts den Horizont nach rechts kippt
+      v.camera.rotateX((state.tilt.pitch || 0) * D2R);   // nach oben neigen → Blick hebt sich
+    }
   } else if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
@@ -3278,10 +3283,11 @@ function drawHud3d(s, flyKm, on) {
   const GREEN = '#d9f5d0', AMBER = '#ffeb3b', RED = '#ff5252';
   const useGps = v.flight && state.pos && state.gpsInfo && !v.posOverride;   // echte Sensorwerte vorhanden?
   const roll = (state.tilt && state.tilt.active) ? (state.tilt.roll || 0) : 0;
+  const pitch = (state.tilt && state.tilt.active) ? (state.tilt.pitch || 0) : 0;
   let o = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="system-ui, sans-serif">`;
-  // Horizont + Pitch-Leiter rollen mit der Querneigung mit (wie die 3D-Sicht)
+  // Horizont + Pitch-Leiter: gegen die Querneigung rollen und mit der Längsneigung verschieben (wie die 3D-Sicht)
   const L = Math.hypot(w, h);
-  o += `<g transform="rotate(${roll.toFixed(1)} ${cx} ${cy})">`;
+  o += `<g transform="rotate(${(-roll).toFixed(1)} ${cx} ${cy}) translate(0 ${(pitch * pxPerDeg).toFixed(1)})">`;
   o += `<line x1="${(cx - L).toFixed(0)}" y1="${cy}" x2="${(cx + L).toFixed(0)}" y2="${cy}" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5" opacity="0.7"/>`;
   for (const deg of [-20, -10, 10, 20]) {
     const y = cy - deg * pxPerDeg, half = 34;
@@ -3309,10 +3315,15 @@ function drawHud3d(s, flyKm, on) {
   o += `<line x1="${cx - 22}" y1="${cy}" x2="${cx - 8}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
   o += `<line x1="${cx + 8}" y1="${cy}" x2="${cx + 22}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
   o += `<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy - 16}" stroke="${AMBER}" stroke-width="2"/>`;
-  // Kurs oben: GPS-Kurs über Grund im Flug, sonst Routenkurs
-  const hdg = Math.round((useGps && Number.isFinite(state.pos.heading)) ? state.pos.heading : routeHeading(s));
-  o += `<rect x="${cx - 34}" y="6" width="68" height="24" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
-  o += `<text x="${cx}" y="23" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${String(hdg).padStart(3, '0')}°</text>`;
+  // Kurs oben: im Flug GPS-Kurs über Grund (nur in Bewegung), sonst Gerätekompass, sonst Routenkurs
+  let hdg, hsrc;
+  if (useGps && Number.isFinite(state.pos.heading) && (!Number.isFinite(state.pos.speed) || state.pos.speed > 1)) { hdg = state.pos.heading; hsrc = 'GPS'; }
+  else if (state.tilt && Number.isFinite(state.tilt.heading)) { hdg = state.tilt.heading; hsrc = 'MAG'; }
+  else { hdg = routeHeading(s); hsrc = 'RTE'; }
+  hdg = ((Math.round(hdg) % 360) + 360) % 360;
+  o += `<rect x="${cx - 34}" y="6" width="68" height="30" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="${cx}" y="22" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${String(hdg).padStart(3, '0')}°</text>`;
+  o += `<text x="${cx}" y="33" text-anchor="middle" fill="${GREEN}" font-size="9">${hsrc}</text>`;
   // Fahrt links: GPS-Geschwindigkeit über Grund im Flug, sonst Plan-TAS
   let kt, ktLbl;
   if (useGps && Number.isFinite(state.pos.speed) && state.pos.speed >= 0) { kt = Math.round(state.pos.speed * KT_PER_MS); ktLbl = 'GS'; }
@@ -5413,37 +5424,64 @@ function onFix(pos) {
 
 // Lagesensor des Geräts: Querneigung (Roll) für die Synthetic Vision.
 // Rohdaten je nach Bildschirmausrichtung aus beta/gamma; iOS verlangt eine Freigabe per Nutzergeste.
-function tiltRollFrom(e) {
+// Lage aus dem Gerät: Querneigung (roll) und Längsneigung (pitch) je nach Bildschirmausrichtung.
+// Die Rohwerte werden gegen eine Kalibrier-Referenz verrechnet („Horizont 0“).
+function tiltAnglesFrom(e) {
   const beta = Number.isFinite(e.beta) ? e.beta : 0;     // Vor-/Rückneigung (Grad)
-  const gamma = Number.isFinite(e.gamma) ? e.gamma : 0;  // Links-/Rechtsneigung (Grad, Hochformat)
+  const gamma = Number.isFinite(e.gamma) ? e.gamma : 0;  // Links-/Rechtsneigung (Grad)
   const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
-  let roll;
-  if (ang === 90) roll = beta;                 // Querformat (90°)
-  else if (ang === 270 || ang === -90) roll = -beta;  // Querformat (−90°)
-  else if (ang === 180) roll = -gamma;         // Hochformat kopfüber
-  else roll = gamma;                           // Hochformat (0°)
-  return clamp(roll, -80, 80);
+  let roll, pitch;
+  if (ang === 90) { roll = beta; pitch = gamma; }                 // Querformat (90°)
+  else if (ang === 270 || ang === -90) { roll = -beta; pitch = -gamma; }  // Querformat (−90°)
+  else if (ang === 180) { roll = -gamma; pitch = -(beta - 90); } // Hochformat kopfüber
+  else { roll = gamma; pitch = beta - 90; }                       // Hochformat (aufrecht ≈ 0)
+  return { roll, pitch };
 }
-function onTilt(e) {
-  if (e.beta == null && e.gamma == null) return;
-  state.tilt.roll = tiltRollFrom(e);
-  state.tilt.active = true;
+function scheduleTilt() {
   if (view3d.THREE && view3d.sv && !view3d.tiltRaf) {
     view3d.tiltRaf = requestAnimationFrame(() => { view3d.tiltRaf = 0; update3d({ light: true }); });
   }
 }
+function onTilt(e) {
+  if (e.beta == null && e.gamma == null) return;
+  const a = tiltAnglesFrom(e);
+  state.tilt.rawRoll = a.roll; state.tilt.rawPitch = a.pitch;
+  state.tilt.roll = clamp(a.roll - (state.tilt.refRoll || 0), -80, 80);
+  state.tilt.pitch = clamp(a.pitch - (state.tilt.refPitch || 0), -45, 45);
+  state.tilt.active = true;
+  // Kompass: iOS liefert webkitCompassHeading, viele Android-Geräte den absoluten alpha-Wert
+  if (Number.isFinite(e.webkitCompassHeading)) state.tilt.heading = e.webkitCompassHeading;
+  else if (e.absolute && Number.isFinite(e.alpha)) state.tilt.heading = (360 - e.alpha) % 360;
+  scheduleTilt();
+}
+function onHeading(e) {   // deviceorientationabsolute (Android): nur der Kompasskurs
+  if (Number.isFinite(e.webkitCompassHeading)) state.tilt.heading = e.webkitCompassHeading;
+  else if (Number.isFinite(e.alpha)) state.tilt.heading = (360 - e.alpha) % 360;
+  else return;
+  scheduleTilt();
+}
+function calibrateTilt() {
+  if (!state.tilt.active) { setStatus('Kalibrierung: erst Synthetic Vision einschalten und den Lagesensor freigeben.', true); return; }
+  state.tilt.refRoll = state.tilt.rawRoll || 0;
+  state.tilt.refPitch = state.tilt.rawPitch || 0;
+  state.tilt.roll = 0; state.tilt.pitch = 0;
+  setStatus('Horizont kalibriert: die aktuelle Haltung gilt jetzt als „gerade“.');
+  if (view3d.THREE && view3d.sv) update3d({ light: true });
+}
 async function enableTilt() {
   if (state.tilt.listening) return;
   const D = window.DeviceOrientationEvent;
-  if (!D) return;                               // Desktop/kein Sensor: SV läuft ohne Querneigung
+  if (!D) return;                               // Desktop/kein Sensor: SV läuft ohne Lagesensor
   try {
     if (typeof D.requestPermission === 'function') {   // iOS 13+: Freigabe per Nutzergeste
       const res = await D.requestPermission();
-      if (res !== 'granted') { setStatus('Querneigung: Lagesensor-Freigabe abgelehnt.', true); return; }
+      if (res !== 'granted') { setStatus('Lagesensor-Freigabe abgelehnt (Querneigung, Längsneigung und Kompass).', true); return; }
     }
     window.addEventListener('deviceorientation', onTilt);
+    window.addEventListener('deviceorientationabsolute', onHeading);   // Kompasskurs (Android)
     state.tilt.listening = true;
-  } catch (e) { /* Sensor nicht nutzbar – ohne Querneigung weiter */ }
+    const btn = document.getElementById('tiltCal'); if (btn) btn.hidden = false;
+  } catch (e) { /* Sensor nicht nutzbar – ohne Lagesensor weiter */ }
 }
 
 // Flugmodus: Synthetic Vision folgt der GPS-Position und der echten GPS-Höhe
@@ -5769,9 +5807,12 @@ function init() {
   flySV.addEventListener('change', () => {
     view3d.sv = flySV.checked;
     localStorage.setItem('querschnitt.sv', view3d.sv ? '1' : '0');
-    if (view3d.sv) enableTilt();     // Querneigung aus dem Lagesensor (Freigabe per dieser Nutzergeste)
+    if (view3d.sv) enableTilt();     // Lagesensor + Kompass (Freigabe per dieser Nutzergeste)
+    else { const b = document.getElementById('tiltCal'); if (b) b.hidden = true; }
     if (view3d.THREE) update3d();
   });
+  const tiltCalBtn = document.getElementById('tiltCal');
+  if (tiltCalBtn) tiltCalBtn.addEventListener('click', calibrateTilt);
   state.cloudOn = localStorage.getItem('querschnitt.cloudOn') !== '0';
   flyCloud.checked = state.cloudOn;
   flyCloud.addEventListener('change', () => {
