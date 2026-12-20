@@ -169,7 +169,7 @@
     .helpclose:hover { color: #fff; }
     .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
     .gaforleg[hidden] { display: none; }
-    .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #d8e3f3; font-weight: 700; }
+    .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #ffffff; font-weight: 700; }
     .gaforleg .gl i { width: 16px; height: 8px; border-radius: 2px; display: inline-block; }
     .gaforleg small { font-weight: 400; color: var(--muted); }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
@@ -236,7 +236,7 @@
     <h4>Querschnitt</h4>
     <ul>
       <li><b>Zoomen:</b> Mausrad oder zwei Finger – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Doppeltippen setzt zurück.</li>
-      <li><b>2 Sekunden drücken:</b> Popup mit Wetter (Sicht, Wolken, Niederschlag) und Lufträumen genau an dieser Stelle.</li>
+      <li><b>1 Sekunde drücken:</b> Popup mit Wetter (Sicht, Wolken, Niederschlag) und Lufträumen genau an dieser Stelle.</li>
       <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
     </ul>
     <h4>3D-Sicht &amp; Flugmodus</h4>
@@ -352,7 +352,7 @@
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
-    <p class="elevinfo">Tipp: 2 Sekunden auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
+    <p class="elevinfo">Tipp: 1 Sekunde auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
@@ -1073,6 +1073,7 @@ function runRoute() {
     localStorage.setItem('querschnitt.route', el.route.value);
     renderChips();
     drawRouteOnMap();
+    drawAirports();   // Flugplätze nahe der neuen Route hervorheben
     drawSection();
     drawGafor();     // GAFOR-Einstufung neu berechnen, sobald das Datenpaket da ist
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
@@ -2244,7 +2245,7 @@ function showAirspaceInfo(b) {
   box.hidden = false;
 }
 
-// Info-Popup beim 2-Sekunden-Druck auf den Querschnitt: Wetter (Sicht, Wolken, Niederschlag) und Lufträume an der Stelle
+// Info-Popup beim 1-Sekunden-Druck auf den Querschnitt: Wetter (Sicht, Wolken, Niederschlag) und Lufträume an der Stelle
 let secPopEl = null;
 function hideSectionPop() {
   if (secPopEl) { secPopEl.remove(); secPopEl = null; }
@@ -2384,7 +2385,7 @@ function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
   let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false;
-  let lpTimer = 0, lpStart = null, longPressed = false;   // 2-Sekunden-Druck für das Info-Popup
+  let lpTimer = 0, lpStart = null, longPressed = false;   // 1-Sekunden-Druck für das Info-Popup
   // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen
   const nearPos = (e) => {
     if (state.flyX == null || state.flyS == null) return false;
@@ -2494,7 +2495,7 @@ function initZoom() {
   document.getElementById('zIn').addEventListener('click', () => zoomAt(1 / 1.5, 0.5));
   document.getElementById('zOut').addEventListener('click', () => zoomAt(1.5, 0.5));
   document.getElementById('zAll').addEventListener('click', () => { if (state.route) { resetViewTop(); setView(0, state.route.length); } });
-  // 2 Sekunden drücken (Maus oder Finger): Info-Popup mit Wetter und Lufträumen an der Stelle
+  // 1 Sekunde drücken (Maus oder Finger): Info-Popup mit Wetter und Lufträumen an der Stelle
   const clearLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } lpStart = null; };
   c.addEventListener('pointerdown', (e) => {
     if (!state.route) return;
@@ -2506,7 +2507,7 @@ function initZoom() {
       lpTimer = 0; longPressed = true;
       const r = c.getBoundingClientRect();
       showSectionInfo(sx - r.left, sy - r.top, sx, sy);
-    }, 2000);
+    }, 1000);
   });
   c.addEventListener('pointermove', (e) => {
     if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 8) clearLp();
@@ -5139,16 +5140,48 @@ function setBase(key, initial = false) {
   }
 }
 
+// Abstand eines Flugplatzes zur aktuellen Route (km). Reduzierte Streckenpunkte und Bounding-Box
+// werden je Route einmal gebildet und zwischengespeichert, damit das Neuzeichnen schnell bleibt.
+const APT_NEAR_KM = 15;   // „in der Nähe der Route": mögliche Ausweich-/Zwischenplätze
+function routeAirportDistKm(a) {
+  const r = state.route;
+  if (!r || !r.samples || !r.samples.length) return Infinity;
+  if (r._aptRef !== r) {
+    const sm = r.samples, pts = []; let lastS = -1e9;
+    for (let i = 0; i < sm.length; i++) { if (sm[i].s - lastS >= 2) { pts.push(sm[i]); lastS = sm[i].s; } }
+    pts.push(sm[sm.length - 1]);
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+    for (const p of pts) { la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); }
+    r._aptPts = pts; r._aptBox = { la0: la0 - 0.25, la1: la1 + 0.25, lo0: lo0 - 0.4, lo1: lo1 + 0.4 }; r._aptRef = r;
+  }
+  const b = r._aptBox;
+  if (a.lat < b.la0 || a.lat > b.la1 || a.lon < b.lo0 || a.lon > b.lo1) return Infinity;
+  let best = Infinity;
+  for (const p of r._aptPts) { const d = haversineKm(a.lat, a.lon, p.lat, p.lon); if (d < best) { best = d; if (best < 1) break; } }
+  return best;
+}
 function drawAirports() {
   if (!state.map) return;
   state.airLayer.clearLayers();
   const showSmall = state.map.getZoom() >= 9;
+  const near = [];
   for (const a of state.airList) {
-    if (!AIRPORT_TYPES.has(a.type) || (a.type === 'small_airport' && !showSmall)) continue;
+    if (!AIRPORT_TYPES.has(a.type)) continue;
+    if (routeAirportDistKm(a) <= APT_NEAR_KM) { near.push(a); continue; }   // hervorgehobene zuletzt (oben) zeichnen
+    if (a.type === 'small_airport' && !showSmall) continue;
     L.circleMarker([a.lat, a.lon], {
       renderer: state.canvasRenderer, radius: 3, weight: 1, color: '#a9bcd9', fillColor: '#2b3a57', fillOpacity: 0.9,
       bubblingMouseEvents: false,
     }).bindTooltip(`${a.code}${a.name ? ' · ' + a.name : ''}`)
+      .on('click', () => addAirport(a.code))
+      .addTo(state.airLayer);
+  }
+  // Flugplätze nahe der Route hervorheben (auch kleine, auch herausgezoomt): größer, orange, weiß umrandet
+  for (const a of near) {
+    L.circleMarker([a.lat, a.lon], {
+      renderer: state.canvasRenderer, radius: 6, weight: 2, color: '#ffffff', fillColor: '#ff8f00', fillOpacity: 0.95,
+      bubblingMouseEvents: false,
+    }).bindTooltip(`${a.code}${a.name ? ' · ' + a.name : ''} · nahe der Route`)
       .on('click', () => addAirport(a.code))
       .addTo(state.airLayer);
   }
@@ -5422,19 +5455,36 @@ function onFix(pos) {
   }
 }
 
-// Lagesensor des Geräts: Querneigung (Roll) für die Synthetic Vision.
-// Rohdaten je nach Bildschirmausrichtung aus beta/gamma; iOS verlangt eine Freigabe per Nutzergeste.
-// Lage aus dem Gerät: Querneigung (roll) und Längsneigung (pitch) je nach Bildschirmausrichtung.
-// Die Rohwerte werden gegen eine Kalibrier-Referenz verrechnet („Horizont 0“).
+// Lage aus dem Gerät: Querneigung (roll) und Längsneigung (pitch) für die Synthetic Vision.
+// Wichtig: Roll/Pitch werden aus der Rotationsmatrix (Quaternion) abgeleitet, nicht aus den rohen
+// Euler-Winkeln. Dadurch gibt es am Horizont (Gimbal-Lock bei beta≈90°, wo alpha/gamma um 180°
+// springen) keinen 180°-Sprung mehr. Die Rohwerte werden gegen die Kalibrier-Referenz verrechnet.
 function tiltAnglesFrom(e) {
   const beta = Number.isFinite(e.beta) ? e.beta : 0;     // Vor-/Rückneigung (Grad)
   const gamma = Number.isFinite(e.gamma) ? e.gamma : 0;  // Links-/Rechtsneigung (Grad)
+  const alpha = Number.isFinite(e.alpha) ? e.alpha : 0;  // Kompassdrehung (Grad)
   const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  const T = view3d.THREE;
+  if (T) {
+    const D2R = Math.PI / 180;
+    // Gerätequaternion nach W3C/Three.js: Euler (beta,alpha,-gamma) in 'YXZ', Kamera blickt aus der
+    // Geräterückseite (−90° um X), dann Korrektur um die Bildschirmausrichtung.
+    const q = new T.Quaternion().setFromEuler(new T.Euler(beta * D2R, alpha * D2R, -gamma * D2R, 'YXZ'));
+    q.multiply(new T.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));
+    q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -ang * D2R));
+    const fwd = new T.Vector3(0, 0, -1).applyQuaternion(q);
+    const up = new T.Vector3(0, 1, 0).applyQuaternion(q);
+    const right = new T.Vector3(1, 0, 0).applyQuaternion(q);
+    const pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D2R;   // Blick über/unter Horizont
+    const roll = -Math.atan2(right.y, up.y) / D2R;                      // Neigen nach rechts → positiv
+    return { roll, pitch };
+  }
+  // Fallback, solange Three.js noch lädt: einfache Euler-Zuordnung je Ausrichtung
   let roll, pitch;
-  if (ang === 90) { roll = beta; pitch = gamma; }                 // Querformat (90°)
-  else if (ang === 270 || ang === -90) { roll = -beta; pitch = -gamma; }  // Querformat (−90°)
-  else if (ang === 180) { roll = -gamma; pitch = -(beta - 90); } // Hochformat kopfüber
-  else { roll = gamma; pitch = beta - 90; }                       // Hochformat (aufrecht ≈ 0)
+  if (ang === 90) { roll = beta; pitch = gamma; }
+  else if (ang === 270 || ang === -90) { roll = -beta; pitch = -gamma; }
+  else if (ang === 180) { roll = -gamma; pitch = -(beta - 90); }
+  else { roll = gamma; pitch = beta - 90; }
   return { roll, pitch };
 }
 function scheduleTilt() {
