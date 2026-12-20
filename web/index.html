@@ -61,6 +61,13 @@
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
     .windfx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 14px; z-index: 2; }
+    .safetybanner { margin: 8px 10px 0; padding: 9px 12px; border-radius: 10px; background: #3a1d00; border: 1px solid #e8a33d; color: #ffe6c2; font-size: 12.5px; line-height: 1.45; }
+    .safetybanner strong { color: #ffcf8a; }
+    .safetybanner details { margin-top: 6px; }
+    .safetybanner summary { cursor: pointer; color: #ffd9a8; font-weight: 600; }
+    .safetybanner ul { margin: 6px 0 0; padding-left: 18px; }
+    .safetybanner li { margin: 2px 0; }
+    .stalewarn { margin: 8px 10px 0; padding: 9px 12px; border-radius: 10px; background: #4a0d0d; border: 1px solid #ff6a6a; color: #ffdada; font-size: 12.5px; font-weight: 600; }
     .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
     .radarctl { display: flex; align-items: center; gap: 8px; margin: -4px 4px 10px; font-size: 12px; color: var(--muted); }
     .radarctl button { padding: 4px 11px; }
@@ -148,6 +155,25 @@
   </style>
 </head>
 <body>
+<div class="safetybanner" role="alert">
+  <strong>⚠ Nur zur Vorplanung – kein amtliches Briefing.</strong>
+  Diese App ist kein zugelassenes Luftfahrt-Wetterprodukt. Triff flugsicherheitsrelevante
+  Entscheidungen nie allein auf ihrer Grundlage. Nutze immer das amtliche Briefing
+  (DWD Flugwetter/pc_met, GAFOR, SIGWX, SIGMET/AIRMET, METAR/TAF) und aktuelle NOTAM.
+  <details>
+    <summary>Was die Daten können – und was nicht</summary>
+    <ul>
+      <li>Quelle: DWD&nbsp;ICON-D2 (echtes Vorhersagemodell), hier auf ca.&nbsp;11&nbsp;km vergröbert (Modell: 2,2&nbsp;km).</li>
+      <li>Wind, Temperatur, Feuchte und Vereisung nur alle 3&nbsp;h; Zwischenzeiten genähert. Wolken und Niederschlag stündlich.</li>
+      <li>Höhen der Druckflächen aus den echten geopotentiellen Modellhöhen; bei noch nicht aktualisiertem Datenpaket näherungsweise nach Standardatmosphäre.</li>
+      <li>Vereisung, Sicht, Flugkategorie und Föhn sind Schätzungen aus dem Modell, keine amtlichen Produkte.</li>
+      <li>Keine Turbulenz/CAT, keine METAR/TAF/SIGMET, keine NOTAM.</li>
+      <li>Im Flugmodus ist die Höhe die GPS-Höhe (geometrisch); sie kann von der barometrischen Höhe/QNH um einige Zehner&nbsp;Meter abweichen.</li>
+      <li>Nur so gut wie der zuletzt geladene Lauf – Datum und Uhrzeit oben prüfen.</li>
+    </ul>
+  </details>
+</div>
+<div id="staleWarn" class="stalewarn" role="alert" hidden></div>
 <header class="top">
   <div class="row" style="justify-content:space-between">
     <div class="brand">Quer<span>schnitt</span> Offline</div>
@@ -236,7 +262,7 @@
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. Mit aktivem GPS folgt sie deiner Position. Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken sind aus den Wetterdaten (Wetter-Schalter). Die Flughöhe stellst du im Querschnitt ein. Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen).</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -1000,6 +1026,14 @@ function stepData(stepIdx) {
       return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
     });
   }
+  // Echte geopotentielle Höhen der Druckflächen (aus FI), falls im Paket (Format 5+). Sonst ISA.
+  let gh = null;
+  if (state.index.has(`GH|${pstep}|${m.levels_pa[0]}`)) {
+    gh = m.levels_pa.map((lv) => {
+      const arr = field(`GH|${pstep}|${lv}`);
+      return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
+    });
+  }
 
   let hang = null;
   if (m.hang_levels_pa && state.index.has(`HANG|${pstep}|${m.hang_levels_pa[0]}`)) {
@@ -1038,37 +1072,81 @@ function stepData(stepIdx) {
   const layers = { low: lay(layerArr('CLCL')), mid: lay(layerArr('CLCM')), high: lay(layerArr('CLCH')) };
   const rainArr = layerArr('RR');
   const rain = lay(rainArr);
-  sd = { step, pstep, N, terrain, vals, hang, soar, wx, layers, rain, hg: null, valCache: new Map() };
+  // 0-Grad-Grenze (Frostgrenze, m MSL) direkt aus dem Modell (HZEROCL), stündlich. Nur plausible Werte.
+  const zeroArr = layerArr('HZERO');
+  const zero = zeroArr ? Float64Array.from(samples, (p) => {
+    const z = sampleGrid(zeroArr, p.lat, p.lon, gC);
+    return Number.isFinite(z) && z > 0 && z < 6500 ? z : NaN;
+  }) : null;
+  sd = { step, pstep, N, terrain, vals, gh, zero, hang, soar, wx, layers, rain, hg: null, valCache: new Map() };
   state.stepCache.set(stepIdx, sd);
   return sd;
 }
 
+// Geometrische Höhe (m MSL) eines Drucks p in Spalte j: echte GH-Höhen, sonst ISA
+function zOfP(sd, p, j) {
+  if (!sd.gh) return isaHeight(p);
+  const lev = state.manifest.levels_pa, L = lev.length;
+  if (p >= lev[0]) return Number.isFinite(sd.gh[0][j]) ? sd.gh[0][j] : isaHeight(p);
+  if (p <= lev[L - 1]) return Number.isFinite(sd.gh[L - 1][j]) ? sd.gh[L - 1][j] : isaHeight(p);
+  let a = 0;
+  while (a < L - 2 && p < lev[a + 1]) a++;
+  const b = a + 1, za = sd.gh[a][j], zb = sd.gh[b][j];
+  if (!Number.isFinite(za) || !Number.isFinite(zb)) return isaHeight(p);
+  const t = (Math.log(lev[a]) - Math.log(p)) / (Math.log(lev[a]) - Math.log(lev[b]));
+  return za * (1 - t) + zb * t;
+}
+
 function heightGrid(sd) {
   const lev = state.manifest.levels_pa;
-  const N = sd.N;
+  const N = sd.N, L = lev.length;
+  const out = {};
+  for (const v of ['U', 'V', 'T', 'RH']) out[v] = new Float32Array(ROWS * N);
+  if (sd.gh) {
+    // Echte geopotentielle Höhen: je Spalte nach geometrischer Höhe interpolieren
+    for (let j = 0; j < N; j++) {
+      const z0 = sd.gh[0][j], zTop = sd.gh[L - 1][j];
+      const bad = !Number.isFinite(z0) || !Number.isFinite(zTop);
+      for (let i = 0; i < ROWS; i++) {
+        const z = i * ALT_STEP_M, k = i * N + j;
+        if (bad || z < sd.terrain[j]) { out.U[k] = out.V[k] = out.T[k] = out.RH[k] = NaN; continue; }
+        let a, b, t;
+        if (z <= z0) { a = b = 0; t = 0; }
+        else if (z >= zTop) { a = b = L - 1; t = 0; }
+        else {
+          a = 0;
+          while (a < L - 2 && !(sd.gh[a][j] <= z && z < sd.gh[a + 1][j])) a++;
+          b = a + 1;
+          const za = sd.gh[a][j], zb = sd.gh[b][j];
+          t = zb > za ? (z - za) / (zb - za) : 0;
+        }
+        for (const v of ['U', 'V', 'T', 'RH']) out[v][k] = sd.vals[v][a][j] * (1 - t) + sd.vals[v][b][j] * t;
+      }
+    }
+    return out;
+  }
+  // Fallback: Standardatmosphäre (altes Paketformat ohne GH)
   const brackets = [];
   for (let i = 0; i < ROWS; i++) {
     const p = isaPressure(i * ALT_STEP_M);
     let a, b, t;
     if (p >= lev[0]) { a = b = 0; t = 0; }
-    else if (p <= lev[lev.length - 1]) { a = b = lev.length - 1; t = 0; }
+    else if (p <= lev[L - 1]) { a = b = L - 1; t = 0; }
     else {
       a = 0;
-      while (a < lev.length - 2 && p < lev[a + 1]) a++;
+      while (a < L - 2 && p < lev[a + 1]) a++;
       b = a + 1;
       t = (Math.log(lev[a]) - Math.log(p)) / (Math.log(lev[a]) - Math.log(lev[b]));
     }
     brackets.push({ a, b, t });
   }
-  const out = {};
   for (const v of ['U', 'V', 'T', 'RH']) {
-    const g = new Float32Array(ROWS * N);
+    const g = out[v];
     for (let i = 0; i < ROWS; i++) {
       const { a, b, t } = brackets[i];
       const va = sd.vals[v][a], vb = sd.vals[v][b];
       for (let j = 0; j < N; j++) g[i * N + j] = va[j] * (1 - t) + vb[j] * t;
     }
-    out[v] = g;
   }
   for (let i = 0; i < ROWS; i++) {
     const z = i * ALT_STEP_M;
@@ -2033,6 +2111,7 @@ const view3d = {
   trackKey: '', trackGroup: null, marker: null, raf: 0,
   s: 0, playing: false, last: 0, over: false,
   ovKey: '', overlayGroup: null, posOverride: false,
+  flight: false, svBeforeFlight: null,
 };
 
 // Vertikale Überhöhung: fest 1× (realistisch). Die Höhe steuert die Plan-Höhe im Querschnitt.
@@ -2493,11 +2572,14 @@ function update3d() {
   const useGps = state.pos && state.gpsInfo && !v.posOverride;
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
   const here = pointAt(s);
-  // Flugzeug exakt auf Plan-Höhe wie im Querschnitt (kein Abstand nach oben)
-  v.marker.position.set(here.x, planKm * V3_VEX, here.z);
+  // Flughöhe: im Flugmodus die echte GPS-Höhe (MSL), sonst die Plan-Höhe
+  const gpsAltKm = useGps && state.gpsInfo && Number.isFinite(state.gpsInfo.alt) ? state.gpsInfo.alt / 1000 : null;
+  const flyKm = (v.flight && gpsAltKm != null) ? gpsAltKm : planKm;
+  // Flugzeug auf der aktuellen Flughöhe
+  v.marker.position.set(here.x, flyKm * V3_VEX, here.z);
   // Flugzeug in Flugrichtung ausrichten; in der Übersicht etwas größer, damit man es sieht
   const fwdA = pointAt(Math.max(0, s - 0.3)), fwdB = pointAt(Math.min(total, s + 0.3));
-  if (Math.hypot(fwdB.x - fwdA.x, fwdB.z - fwdA.z) > 1e-6) v.marker.lookAt(fwdB.x, planKm * V3_VEX, fwdB.z);
+  if (Math.hypot(fwdB.x - fwdA.x, fwdB.z - fwdA.z) > 1e-6) v.marker.lookAt(fwdB.x, flyKm * V3_VEX, fwdB.z);
   v.marker.scale.setScalar(v.over ? 3 : 1.8);
   // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
   state.flyS = s;
@@ -2507,10 +2589,10 @@ function update3d() {
   v.marker.visible = !svOn;
   if (v.labelBox) v.labelBox.style.display = svOn ? 'none' : '';
   if (svOn) {
-    // Cockpit: Kamera auf Plan-Höhe, Blick entlang der Strecke (Horizont in der Bildmitte)
+    // Cockpit: Kamera auf der aktuellen Flughöhe, Blick entlang der Strecke (Horizont in der Bildmitte)
     const eye = pointAt(s), ahead = pointAt(Math.min(total, s + 2));
-    v.camera.position.set(eye.x, planKm * V3_VEX, eye.z);
-    v.camera.lookAt(ahead.x, planKm * V3_VEX, ahead.z);
+    v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
+    v.camera.lookAt(ahead.x, flyKm * V3_VEX, ahead.z);
   } else if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
@@ -2526,11 +2608,11 @@ function update3d() {
       const sj = state.route.samples[j].s;
       if (sj >= s - 1 && sj <= s + 8) aheadM = Math.max(aheadM, sd3.terrain[j]);
     }
-    const camY = Math.max(planKm * V3_VEX + 0.1, (aheadM / 1000) * V3_VEX + 0.15);
+    const camY = Math.max(flyKm * V3_VEX + 0.1, (aheadM / 1000) * V3_VEX + 0.15);
     v.camera.position.set(back.x, camY, back.z);
-    v.camera.lookAt(ahead.x, Math.min(planKm * V3_VEX, camY) - 0.05, ahead.z);
+    v.camera.lookAt(ahead.x, Math.min(flyKm * V3_VEX, camY) - 0.05, ahead.z);
   }
-  drawHud3d(s, planKm, svOn);
+  drawHud3d(s, flyKm, svOn);
   // Dunst: in der Übersicht weiter weg, in der Flugansicht nah
   if (v.scene.fog) { v.scene.fog.near = v.over ? 300 : 15; v.scene.fog.far = v.over ? 1200 : 140; }
   render3d();
@@ -2539,8 +2621,10 @@ function update3d() {
   const slider = document.getElementById('flyPos');
   if (document.activeElement !== slider) slider.value = String(Math.round((s / total) * 1000));
   const near = nearestSampleAt(s);
-  const aglFt = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
-  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${flLabel(planKm * 1000 * FT_PER_M)}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? ' · GPS' : ''}`;
+  const aglFt = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
+  const flying = v.flight && gpsAltKm != null;
+  const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : flLabel(flyKm * 1000 * FT_PER_M);
+  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
 }
 
 // Höhenprofil: Gelände entlang der Strecke (Zeitstufe), Plan-Höhe, rot wo das Gelände darüber liegt, und die Position
@@ -2899,7 +2983,8 @@ function cloudEnvelopes(sd, j) {
     const idx = lev.map((p, i) => i).filter(i => lev[i] <= band.pHi && lev[i] >= band.pLo)
       .sort((x, y) => lev[y] - lev[x]);            // vom Boden nach oben
     const flag = idx.map(i => {
-      const z = isaHeight(lev[i]), rh = sd.vals.RH[i][j];
+      const z = sd.gh && Number.isFinite(sd.gh[i][j]) ? sd.gh[i][j] : isaHeight(lev[i]);
+      const rh = sd.vals.RH[i][j];
       return { p: lev[i], z, rh, ok: Number.isFinite(rh) && z > terr + 30 && rh >= cpThreshold(lev[i]) };
     });
     let b = -1;
@@ -2915,7 +3000,7 @@ function cloudEnvelopes(sd, j) {
     } else {
       // Ohne Feuchte-Basis: Standard-Geometrie, nur wenn das Modell die Schicht bedeckt
       if (covModel === null || covModel < 0.3) continue;
-      base = isaHeight(CP_DEFAULT[band.name][0]); top = isaHeight(CP_DEFAULT[band.name][1]);
+      base = zOfP(sd, CP_DEFAULT[band.name][0], j); top = zOfP(sd, CP_DEFAULT[band.name][1], j);
     }
     base = Math.max(base, terr + 30); top = Math.max(top, base + 200);
     cov = covModel !== null ? covModel : (rhCov !== null ? rhCov : 0);
@@ -3596,6 +3681,32 @@ function drawSection(opts = {}) {
     ctx.restore();
   }
 
+  // 0-Grad-Grenze (Frostgrenze, m MSL) direkt aus dem Modell (HZEROCL): wichtig für Vereisung
+  if (sd.zero) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120,220,255,0.92)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    let pen = false, firstX = null, firstY = null;
+    for (let j = 0; j < N; j++) {
+      const v = sd.zero[j];
+      if (Number.isFinite(v) && v > sd.terrain[j] && v <= topRealM()) {
+        const x = xOf(samples[j].s), y = yOf(v);
+        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        if (firstX === null) { firstX = x; firstY = y; }
+        pen = true;
+      } else pen = false;
+    }
+    ctx.stroke();
+    if (firstX !== null) {
+      ctx.fillStyle = 'rgba(150,230,255,0.98)';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('0 °C', firstX + 3, firstY - 4);
+    }
+    ctx.restore();
+  }
+
   // Windbarben (nur Ebene Wind): Richtung, aus der der Wind kommt, und Staerke
   if (layer === 'wind') {
     const hg = getHg(sd);
@@ -3925,6 +4036,7 @@ function renderLegend(sd) {
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: Dichte aus dem Bedeckungsgrad des Modells (tief, mittel, hoch). Tiefe Wolken dicht mit grauer Unterseite, hohe (Cirrus) dünn und durchsichtig'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der untersten Wolkenschicht über dem Meeresspiegel'));
+  if (sd.zero) rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #78dcff"></i>', '0 °C-Grenze (durchgezogene Linie): Frostgrenze direkt aus dem Modell (HZEROCL). Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
   if (sd.soar) {
     rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken über Gelände; ohne Sichtweite und Niederschlag)
       <table class="fcat">
@@ -3956,6 +4068,12 @@ function renderLegend(sd) {
     rows.push(row('<i style="background:#ff8c3c"></i>', 'Steigen (rot/gelb)'));
     rows.push(row('<i style="background:#3c8cff"></i>', 'Sinken (blau)'));
     if (L === 'hang') rows.push(row('<i class="terr"></i>', 'Bis 1000 m über Gelände, Schätzung'));
+  }
+  if (['wind', 'cloud', 'icing', 'shear'].includes(L)) {
+    const hBasis = sd.gh
+      ? 'Höhen aus den echten geopotentiellen Modellhöhen.'
+      : 'Höhen nach Standardatmosphäre (ISA); die wahre Höhe kann um 100–300 m abweichen.';
+    rows.push(row('', `Grundlage: Druckflächen des Modells, nur alle 3 h – Zwischenzeiten genähert. ${hBasis} Horizontal auf ca. 11 km vergröbert.`));
   }
   el.legend.innerHTML = `<h3>Legende</h3>${rows.join('')}`;
 }
@@ -4514,6 +4632,19 @@ function onFix(pos) {
   if (state.route) drawSection();
 }
 
+// Flugmodus: Synthetic Vision folgt der GPS-Position und der echten GPS-Höhe
+function setFlightMode(on) {
+  const v = view3d, cb = document.getElementById('flySV');
+  if (on) {
+    if (!v.flight) v.svBeforeFlight = v.sv;
+    v.flight = true; v.sv = true;
+  } else {
+    v.flight = false;
+    if (v.svBeforeFlight !== null) { v.sv = v.svBeforeFlight; v.svBeforeFlight = null; }
+  }
+  if (cb) cb.checked = v.sv;
+}
+
 function toggleGps() {
   if (state.gpsWatch !== null) {
     navigator.geolocation.clearWatch(state.gpsWatch);
@@ -4522,13 +4653,20 @@ function toggleGps() {
     state.posCentered = false;
     el.gps.textContent = 'GPS an';
     el.gps.classList.remove('on');
+    setFlightMode(false);
     drawGpsOnMap();
     if (state.route) drawSection();
     return;
   }
   if (!navigator.geolocation) { setStatus('Dieser Browser hat keine Standortfunktion.', true); return; }
-  el.gps.textContent = 'GPS aus';
+  el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
+  setFlightMode(true);
+  setStatus(state.route
+    ? 'Flugmodus: Synthetic Vision folgt deiner GPS-Position und echten GPS-Höhe. Wolken und Wetter lassen sich in der 3D-Leiste ein-/ausblenden.'
+    : 'GPS an. Für den Flugmodus (Synthetic Vision) bitte eine Route eingeben.');
+  const sv = document.getElementById('view3d');
+  if (sv && state.route) sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
   state.gpsWatch = navigator.geolocation.watchPosition(
     onFix,
     (err) => setStatus(`GPS-Fehler: ${err.message}`, true),
@@ -4575,11 +4713,31 @@ function toggleRainPlay() {
   rainTimer = setInterval(() => setStep(nextVisibleStep()), 1200);
 }
 
+/* ---------- Aktualität / Veralterung ---------- */
+// ICON-D2 läuft alle 3 h. Ein Lauf, der älter als ~9 h ist, gilt als veraltet.
+const RUN_WARN_H = 9;
+function updateStaleWarn() {
+  const box = document.getElementById('staleWarn');
+  if (!box) return;
+  const m = state.manifest;
+  const msgs = [];
+  if (!navigator.onLine) msgs.push('Offline – es werden keine neuen Daten geladen.');
+  if (m) {
+    const ageH = (Date.now() - Date.parse(m.run_iso)) / 3600e3;
+    if (ageH >= RUN_WARN_H) msgs.push(`Datenstand alt: Modelllauf vor ${Math.round(ageH)} h (${m.run}). Mit „Daten“ neu laden und amtliches Briefing nutzen.`);
+    const lastValid = Date.parse(m.run_iso) + m.steps_h[m.steps_h.length - 1] * 3600e3;
+    if (lastValid < Date.now()) msgs.push('Alle Vorhersagezeitpunkte liegen in der Vergangenheit – Daten dringend aktualisieren.');
+  }
+  box.hidden = msgs.length === 0;
+  box.textContent = msgs.length ? '⚠ ' + msgs.join(' ') : '';
+}
+
 /* ---------- Automatische Datenprüfung ---------- */
 // Prüft alle 10 min (und bei Rückkehr in den Tab), ob ein neuerer Lauf da ist; dann werden
 // Zeitleiste und Querschnitt ohne Neuladen aktualisiert.
 const DATA_CHECK_MS = 10 * 60e3;
 async function checkDataUpdate() {
+  updateStaleWarn();
   if (!navigator.onLine || !state.manifest) return;
   try {
     const entry = await refreshPack(false);
@@ -4608,6 +4766,7 @@ async function loadData(force = false) {
     const stamp = document.getElementById('dataStamp');
     if (stamp) stamp.textContent = `Stand Lauf ${state.manifest.run}${loaded.replace(' · zuletzt aktualisiert', ' · geladen')}`;
     setStatus(`Datenstand: Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}${online}`);
+    updateStaleWarn();
     if (state.route) { drawRouteOnMap(); drawSection(); }
   } catch (e) {
     setStatus(e.message, true);
@@ -4837,7 +4996,8 @@ function init() {
   });
   setInterval(checkDataUpdate, DATA_CHECK_MS);
   // Zeit-Buttons mitführen: vergangene Stunden fallen weg, links bleibt die aktuellste Zeit
-  setInterval(() => { if (state.manifest) fillSteps(); }, 5 * 60e3);
+  setInterval(() => { if (state.manifest) fillSteps(); updateStaleWarn(); }, 5 * 60e3);
+  window.addEventListener('offline', updateStaleWarn);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkDataUpdate(); if (state.manifest) fillSteps(); } });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });

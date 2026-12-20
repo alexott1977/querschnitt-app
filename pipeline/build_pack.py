@@ -50,15 +50,17 @@ except ImportError:
 BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 USER_AGENT = "querschnitt-offline-build/0.1"
-FORMAT = "querschnitt-pack/4"
+FORMAT = "querschnitt-pack/5"
 
 # Kartenausschnitt: Alpen plus Rand
 LAT0, LAT1 = 43.0, 49.0
 LON0, LON1 = 4.0, 18.0
 
 # Motorflug: Felder auf Druckflaechen. (interner Name, Ordnername bei DWD)
-PRESSURE_VARS = [("U", "U"), ("V", "V"), ("T", "T"), ("RH", "RELHUM")]
-PRESSURE_UNITS = {"U": "m/s", "V": "m/s", "T": "K", "RH": "%"}
+# GH: aus FI (Geopotential, m^2/s^2) -> geopotentielle Hoehe (m); echte Hoehe der Druckflaeche
+PRESSURE_VARS = [("U", "U"), ("V", "V"), ("T", "T"), ("RH", "RELHUM"), ("GH", "FI")]
+PRESSURE_UNITS = {"U": "m/s", "V": "m/s", "T": "K", "RH": "%", "GH": "m"}
+G0 = 9.80665  # Normfallbeschleunigung: FI / G0 = geopotentielle Hoehe
 DEFAULT_LEVELS = [100000, 95000, 85000, 70000, 50000, 40000, 30000, 25000]  # Pa
 HANG_LEVELS = [85000, 70000]  # Wind fuer Hangaufwind (ca. 1,5 km und 3 km MSL)
 
@@ -79,7 +81,8 @@ DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf (Druckflaechen, Wind
 # Stuendliche Bodenfelder: Wolkenschichten (tief, mittel, hoch) und Niederschlag als Stundenmenge
 HOURLY_STEPS = list(range(0, 19))
 HOURLY_VARS = [("CLCL", "CLCL", "%"), ("CLCM", "CLCM", "%"), ("CLCH", "CLCH", "%"),
-               ("RR", "TOT_PREC", "mm/h")]  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
+               ("RR", "TOT_PREC", "mm/h"),  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
+               ("HZERO", "HZEROCL", "m")]   # Hoehe der 0-Grad-Grenze (Frostgrenze) ueber MSL
 DEFAULT_STEP_DEG = 0.1    # grobes Gitter, ca. 11 km
 FINE_STEP_DEG = 0.025     # feines Gitter fuer Gelaende und Hangaufwind, ca. 2,8 km
 
@@ -360,6 +363,8 @@ def build(args: argparse.Namespace) -> None:
             for name, dwd_var in PRESSURE_VARS:
                 for level in levels:
                     values = native(level_url(dwd_var, run, level, step))
+                    if name == "GH":
+                        values = values / G0  # Geopotential (m^2/s^2) -> geopotentielle Hoehe (m)
                     if name in ("U", "V") and level in HANG_LEVELS:
                         wind_native[(name, level)] = values
                     add(name, f"{name}|{step}|{level}", step, level,
