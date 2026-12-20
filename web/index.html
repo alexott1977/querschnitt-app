@@ -103,6 +103,7 @@
     .flyctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
     .flyctl input[type=range] { flex: 1 1 180px; }
     .flyhint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+    .cloudsrc { font-size: 12px; color: #8aa0c0; white-space: nowrap; }
     .posdot { background: none; border: 0; }
     .posdot-in { width: 16px; height: 16px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; box-sizing: border-box; cursor: grab; }
     .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
@@ -289,6 +290,7 @@
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
+      <span id="cloudSrc" class="cloudsrc"></span>
     </div>
     <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
@@ -297,7 +299,7 @@
   <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Live-Bewölkung (tief/mittel/hoch): ICON-D2 über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -994,9 +996,67 @@ function runRoute() {
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
     loadAirspaces();
     loadNavaids();
+    loadLiveClouds().catch(() => {});   // frische ICON-D2-Wolken (online), sonst Paket
   } catch (e) {
     setStatus(e.message, true);
   }
+}
+
+// Frische ICON-D2-Bewölkung (RUC, stündlich) von Open-Meteo. Ersetzt online die Paket-Werte
+// (tief/mittel/hoch) in stepData; offline bleibt es beim Paket. Kostenlos, ohne Schlüssel, mit CORS.
+const LIVE_CLOUD_URL = 'https://api.open-meteo.com/v1/dwd-icon';
+const LIVE_CLOUD_TTL = 20 * 60e3;   // Live-Daten höchstens 20 min wiederverwenden (RUC läuft stündlich)
+async function loadLiveClouds() {
+  if (!navigator.onLine || !state.route || !state.manifest) return;
+  const route = state.route, lc0 = state.liveClouds;
+  if (lc0 && lc0.routeRef === route && Date.now() - lc0.fetchedAt < LIVE_CLOUD_TTL) return;
+  const samples = route.samples, total = route.length;
+  const NP = Math.min(24, Math.max(6, Math.round(total / 12) + 1));
+  const pts = [];
+  for (let k = 0; k < NP; k++) {
+    const s = (k / (NP - 1)) * total;
+    let j = 0, best = Infinity;
+    for (let i = 0; i < samples.length; i++) { const d = Math.abs(samples[i].s - s); if (d < best) { best = d; j = i; } }
+    pts.push({ s, lat: samples[j].lat, lon: samples[j].lon });
+  }
+  const lat = pts.map((p) => p.lat.toFixed(3)).join(',');
+  const lon = pts.map((p) => p.lon.toFixed(3)).join(',');
+  const url = `${LIVE_CLOUD_URL}?latitude=${lat}&longitude=${lon}`
+    + '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high'
+    + '&models=icon_d2&timezone=UTC&forecast_days=2';
+  let data;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    data = await r.json();
+  } catch (e) { console.warn('Live-Wolken (ICON-D2):', e.message); return; }
+  if (!Array.isArray(data)) data = [data];
+  if (!data[0] || !data[0].hourly || !data[0].hourly.time) return;
+  const lcpts = [];
+  for (let k = 0; k < data.length && k < pts.length; k++) {
+    const h = data[k] && data[k].hourly;
+    if (!h) continue;
+    lcpts.push({ s: pts[k].s, low: h.cloud_cover_low, mid: h.cloud_cover_mid, high: h.cloud_cover_high, tot: h.cloud_cover });
+  }
+  if (lcpts.length < 2) return;
+  const timeMs = data[0].hourly.time.map((t) => Date.parse(t + 'Z'));
+  state.liveClouds = { fetchedAt: Date.now(), routeRef: route, source: 'ICON-D2', pts: lcpts, timeMs };
+  state.stepCache.clear();
+  if (state.route) { drawSection(); if (view3d.THREE) update3d(); }
+}
+// Bewölkung (%) an Streckenstelle s (km) zur Live-Zeit ti, linear zwischen den Abfragepunkten
+function liveCloudAt(lc, key, ti, s) {
+  const pts = lc.pts;
+  let a = 0;
+  while (a < pts.length - 1 && pts[a + 1].s <= s) a++;
+  const b = Math.min(pts.length - 1, a + 1);
+  const va = pts[a][key] ? pts[a][key][ti] : NaN, vb = pts[b][key] ? pts[b][key][ti] : NaN;
+  if (!Number.isFinite(va) && !Number.isFinite(vb)) return NaN;
+  if (!Number.isFinite(va)) return vb;
+  if (!Number.isFinite(vb)) return va;
+  const span = pts[b].s - pts[a].s;
+  const f = span > 1e-6 ? clamp((s - pts[a].s) / span, 0, 1) : 0;
+  return va + (vb - va) * f;
 }
 
 function renderChips() {
@@ -1109,6 +1169,20 @@ function stepData(stepIdx) {
   const layerArr = (k) => (state.index.has(`${k}|${step}|-`) ? field(`${k}|${step}|-`) : null);
   const lay = (arr) => (arr ? Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC)) : null);
   const layers = { low: lay(layerArr('CLCL')), mid: lay(layerArr('CLCM')), high: lay(layerArr('CLCH')) };
+  // Online: frische ICON-D2-RUC-Bewölkung (Open-Meteo) ersetzt die Paket-Werte, wenn die Zeit passt
+  let cloudSrc = null;
+  const lc = state.liveClouds;
+  if (lc && navigator.onLine && lc.timeMs && lc.timeMs.length) {
+    const tMs = Date.parse(m.run_iso) + step * 3600e3;
+    let ti = 0, bestT = Infinity;
+    for (let i = 0; i < lc.timeMs.length; i++) { const d = Math.abs(lc.timeMs[i] - tMs); if (d < bestT) { bestT = d; ti = i; } }
+    if (bestT <= 90 * 60e3) {
+      layers.low = Float64Array.from(samples, (p) => liveCloudAt(lc, 'low', ti, p.s));
+      layers.mid = Float64Array.from(samples, (p) => liveCloudAt(lc, 'mid', ti, p.s));
+      layers.high = Float64Array.from(samples, (p) => liveCloudAt(lc, 'high', ti, p.s));
+      cloudSrc = { live: true, at: lc.fetchedAt };
+    }
+  }
   const rainArr = layerArr('RR');
   const rain = lay(rainArr);
   // 0-Grad-Grenze (Frostgrenze, m MSL) direkt aus dem Modell (HZEROCL), stündlich. Nur plausible Werte.
@@ -1117,7 +1191,7 @@ function stepData(stepIdx) {
     const z = sampleGrid(zeroArr, p.lat, p.lon, gC);
     return Number.isFinite(z) && z > 0 && z < 6500 ? z : NaN;
   }) : null;
-  sd = { step, pstep, N, terrain, vals, gh, zero, hang, soar, wx, layers, rain, hg: null, valCache: new Map() };
+  sd = { step, pstep, N, terrain, vals, gh, zero, hang, soar, wx, layers, rain, cloudSrc, hg: null, valCache: new Map() };
   state.stepCache.set(stepIdx, sd);
   return sd;
 }
@@ -3619,6 +3693,12 @@ function drawSection(opts = {}) {
   const layer = state.layer;
   const mode = el.mode.value;
   const sd = stepData(state.stepIdx);
+  const csEl = document.getElementById('cloudSrc');
+  if (csEl) {
+    csEl.textContent = (sd.cloudSrc && sd.cloudSrc.live)
+      ? 'Wolken: ICON-D2 live · Stand ' + new Date(sd.cloudSrc.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+      : '';
+  }
   const N = sd.N;
   const samples = state.route.samples;
   // Sichtfenster auf der Strecke (km); ohne Zoom ist es die ganze Strecke
@@ -5344,7 +5424,7 @@ function init() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => drawSection());
   }).observe(el.chart);
-  window.addEventListener('online', () => loadData(false));
+  window.addEventListener('online', () => { loadData(false); loadLiveClouds().catch(() => {}); });
   document.getElementById('playRain').addEventListener('click', toggleRainPlay);
   // Zeitstrahl am Querschnitt: Schieben wählt den Zeitpunkt, Abspielen animiert Querschnitt, Karte und 3D
   document.getElementById('timeSlider').addEventListener('input', (e) => { stopTimePlay(); setStep(+e.target.value); });
@@ -5359,7 +5439,7 @@ function init() {
   });
   setInterval(checkDataUpdate, DATA_CHECK_MS);
   // Zeit-Buttons mitführen: vergangene Stunden fallen weg, links bleibt die aktuellste Zeit
-  setInterval(() => { if (state.manifest) fillSteps(); updateStaleWarn(); }, 5 * 60e3);
+  setInterval(() => { if (state.manifest) fillSteps(); updateStaleWarn(); loadLiveClouds().catch(() => {}); }, 5 * 60e3);
   window.addEventListener('offline', updateStaleWarn);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkDataUpdate(); if (state.manifest) fillSteps(); } });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
