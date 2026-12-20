@@ -2717,21 +2717,9 @@ function drawMark3d(T, planKm) {
   const gKm = v.groundAt(ll.lat, ll.lon);
   const top = planKm * V3_VEX;
   const gY = gKm * V3_VEX;
+  // Markierung ohne Säule/Bodenscheibe: nur die Ortsnamen am Fuß (unten als Labels).
+  // top/gY bleiben für die Höhenbezüge der Labels erhalten.
   const group = new T.Group();
-  // In der Übersicht (ca. 225 km breit) dicker, damit die Säule sichtbar bleibt
-  const r = v.over ? 1.2 : 0.05;
-  const pole = new T.Mesh(
-    new T.CylinderGeometry(r, r, Math.max(0.01, top - gY), 8),
-    new T.MeshBasicMaterial({ color: 0x00e5ff })
-  );
-  pole.position.set(p.x, (top + gY) / 2, p.z);
-  group.add(pole);
-  const disc = new T.Mesh(
-    new T.CylinderGeometry(v.over ? 3 : 0.35, v.over ? 3 : 0.35, 0.02, 24),
-    new T.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.8, depthWrite: false })
-  );
-  disc.position.set(p.x, gY + 0.01, p.z);
-  group.add(disc);
   v.scene.add(group);
   v.markGroup = group;
 
