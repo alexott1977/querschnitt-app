@@ -50,6 +50,14 @@ except ImportError:
 
 BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+FREQ_URL = "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv"
+# Anzeige-Reihenfolge der Sprechfunk-Frequenzen (VFR/GA); Rohtyp -> (Rang, Anzeigekürzel)
+FREQ_RANK = {
+    "TWR": (0, "TWR"), "AFIS": (1, "AFIS"), "INFORMATION": (2, "INFO"), "INFO": (2, "INFO"),
+    "A/D": (3, "A/D"), "CTAF": (4, "CTAF"), "RDO": (5, "RADIO"), "RADIO": (5, "RADIO"),
+    "UNIC": (6, "UNICOM"), "UNICOM": (6, "UNICOM"), "APP": (7, "APP"), "GND": (8, "GND"),
+    "ATIS": (9, "ATIS"),
+}
 USER_AGENT = "querschnitt-offline-build/0.1"
 FORMAT = "querschnitt-pack/5"
 
@@ -262,8 +270,41 @@ def heights_from_layers(w_layers: np.ndarray, z_layers: np.ndarray, hsurf: np.nd
     return out
 
 
+def load_frequencies() -> dict:
+    """airport_ident -> Liste "TYP FREQ" (Sprechfunk, nach Relevanz sortiert, max 3)."""
+    try:
+        text = get(FREQ_URL).content.decode("utf-8", errors="replace")
+    except Exception as e:  # ohne Frequenzen weiterbauen
+        log(f"Frequenzen uebersprungen: {type(e).__name__}: {e}")
+        return {}
+    by_ap: dict[str, list] = {}
+    for row in csv.DictReader(io.StringIO(text)):
+        ident = (row.get("airport_ident") or "").strip().upper()
+        ftype = (row.get("type") or "").strip().upper()
+        fmhz = (row.get("frequency_mhz") or "").strip()
+        rank = FREQ_RANK.get(ftype)
+        if not ident or not fmhz or rank is None:
+            continue
+        by_ap.setdefault(ident, []).append((rank[0], rank[1], fmhz))
+    out = {}
+    for ident, lst in by_ap.items():
+        lst.sort(key=lambda t: t[0])
+        seen, items = set(), []
+        for _, label, fm in lst:
+            key = (label, fm)
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(f"{label} {fm}")
+            if len(items) >= 3:
+                break
+        out[ident] = items
+    return out
+
+
 def build_airports() -> list[dict]:
     text = get(AIRPORTS_URL).content.decode("utf-8", errors="replace")
+    freqs = load_frequencies()
     out = []
     for row in csv.DictReader(io.StringIO(text)):
         try:
@@ -278,16 +319,23 @@ def build_airports() -> list[dict]:
         code = (row.get("gps_code") or row.get("ident") or "").strip().upper()
         if not code:
             continue
+        ident = (row.get("ident") or "").strip().upper()
         elev = row.get("elevation_ft")
-        out.append({
+        entry = {
             "code": code,
             "name": row.get("name", ""),
             "lat": round(lat, 5),
             "lon": round(lon, 5),
             "elev_ft": int(float(elev)) if elev else None,
             "type": row.get("type", ""),
-        })
+        }
+        fq = freqs.get(ident) or freqs.get(code)
+        if fq:
+            entry["freqs"] = fq
+        out.append(entry)
     out.sort(key=lambda a: a["code"])
+    n_freq = sum(1 for a in out if a.get("freqs"))
+    log(f"Flugplatz-Frequenzen: {n_freq}/{len(out)}")
     return out
 
 

@@ -2261,8 +2261,14 @@ function buildLabels() {
     .filter((a) => AIRPORT_TYPES.has(a.type) && near(a.lat, a.lon))
     .sort((a, b) => (AP_RANK[a.type] ?? 3) - (AP_RANK[b.type] ?? 3))
     .slice(0, LABEL_MAX_AP);
-  // ICAO-Kürzel, sonst der Name (z. B. Segelfluggelände ohne Kürzel)
-  for (const a of aps) add('ap', /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code), a.lat, a.lon);
+  // ICAO-Kürzel (sonst Name) plus wichtigste Frequenz, falls vorhanden
+  for (const a of aps) add('ap', apLabelText(a), a.lat, a.lon);
+}
+
+// Flugplatz-Beschriftung: ICAO (oder Name) und – falls vorhanden – die wichtigste Frequenz
+function apLabelText(a) {
+  const code = /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code);
+  return (a.freqs && a.freqs.length) ? `${code} · ${a.freqs[0]}` : code;
 }
 
 // Kartenklick-Position in der 3D-Ansicht: Säule vom Gelände bis zur Plan-Höhe, Bodenscheibe,
@@ -2324,7 +2330,7 @@ function drawMark3d(T, planKm) {
   near.sort((a, b) => a.d - b.d);
   const items = [];
   for (const n of near.slice(0, MARK_MAX_NAMES)) {
-    const name = n.kind === 'ap' ? (/^[A-Z]{4}$/.test(n.c.code) ? n.c.code : (n.c.name || n.c.code)) : n.c.name;
+    const name = n.kind === 'ap' ? apLabelText(n.c) : n.c.name;
     items.push(add(n.kind === 'ap' ? 'ap' : 'city', name, n.c.lat, n.c.lon, v.groundAt(n.c.lat, n.c.lon)));
   }
   // Positionsname zuerst in der Liste: hat bei überlappenden Namen Vorrang
@@ -3180,26 +3186,35 @@ function buildCloudPoints(T, sd) {
     for (const e of cloudEnvelopes(sd, j)) {
       if (e.cov < 0.05) continue;
       const cov = e.cov, thick = Math.max(200, e.top - e.base);
-      if (e.kind === 'cu' || e.kind === 'st') {
-        // Cumulus: Lappen mit flacher Basis; Stratus: flache Decke über die Breite
-        const W = e.kind === 'st' ? 6 : 2.4;
-        const n = Math.round(2 + cov * (e.kind === 'st' ? 4 : 3));
-        const lv = e.kind === 'cu' ? 2 : 1;
-        for (let q = 0; q < n; q++) {
-          for (let k = 0; k < lv; k++) {
-            const h = hash2(j * 7 + q, k, 71);
-            const hz = lv === 1 ? 0 : k / (lv - 1);
-            const across = e.kind === 'st'
-              ? ((q / Math.max(1, n - 1)) - 0.5) * 2 * W + (h - 0.5) * 1.2
-              : (q - (n - 1) / 2) * 1.0 + (h - 0.5) * 0.6;
-            const along = (hash2(j, q + 13 * k, 73) - 0.5) * 1.5;
-            const size = e.kind === 'st' ? 2.2 + 1.0 * h : 1.2 + 1.5 * h;   // mehr Größenvariation
-            const zB = e.base + (e.kind === 'cu' ? thick * (0.04 + 0.5 * hz * (0.5 + 0.5 * h)) : 0);
-            const t = 0.88 + 0.12 * hash2(j * 7 + q, k + 5, 51);           // leichte Helligkeitsvariation je Wolke
-            const col = e.kind === 'st' ? ST : [t, t, Math.min(1, t * 1.02)];
-            push(a.x + ux * along + px * across, yAt(zB, size), a.z + uz * along + pz * across,
-              col, size, e.kind === 'st' ? 0.25 + 0.4 * cov : 0.5 + 0.45 * cov, (h - 0.5) * 0.9);
-          }
+      if (e.kind === 'cu') {
+        // Cumulus: Haufen aus vielen überlappenden Lappen – unten breit, oben schmaler
+        // (Blumenkohl), flache Basis. Mehr Lappen + Größen-/Lagestreuung = Volumen statt Wattebausch.
+        const puffs = Math.round(7 + cov * 16);
+        const widthKm = 1.3 + 2.2 * cov;              // halbe Haufenbreite quer zur Strecke
+        for (let q = 0; q < puffs; q++) {
+          const h1 = hash2(j * 7 + q, 1, 71), h2 = hash2(j * 7 + q, 2, 73);
+          const h3 = hash2(j * 7 + q, 3, 77), h4 = hash2(j * 7 + q, 4, 79);
+          const frac = h1 * h1;                        // mehr Lappen unten (Blumenkohl wächst von unten)
+          const taper = 1 - 0.72 * frac;               // oben schmaler
+          const across = (h2 - 0.5) * 2 * widthKm * taper;
+          const along = (h3 - 0.5) * 2.4 * taper;
+          const size = (1.1 + 1.7 * h4) * (0.75 + 0.45 * (1 - frac)); // unten größere Ballen
+          const zB = e.base + frac * thick;
+          const shade = 0.80 + 0.20 * frac;            // sonnige Kuppen heller, Basis etwas dunkler/bläulich
+          const col = [shade, shade, Math.min(1, shade * 1.04)];
+          push(a.x + ux * along + px * across, yAt(zB, size), a.z + uz * along + pz * across,
+            col, size, 0.5 + 0.42 * cov, (h2 - 0.5) * 1.3);
+        }
+      } else if (e.kind === 'st') {
+        // Stratus: dichte, flache Decke über die ganze Breite, leicht gewellt
+        const W = 7, puffs = Math.round(5 + cov * 9);
+        for (let q = 0; q < puffs; q++) {
+          const h = hash2(j * 7 + q, 0, 61), h2 = hash2(j * 7 + q, 1, 63), h3 = hash2(j * 7 + q, 2, 67);
+          const across = ((q / Math.max(1, puffs - 1)) - 0.5) * 2 * W + (h - 0.5) * 2.2;
+          const along = (h2 - 0.5) * 2.4;
+          const size = 2.4 + 1.3 * h3;
+          push(a.x + ux * along + px * across, yAt(e.base + thick * 0.3 * h, size), a.z + uz * along + pz * across,
+            ST, size, 0.26 + 0.4 * cov, (h - 0.5) * 0.6);
         }
       } else if (e.kind === 'ac') {
         // Altocumulus: viele kleine, hellgraue Schäfchen in einer flachen Schicht
