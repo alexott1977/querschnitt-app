@@ -5551,6 +5551,38 @@ function scheduleTilt() {
     view3d.tiltRaf = requestAnimationFrame(() => { view3d.tiltRaf = 0; update3d({ light: true }); });
   }
 }
+// Kompasskurs stabil bestimmen. Problem am Horizont (beta≈90°): der rohe alpha-Wert springt dort
+// um 180° (Gimbal-Lock) und würde die mitdrehende Ansicht herumreißen. Lösung:
+//  - Android (absoluter alpha): Kurs aus der Geräte-Rotationsmatrix (Rückkamera-Richtung) ableiten –
+//    das ist branch-invariant und springt nicht.
+//  - iOS (webkitCompassHeading): bereits nordbezogen und meist stabil.
+//  - Zusätzlich plötzliche ~180°-Sprünge generell verwerfen (setHeading).
+const _norm360 = (h) => ((h % 360) + 360) % 360;
+function matrixHeading(alpha, beta, gamma) {
+  const D2R = Math.PI / 180;
+  const cA = Math.cos(alpha * D2R), sA = Math.sin(alpha * D2R);
+  const cB = Math.cos(beta * D2R), sB = Math.sin(beta * D2R);
+  const cG = Math.cos(gamma * D2R), sG = Math.sin(gamma * D2R);
+  // Rückkamera-Richtung (−z des Geräts) im Weltsystem (X=Ost, Y=Nord, Z=oben), W3C-Rotationsmatrix
+  const east = -(cA * sG + cG * sA * sB);
+  const north = -(sA * sG - cA * cG * sB);
+  return _norm360(Math.atan2(east, north) / D2R);
+}
+function headingFromEvent(e) {
+  if (e.absolute && Number.isFinite(e.alpha)) return matrixHeading(e.alpha, e.beta || 0, e.gamma || 0);
+  if (Number.isFinite(e.webkitCompassHeading)) return e.webkitCompassHeading;
+  if (Number.isFinite(e.alpha)) return matrixHeading(e.alpha, e.beta || 0, e.gamma || 0);
+  return NaN;
+}
+function setHeading(h) {
+  if (!Number.isFinite(h)) return;
+  h = _norm360(h);
+  const cur = state.tilt.heading;
+  if (!Number.isFinite(cur)) { state.tilt.heading = h; return; }
+  const d = ((h - cur + 540) % 360) - 180;        // kürzeste Differenz, −180..180
+  if (Math.abs(d) > 150) return;                   // plötzlicher ~180°-Sprung (Gimbal-Artefakt): verwerfen
+  state.tilt.heading = _norm360(cur + 0.5 * d);    // leichte Glättung gegen Zittern
+}
 function onTilt(e) {
   if (e.beta == null && e.gamma == null) return;
   const a = tiltAnglesFrom(e);
@@ -5558,15 +5590,11 @@ function onTilt(e) {
   state.tilt.roll = clamp(a.roll - (state.tilt.refRoll || 0), -80, 80);
   state.tilt.pitch = clamp(a.pitch - (state.tilt.refPitch || 0), -45, 45);
   state.tilt.active = true;
-  // Kompass: iOS liefert webkitCompassHeading, viele Android-Geräte den absoluten alpha-Wert
-  if (Number.isFinite(e.webkitCompassHeading)) state.tilt.heading = e.webkitCompassHeading;
-  else if (e.absolute && Number.isFinite(e.alpha)) state.tilt.heading = (360 - e.alpha) % 360;
+  setHeading(headingFromEvent(e));
   scheduleTilt();
 }
 function onHeading(e) {   // deviceorientationabsolute (Android): nur der Kompasskurs
-  if (Number.isFinite(e.webkitCompassHeading)) state.tilt.heading = e.webkitCompassHeading;
-  else if (Number.isFinite(e.alpha)) state.tilt.heading = (360 - e.alpha) % 360;
-  else return;
+  setHeading(headingFromEvent(e));
   scheduleTilt();
 }
 function calibrateTilt() {
