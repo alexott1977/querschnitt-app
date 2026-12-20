@@ -2084,12 +2084,15 @@ function drawGafor() {
       if (canRate) { info = gaforRateRoute(r); if (info && info.cat) { cat = info.cat; col = GAFOR_CAT_COL[cat]; dash = null; } }
       const poly = L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
         .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforuse">➜ Als Strecke übernehmen</button></div>`)
+        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforuse">➜ Als Strecke</button> <button type="button" class="gaforadd">+ Anhängen</button></div>`)
         .addTo(state.gaforLayer);
       poly.on('popupopen', (ev) => {
         const el2 = ev.popup.getElement();
-        const btn = el2 && el2.querySelector('.gaforuse');
-        if (btn) btn.addEventListener('click', () => loadGaforRoute(r), { once: true });
+        if (!el2) return;
+        const bUse = el2.querySelector('.gaforuse');
+        const bAdd = el2.querySelector('.gaforadd');
+        if (bUse) bUse.addEventListener('click', () => loadGaforRoute(r, false), { once: true });
+        if (bAdd) bAdd.addEventListener('click', () => loadGaforRoute(r, true), { once: true });
       });
     }
   }
@@ -2103,18 +2106,28 @@ function drawGafor() {
   }
 }
 
-// Eine GAFOR-Route als eigene Strecke übernehmen (aus dem Popup). Dichte Linien werden auf
-// höchstens 12 Wegpunkte ausgedünnt, damit Eingabefeld und Route übersichtlich bleiben.
-function loadGaforRoute(r) {
+// Eine GAFOR-Route aus dem Popup übernehmen. Dichte Linien werden auf höchstens 12 Wegpunkte
+// ausgedünnt. append=true hängt sie an die bestehende Route an (statt sie zu ersetzen),
+// damit sich mehrere GAFOR-Routen zu einer längeren Strecke verketten lassen.
+function loadGaforRoute(r, append) {
   if (!r || !Array.isArray(r.coords) || r.coords.length < 2) return;
   const pts = r.coords, MAXN = 12;
   let chosen;
   if (pts.length <= MAXN) chosen = pts;
   else { chosen = []; for (let k = 0; k < MAXN; k++) chosen.push(pts[Math.round(k * (pts.length - 1) / (MAXN - 1))]); }
-  const toks = chosen.map((c) => coordToken(c[0], c[1]));
+  let toks = chosen.map((c) => coordToken(c[0], c[1]));
+  if (append) {
+    const cur = tokenize(el.route.value).filter(Boolean);
+    if (cur.length) {
+      if (cur[cur.length - 1] === toks[0]) toks = toks.slice(1);   // doppelten Übergangspunkt vermeiden
+      toks = cur.concat(toks);
+    }
+  }
   if (state.map && state.map.closePopup) state.map.closePopup();
   setTokens(toks);
-  setStatus(`GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
+  setStatus(append
+    ? `GAFOR-Route „${r.name}“ angehängt (${toks.length} Punkte gesamt). Kein amtlicher GAFOR.`
+    : `GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
 }
 
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
