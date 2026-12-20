@@ -224,7 +224,8 @@
     <h4>Route &amp; Karte</h4>
     <ul>
       <li>Route: ICAO-Codes oder Koordinaten (z. B. „EDMG LIPB" oder „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
-      <li>Auf die <b>Routenlinie</b> tippen: Wegpunkt setzen. Auf die <b>Karte</b> tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich ziehen.</li>
+      <li><b>Route auf Karte zeichnen:</b> den Knopf antippen, dann nacheinander auf die Karte tippen – jeder Tipp hängt einen Wegpunkt an, Flugplätze lassen sich direkt antippen. „Letzter Punkt" macht rückgängig, „Leeren" beginnt neu, „Fertig" beendet.</li>
+      <li>Auf die <b>Routenlinie</b> tippen: Wegpunkt einfügen. Auf die <b>Karte</b> tippen (ohne Zeichnen): Stelle im Querschnitt markieren. Die Griffe lassen sich ziehen.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
     <h4>Querschnitt</h4>
@@ -265,11 +266,16 @@
     <input id="wpIn" class="wide" type="text" placeholder="Wegpunkt: 47.52N,11.20E oder ICAO" autocomplete="off" aria-label="Wegpunkt hinzufügen">
     <button id="wpAdd" type="button">+ Wegpunkt</button>
   </div>
+  <div class="row" id="drawRow">
+    <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
+    <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
+    <button id="drawClear" type="button" hidden>Leeren</button>
+  </div>
   <div class="chips" id="chips"></div>
 </header>
 
 <div id="map" role="region" aria-label="Karte"></div>
-<p class="maphint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
+<p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 <div id="radarCtl" class="radarctl" hidden>
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
   <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
@@ -434,6 +440,7 @@ const state = {
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
   tilt: { roll: 0, pitch: 0, active: false, listening: false },   // Lagesensor (Querneigung) des Geräts
+  drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
 
@@ -1964,6 +1971,7 @@ function routeBox() {
 
 // Lufträume, die die Route schneiden, mit den Stützpunkten darin (einmal je Route berechnet)
 function asRouteHits() {
+  if (!state.route) return [];
   if (state.asHits && state.asHitsRoute === state.route) return state.asHits;
   const sm = state.route.samples;
   const [minLat, maxLat, minLon, maxLon] = routeBox();
@@ -4721,6 +4729,7 @@ function initMap() {
   state.map.on('click', (e) => {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
+    if (state.drawMode) { appendWaypoint(e.latlng.lat, e.latlng.lng); return; }
     markCrossSection(e.latlng.lat, e.latlng.lng);
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
@@ -5020,7 +5029,66 @@ function drawAirports() {
 function addAirport(code) {
   const t = tokenize(el.route.value);
   if (t[t.length - 1] !== code) t.push(code);
-  setTokens(t);
+  if (state.drawMode) { state.noFit = true; setTokens(t); state.noFit = false; setStatus(`${code} angehängt. Weiter tippen; „Fertig" beendet das Zeichnen.`); }
+  else setTokens(t);
+}
+
+// --- Route direkt auf der Karte zeichnen (Klick hängt einen Wegpunkt an) ---
+function coordToken(lat, lon) {
+  const la = Math.abs(lat).toFixed(4) + (lat >= 0 ? 'N' : 'S');
+  const lo = Math.abs(lon).toFixed(4) + (lon >= 0 ? 'E' : 'W');
+  return `${la},${lo}`;
+}
+function drawDraftPoint(lat, lon) {
+  if (!state.map) return;
+  state.routeLayer.clearLayers();
+  L.circleMarker([lat, lon], { renderer: state.canvasRenderer, radius: 7, weight: 2, color: '#e040fb', fillColor: '#e040fb', fillOpacity: 0.55 }).addTo(state.routeLayer);
+}
+function appendWaypoint(lat, lon) {
+  const t = tokenize(el.route.value).filter(Boolean);
+  t.push(coordToken(lat, lon));
+  el.route.value = t.join(' ');
+  if (t.length < 2) {
+    state.tokens = t; drawDraftPoint(lat, lon);
+    setStatus('Erster Punkt gesetzt – tippe den nächsten Punkt für eine Route.');
+    return;
+  }
+  state.noFit = true; setTokens(t); state.noFit = false;
+  setStatus(`Wegpunkt ${t.length} gesetzt. Weiter tippen; „Fertig" beendet das Zeichnen.`);
+}
+function undoLastWaypoint() {
+  const t = tokenize(el.route.value).filter(Boolean);
+  if (!t.length) return;
+  t.pop();
+  el.route.value = t.join(' ');
+  if (t.length < 2) {
+    state.tokens = t; state.route = null;
+    if (state.routeLayer) state.routeLayer.clearLayers();
+    el.chips.innerHTML = '';
+    if (t.length === 1) { const p = parseToken(t[0]); if (p.kind === 'pt') drawDraftPoint(p.lat, p.lon); }
+    setStatus(t.length ? 'Ein Punkt übrig – tippe den nächsten.' : 'Route leer – tippe Punkte auf die Karte.');
+    return;
+  }
+  state.noFit = true; setTokens(t); state.noFit = false;
+}
+function clearDrawRoute() {
+  el.route.value = ''; state.tokens = []; state.route = null;
+  if (state.routeLayer) state.routeLayer.clearLayers();
+  el.chips.innerHTML = '';
+  setStatus('Route geleert – tippe nacheinander Punkte auf die Karte.');
+}
+function setDrawMode(on) {
+  state.drawMode = on;
+  const b = document.getElementById('drawBtn');
+  b.classList.toggle('on', on);
+  b.textContent = on ? '✓ Fertig' : '✏ Route auf Karte zeichnen';
+  document.getElementById('drawUndo').hidden = !on;
+  document.getElementById('drawClear').hidden = !on;
+  const mh = document.getElementById('mapHint');
+  if (mh) mh.textContent = on
+    ? 'Zeichnen aktiv: Auf die Karte tippen hängt einen Wegpunkt an; Flugplätze direkt antippen. „Letzter Punkt" macht rückgängig, „Leeren" beginnt neu.'
+    : 'Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.';
+  if (on) setStatus('Zeichnen aktiv: tippe Punkte auf die Karte.');
 }
 
 function drawRouteOnMap() {
@@ -5547,6 +5615,10 @@ function init() {
   document.getElementById('helpClose').addEventListener('click', () => showHelp(false));
   helpOv.addEventListener('click', (e) => { if (e.target === helpOv) showHelp(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpOv.hidden) showHelp(false); });
+  // Route auf der Karte zeichnen
+  document.getElementById('drawBtn').addEventListener('click', () => setDrawMode(!state.drawMode));
+  document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
+  document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
