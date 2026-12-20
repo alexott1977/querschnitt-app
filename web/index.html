@@ -5137,13 +5137,41 @@ function fillSteps() {
 }
 
 /* ---------- GPS ---------- */
+// Aktuelle Position auf die Strecke projizieren (nächster Stützpunkt): Streckenkilometer s + Index
+function projectToRouteS(lat, lon) {
+  const sm = state.route.samples;
+  let best = 0, bd = Infinity;
+  for (let j = 0; j < sm.length; j++) {
+    const d = haversineKm(lat, lon, sm[j].lat, sm[j].lon);
+    if (d < bd) { bd = d; best = j; }
+  }
+  return { s: sm[best].s, idx: best, offKm: bd };
+}
+// Flugmodus: aktiver Abschnitt = von der aktuellen Position bis zum nächsten Wegpunkt
+function setActiveLeg() {
+  if (!state.route || !state.pos) return;
+  const pr = projectToRouteS(state.pos.lat, state.pos.lon);
+  const total = state.route.length;
+  let nextS = total;
+  for (const w of state.route.waypoints) { if (w.s > pr.s + 0.2) { nextS = w.s; break; } }
+  const a = Math.max(0, pr.s - 1);
+  const b = clamp(Math.max(a + 5, nextS), a + 5, total);
+  setView(a, b);   // zeichnet den Querschnitt neu
+}
+
 function onFix(pos) {
   const c = pos.coords;
   state.pos = { lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, heading: c.heading, speed: c.speed };
   // Ein neuer GPS-Fix übernimmt die Position wieder
   if (view3d.posOverride) view3d.posOverride = false;
   drawGpsOnMap();
-  if (state.route) drawSection();
+  if (state.route) {
+    // Im Flugmodus den Ausschnitt auf Position→nächster Wegpunkt setzen (zeichnet den Querschnitt),
+    // sonst nur den Querschnitt aktualisieren
+    if (view3d.flight) setActiveLeg(); else drawSection();
+    // Synthetic Vision folgt dem GPS sofort (schneller Light-Pfad, ohne den teuren 2D-Querschnitt)
+    if (view3d.THREE && view3d.sv && !view3d.over) update3d({ light: true });
+  }
 }
 
 // Lagesensor des Geräts: Querneigung (Roll) für die Synthetic Vision.
@@ -5204,7 +5232,8 @@ function toggleGps() {
     el.gps.classList.remove('on');
     setFlightMode(false);
     drawGpsOnMap();
-    if (state.route) drawSection();
+    // Ausschnitt wieder auf die ganze Strecke
+    if (state.route) { setView(0, state.route.length); if (view3d.THREE) update3d(); }
     return;
   }
   if (!navigator.geolocation) { setStatus('Dieser Browser hat keine Standortfunktion.', true); return; }
