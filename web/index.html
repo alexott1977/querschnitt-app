@@ -292,7 +292,7 @@
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Wetter als Bänder entlang der Strecke, Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS), Höhe und Kurs aus dem GPS, die Querneigung aus dem Lagesensor des Geräts (Freigabe beim Einschalten; je nach Einbaulage kann sie abweichen – kein Ersatz für Bordinstrumente). GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -373,6 +373,7 @@ const state = {
   tokens: [], route: null,
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
+  tilt: { roll: 0, pitch: 0, active: false, listening: false },   // Lagesensor (Querneigung) des Geräts
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
 
@@ -2825,6 +2826,8 @@ function update3d(opts = {}) {
     v.camera.up.set(0, 1, 0);
     v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
     v.camera.lookAt(eye.x + tx * 2, flyKm * V3_VEX, eye.z + tz * 2);
+    // Querneigung aus dem Lagesensor: Kamera um die Blickachse rollen (echte Attitude-Darstellung)
+    if (state.tilt && state.tilt.active) v.camera.rotateZ((state.tilt.roll || 0) * Math.PI / 180);
   } else if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
@@ -2964,8 +2967,9 @@ function routeHeading(s) {
   return (Math.atan2(de, dn) * 180 / Math.PI + 360) % 360;
 }
 
-// Synthetic-Vision-Anzeigen: Horizont, Pitch-Leiter, Flugbahnmarker, Kurs oben, Fahrt links, Höhe rechts, Geländewarnung
-function drawHud3d(s, planKm, on) {
+// Synthetic-Vision-Anzeigen: Horizont, Pitch-Leiter, Querneigung, Flugbahnmarker, Kurs, Fahrt, Höhe, Geländewarnung
+// Fahrt/Kurs/Höhe kommen im Flugmodus aus den Gerätesensoren (GPS); die Querneigung aus dem Lagesensor.
+function drawHud3d(s, flyKm, on) {
   const v = view3d;
   if (!v.hud) return;
   v.hud.classList.toggle('on', !!on);
@@ -2974,43 +2978,66 @@ function drawHud3d(s, planKm, on) {
   const pxPerDeg = h / v.camera.fov; // vertikales Blickfeld ist v.camera.fov Grad
   const cx = w / 2, cy = h / 2;
   const GREEN = '#d9f5d0', AMBER = '#ffeb3b', RED = '#ff5252';
+  const useGps = v.flight && state.pos && state.gpsInfo && !v.posOverride;   // echte Sensorwerte vorhanden?
+  const roll = (state.tilt && state.tilt.active) ? (state.tilt.roll || 0) : 0;
   let o = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="system-ui, sans-serif">`;
-  // Horizont
-  o += `<line x1="0" y1="${cy}" x2="${w}" y2="${cy}" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5" opacity="0.7"/>`;
-  // Pitch-Leiter
+  // Horizont + Pitch-Leiter rollen mit der Querneigung mit (wie die 3D-Sicht)
+  const L = Math.hypot(w, h);
+  o += `<g transform="rotate(${roll.toFixed(1)} ${cx} ${cy})">`;
+  o += `<line x1="${(cx - L).toFixed(0)}" y1="${cy}" x2="${(cx + L).toFixed(0)}" y2="${cy}" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5" opacity="0.7"/>`;
   for (const deg of [-20, -10, 10, 20]) {
     const y = cy - deg * pxPerDeg, half = 34;
     o += `<line x1="${cx - half}" y1="${y}" x2="${cx + half}" y2="${y}" stroke="${GREEN}" stroke-width="1.5"/>`;
     o += `<text x="${cx + half + 6}" y="${y + 4}" fill="${GREEN}" font-size="11">${Math.abs(deg)}</text>`;
   }
-  // Flugbahnmarker (wo das Flugzeug hinfliegt)
+  o += `</g>`;
+  // Querneigungs-Skala (nur mit Lagesensor): feste Marken, Zeiger folgt dem Roll
+  if (state.tilt && state.tilt.active) {
+    const R = Math.min(w, h) * 0.40;
+    for (const d of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) {
+      const a = (-90 + d) * Math.PI / 180, r2 = R - (d % 30 === 0 ? 12 : 7);
+      o += `<line x1="${(cx + R * Math.cos(a)).toFixed(1)}" y1="${(cy + R * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy + r2 * Math.sin(a)).toFixed(1)}" stroke="#fff" stroke-width="${d === 0 ? 2 : 1.2}" opacity="0.85"/>`;
+    }
+    const pa = (-90 + roll) * Math.PI / 180, perp = pa + Math.PI / 2, s2 = 8;
+    const tipx = cx + (R - 16) * Math.cos(pa), tipy = cy + (R - 16) * Math.sin(pa);
+    const b1x = cx + R * Math.cos(pa) + s2 * Math.cos(perp), b1y = cy + R * Math.sin(pa) + s2 * Math.sin(perp);
+    const b2x = cx + R * Math.cos(pa) - s2 * Math.cos(perp), b2y = cy + R * Math.sin(pa) - s2 * Math.sin(perp);
+    o += `<polygon points="${tipx.toFixed(1)},${tipy.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="${AMBER}"/>`;
+    o += `<rect x="${cx - 30}" y="${(cy - R - 4).toFixed(0)}" width="60" height="20" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+    o += `<text x="${cx}" y="${(cy - R + 11).toFixed(0)}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${Math.round(Math.abs(roll))}° ${roll >= 0 ? 'R' : 'L'}</text>`;
+  }
+  // Flugbahnmarker / Flugzeugsymbol bleibt fest (Referenz)
   o += `<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${AMBER}" stroke-width="2"/>`;
   o += `<line x1="${cx - 22}" y1="${cy}" x2="${cx - 8}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
   o += `<line x1="${cx + 8}" y1="${cy}" x2="${cx + 22}" y2="${cy}" stroke="${AMBER}" stroke-width="2"/>`;
   o += `<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy - 16}" stroke="${AMBER}" stroke-width="2"/>`;
-  // Kurs oben
-  const hdg = Math.round(routeHeading(s));
+  // Kurs oben: GPS-Kurs über Grund im Flug, sonst Routenkurs
+  const hdg = Math.round((useGps && Number.isFinite(state.pos.heading)) ? state.pos.heading : routeHeading(s));
   o += `<rect x="${cx - 34}" y="6" width="68" height="24" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
   o += `<text x="${cx}" y="23" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${String(hdg).padStart(3, '0')}°</text>`;
-  // Fahrt links
-  const tas = Math.round(Number(el.tas.value) || 0);
-  o += `<rect x="6" y="${cy - 14}" width="66" height="28" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
-  o += `<text x="39" y="${cy + 5}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${tas} kt</text>`;
-  // Höhe rechts (Plan-Höhe) und Abstand über Gelände
-  const altFt = Math.round(planKm * 1000 * FT_PER_M);
+  // Fahrt links: GPS-Geschwindigkeit über Grund im Flug, sonst Plan-TAS
+  let kt, ktLbl;
+  if (useGps && Number.isFinite(state.pos.speed) && state.pos.speed >= 0) { kt = Math.round(state.pos.speed * KT_PER_MS); ktLbl = 'GS'; }
+  else { kt = Math.round(Number(el.tas.value) || 0); ktLbl = 'TAS'; }
+  o += `<rect x="6" y="${cy - 16}" width="72" height="32" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="42" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${kt} kt</text>`;
+  o += `<text x="42" y="${cy + 12}" text-anchor="middle" fill="${GREEN}" font-size="10">${ktLbl}</text>`;
+  // Höhe rechts: GPS-Höhe im Flug, sonst Plan-Höhe; plus Abstand über Gelände
+  const altFt = Math.round(flyKm * 1000 * FT_PER_M);
   const near = nearestSampleAt(s);
-  const agl = near ? (planKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
+  const agl = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   const low = Number.isFinite(agl) && agl < 500;
-  o += `<rect x="${w - 80}" y="${cy - 14}" width="74" height="28" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
-  o += `<text x="${w - 43}" y="${cy + 5}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${fmtInt(altFt)}</text>`;
+  o += `<rect x="${w - 84}" y="${cy - 16}" width="78" height="32" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
+  o += `<text x="${w - 45}" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${fmtInt(altFt)}</text>`;
+  o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${GREEN}" font-size="10">${useGps ? 'GPS ft' : 'ft'}</text>`;
   if (Number.isFinite(agl)) {
-    o += `<text x="${w - 43}" y="${cy + 26}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
+    o += `<text x="${w - 45}" y="${cy + 29}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
   }
-  // Geländewarnung: Gelände über der Plan-Höhe voraus
+  // Geländewarnung: Gelände über der Flughöhe voraus
   let warn = false;
   for (let j = 0; j < state.route.samples.length; j++) {
     const sj = state.route.samples[j].s;
-    if (sj >= s && sj <= s + 3 && stepData(state.stepIdx).terrain[j] > planKm * 1000) { warn = true; break; }
+    if (sj >= s && sj <= s + 3 && stepData(state.stepIdx).terrain[j] > flyKm * 1000) { warn = true; break; }
   }
   if (warn) o += `<text x="${cx}" y="${h - 14}" text-anchor="middle" fill="${RED}" font-size="18" font-weight="800">GELÄNDE VORAUS</text>`;
   o += `</svg>`;
@@ -4917,6 +4944,41 @@ function onFix(pos) {
   if (state.route) drawSection();
 }
 
+// Lagesensor des Geräts: Querneigung (Roll) für die Synthetic Vision.
+// Rohdaten je nach Bildschirmausrichtung aus beta/gamma; iOS verlangt eine Freigabe per Nutzergeste.
+function tiltRollFrom(e) {
+  const beta = Number.isFinite(e.beta) ? e.beta : 0;     // Vor-/Rückneigung (Grad)
+  const gamma = Number.isFinite(e.gamma) ? e.gamma : 0;  // Links-/Rechtsneigung (Grad, Hochformat)
+  const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  let roll;
+  if (ang === 90) roll = beta;                 // Querformat (90°)
+  else if (ang === 270 || ang === -90) roll = -beta;  // Querformat (−90°)
+  else if (ang === 180) roll = -gamma;         // Hochformat kopfüber
+  else roll = gamma;                           // Hochformat (0°)
+  return clamp(roll, -80, 80);
+}
+function onTilt(e) {
+  if (e.beta == null && e.gamma == null) return;
+  state.tilt.roll = tiltRollFrom(e);
+  state.tilt.active = true;
+  if (view3d.THREE && view3d.sv && !view3d.tiltRaf) {
+    view3d.tiltRaf = requestAnimationFrame(() => { view3d.tiltRaf = 0; update3d({ light: true }); });
+  }
+}
+async function enableTilt() {
+  if (state.tilt.listening) return;
+  const D = window.DeviceOrientationEvent;
+  if (!D) return;                               // Desktop/kein Sensor: SV läuft ohne Querneigung
+  try {
+    if (typeof D.requestPermission === 'function') {   // iOS 13+: Freigabe per Nutzergeste
+      const res = await D.requestPermission();
+      if (res !== 'granted') { setStatus('Querneigung: Lagesensor-Freigabe abgelehnt.', true); return; }
+    }
+    window.addEventListener('deviceorientation', onTilt);
+    state.tilt.listening = true;
+  } catch (e) { /* Sensor nicht nutzbar – ohne Querneigung weiter */ }
+}
+
 // Flugmodus: Synthetic Vision folgt der GPS-Position und der echten GPS-Höhe
 function setFlightMode(on) {
   const v = view3d, cb = document.getElementById('flySV');
@@ -4947,6 +5009,7 @@ function toggleGps() {
   el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
   setFlightMode(true);
+  enableTilt();                     // Querneigung aus dem Lagesensor (Freigabe per dieser Nutzergeste)
   setStatus(state.route
     ? 'Flugmodus: Synthetic Vision folgt deiner GPS-Position und echten GPS-Höhe. Wolken und Wetter lassen sich in der 3D-Leiste ein-/ausblenden.'
     : 'GPS an. Für den Flugmodus (Synthetic Vision) bitte eine Route eingeben.');
@@ -5227,6 +5290,7 @@ function init() {
   flySV.addEventListener('change', () => {
     view3d.sv = flySV.checked;
     localStorage.setItem('querschnitt.sv', view3d.sv ? '1' : '0');
+    if (view3d.sv) enableTilt();     // Querneigung aus dem Lagesensor (Freigabe per dieser Nutzergeste)
     if (view3d.THREE) update3d();
   });
   state.cloudOn = localStorage.getItem('querschnitt.cloudOn') !== '0';
