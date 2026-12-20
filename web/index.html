@@ -3225,27 +3225,55 @@ function buildCloudPoints(T, sd) {
             ST, size, 0.26 + 0.4 * cov, (h - 0.5) * 0.6);
         }
       } else if (e.kind === 'ac') {
-        // Altocumulus: viele kleine, hellgraue Schäfchen in einer flachen Schicht
-        const n = Math.round(2 + cov * 4);
-        for (let q = 0; q < n; q++) {
-          const h = hash2(j * 5 + q, 3, 81);
-          const along = (hash2(j, q + 9, 83) - 0.5) * 2.4;
-          const across = (hash2(j, q + 17, 85) - 0.5) * 7;
-          const size = 0.8 + 0.5 * h;
-          push(a.x + ux * along + px * across, yAt(e.base + thick * (0.25 + 0.4 * h), size),
-            a.z + uz * along + pz * across, AC, size, 0.28 + 0.35 * cov, (h - 0.5) * 0.5);
+        if (cov >= 0.65) {
+          // Hohe Bedeckung = Altostratus: geschlossene, flache graugelbe Schicht über die ganze Breite
+          // (sonst wirkt ein 100%-Himmel in der App „offen", obwohl er real zu ist).
+          const W = 8.5, puffs = Math.round(7 + cov * 9);
+          for (let q = 0; q < puffs; q++) {
+            const h = hash2(j * 5 + q, 3, 81), h2 = hash2(j * 5 + q, 4, 82), h3 = hash2(j * 5 + q, 6, 84);
+            const across = ((q / Math.max(1, puffs - 1)) - 0.5) * 2 * W + (h - 0.5) * 2.8;
+            const along = (h2 - 0.5) * 2.4;
+            const size = 2.8 + 1.5 * h3;
+            push(a.x + ux * along + px * across, yAt(e.base + thick * 0.35 * h, size),
+              a.z + uz * along + pz * across, [0.80, 0.82, 0.87], size, 0.30 + 0.4 * cov, (h - 0.5) * 0.5);
+          }
+        } else {
+          // Altocumulus: viele kleine, hellgraue Schäfchen in einer flachen Schicht
+          const n = Math.round(2 + cov * 4);
+          for (let q = 0; q < n; q++) {
+            const h = hash2(j * 5 + q, 3, 81);
+            const along = (hash2(j, q + 9, 83) - 0.5) * 2.4;
+            const across = (hash2(j, q + 17, 85) - 0.5) * 7;
+            const size = 0.8 + 0.5 * h;
+            push(a.x + ux * along + px * across, yAt(e.base + thick * (0.25 + 0.4 * h), size),
+              a.z + uz * along + pz * across, AC, size, 0.28 + 0.35 * cov, (h - 0.5) * 0.5);
+          }
         }
       } else {
-        // Cirrus: breite, flache, sehr durchsichtige Schleier dicht unter der Obergrenze
-        const n = Math.round(3 + cov * 5);
-        for (let q = 0; q < n; q++) {
-          const h = hash2(j * 3 + q, 5, 91);
-          const along = (hash2(j, q + 3, 93) - 0.5) * 4.5;
-          const across = (hash2(j, q + 11, 95) - 0.5) * 11;
-          const size = 2.6 + 2.2 * h;
-          const zC = e.top - thick * 0.1 * h;
-          push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
-            [1, 1, 1], size, 0.05 + 0.13 * cov, (h - 0.5) * 0.3);
+        if (cov >= 0.6) {
+          // Hohe Bedeckung = Cirrostratus: breiter, dichterer Eisschleier (dünne, aber geschlossene Hochschicht)
+          const n = Math.round(7 + cov * 7);
+          for (let q = 0; q < n; q++) {
+            const h = hash2(j * 3 + q, 5, 91), h2 = hash2(j * 3 + q, 7, 97);
+            const along = (hash2(j, q + 3, 93) - 0.5) * 5.5;
+            const across = ((q / Math.max(1, n - 1)) - 0.5) * 2 * 13 + (h - 0.5) * 3;
+            const size = 3.6 + 2.6 * h;
+            const zC = e.top - thick * 0.1 * h2;
+            push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
+              [0.97, 0.98, 1], size, 0.10 + 0.17 * cov, (h - 0.5) * 0.3);
+          }
+        } else {
+          // Cirrus: breite, flache, sehr durchsichtige Schleier dicht unter der Obergrenze
+          const n = Math.round(3 + cov * 5);
+          for (let q = 0; q < n; q++) {
+            const h = hash2(j * 3 + q, 5, 91);
+            const along = (hash2(j, q + 3, 93) - 0.5) * 4.5;
+            const across = (hash2(j, q + 11, 95) - 0.5) * 11;
+            const size = 2.6 + 2.2 * h;
+            const zC = e.top - thick * 0.1 * h;
+            push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
+              [1, 1, 1], size, 0.05 + 0.13 * cov, (h - 0.5) * 0.3);
+          }
         }
       }
     }
@@ -5053,6 +5081,19 @@ async function renderWx() {
     '<a href="https://rl.se/sigmet" target="_blank" rel="noopener">SIGMET-Karte Europa (rl.se)</a> · ' +
     '<a href="https://www.aerbrava.com/en/meteo/europe-significant-weather-chart/" target="_blank" rel="noopener">Significant-Weather-Chart Europa (Aerbrava)</a>. ' +
     'Maßgeblich bleibt das amtliche Briefing (DWD Flugwetter/pc_met).</p>';
+  // meteoblue-Bewölkungskarten (tief/mittel/hoch) zum Abgleich, zentriert auf die Streckenmitte
+  let mbCoords = '6/48.50/11.00';
+  if (state.route && state.route.samples && state.route.samples.length) {
+    const sm = state.route.samples, mid = sm[Math.floor(sm.length / 2)];
+    mbCoords = '7/' + mid.lat.toFixed(2) + '/' + mid.lon.toFixed(2);
+  }
+  const mb = (layer) => `https://www.meteoblue.com/weather-maps/#map=${layer}~hourly~auto~sfc~none&coords=${mbCoords}`;
+  body += '<h4>Bewölkungs-Karten (meteoblue)</h4>';
+  body += '<p class="wxnote">Zum Selbst-Öffnen: ' +
+    `<a href="${mb('lowClouds')}" target="_blank" rel="noopener">tiefe</a> · ` +
+    `<a href="${mb('midClouds')}" target="_blank" rel="noopener">mittlere</a> · ` +
+    `<a href="${mb('highClouds')}" target="_blank" rel="noopener">hohe</a> Wolken. ` +
+    'Die App-Wolken stammen aus ICON-D2 (tief/mittel/hoch) – meteoblue dient zum visuellen Abgleich.</p>';
   box.innerHTML = head + body;
   wireAvwxSave();
 }
