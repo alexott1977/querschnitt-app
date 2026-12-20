@@ -177,6 +177,15 @@
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
     .sw .rdot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; border: 2px solid #111; }
+    /* Kurz-Legende: immer sichtbar unter dem Querschnitt; nutzt dieselben Symbole wie die volle Legende */
+    .minileg { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: center; font-size: 11px; color: var(--muted); margin: 2px 0 6px; }
+    .minileg .mi { display: inline-flex; align-items: center; gap: 4px; }
+    .minileg .sw { min-width: 0; }
+    .minileg .sw i { width: 20px; }
+    .minileg .sw .terr { width: 20px; height: 10px; }
+    .minileg .sw .plan { width: 20px; }
+    .minileg .sw .dashed { width: 20px; }
+    .minileg .sw .cloudsw { width: 20px; height: 11px; }
     .lblock { grid-column: 1 / -1; margin: 6px 0; color: #d4def0; }
     .lblock small { color: var(--muted); display: block; margin-top: 4px; }
     table.fcat { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 12px; }
@@ -211,11 +220,11 @@
   <details>
     <summary>Was die Daten können – und was nicht</summary>
     <ul>
-      <li>Quelle: DWD&nbsp;ICON-D2 (echtes Vorhersagemodell), hier auf ca.&nbsp;11&nbsp;km vergröbert (Modell: 2,2&nbsp;km).</li>
+      <li>Quelle: DWD&nbsp;ICON-D2 (echtes Vorhersagemodell), hier auf <span id="gridResBanner">ca.&nbsp;5,5&nbsp;km</span> vergröbert (Modell: 2,2&nbsp;km).</li>
       <li>Wind, Temperatur, Feuchte und Vereisung nur alle 3&nbsp;h; Zwischenzeiten genähert. Wolken und Niederschlag stündlich.</li>
       <li>Höhen der Druckflächen aus den echten geopotentiellen Modellhöhen; bei noch nicht aktualisiertem Datenpaket näherungsweise nach Standardatmosphäre.</li>
       <li>Vereisung, Sicht, Flugkategorie und Föhn sind Schätzungen aus dem Modell, keine amtlichen Produkte.</li>
-      <li>Keine Turbulenz/CAT, keine NOTAM. METAR/TAF (live via AVWX) und SIGMET (airportmap.de, Stand des Datenpakets) nur mit Internet und nur als Ergänzung – amtliches Briefing bleibt maßgeblich.</li>
+      <li>Keine Turbulenz/CAT, keine NOTAM. METAR/TAF über amtliche Links; SIGMET (airportmap.de, Stand des Datenpakets) nur als Ergänzung – amtliches Briefing bleibt maßgeblich.</li>
       <li>Im Flugmodus ist die Höhe die GPS-Höhe (geometrisch); sie kann von der barometrischen Höhe/QNH um einige Zehner&nbsp;Meter abweichen.</li>
       <li>Nur so gut wie der zuletzt geladene Lauf – Datum und Uhrzeit oben prüfen.</li>
     </ul>
@@ -353,6 +362,17 @@
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
     <p class="elevinfo">Tipp: 1 Sekunde auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
+    <div id="miniLegend" class="minileg" aria-label="Kurz-Legende (volle Legende über den Knopf rechts)">
+      <span class="mi"><span class="sw"><i class="terr"></i></span>Gelände</span>
+      <span class="mi"><span class="sw"><i class="plan"></i></span>Flugweg</span>
+      <span class="mi"><span class="sw"><i class="cloudsw"></i></span>Wolken</span>
+      <span class="mi"><span class="sw"><i class="dashed"></i></span>Wolkenbasis</span>
+      <span class="mi"><span class="sw"><i style="display:inline-block;height:0;border-top:2px solid #c77dff"></i></span>0 °C</span>
+      <span class="mi"><span class="sw"><i class="wxsw" style="background:rgba(110,180,255,0.9)"></i></span>Regen</span>
+      <span class="mi"><span class="sw"><i class="wxsw" style="background:#f5f9ff"></i></span>Schnee</span>
+      <span class="mi"><span class="sw"><i class="wxsw" style="background:#ffd600"></i></span>Gewitter</span>
+      <span class="mi">Details → „Legende"</span>
+    </div>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
@@ -3142,9 +3162,16 @@ function update3d(opts = {}) {
     let tx = fwdB.x - fwdA.x, tz = fwdB.z - fwdA.z;
     const tl = Math.hypot(tx, tz);
     if (tl > 1e-6) { tx /= tl; tz /= tl; } else { tx = 0; tz = 1; }
+    // Gier-Winkel: mit Gerätekompass folgt der Blick dem Kompasskurs (x=Ost, z=Süd; Nord=−z),
+    // sonst der Streckentangente. Das Gelände liegt im Korridor ±15 km um die Strecke.
+    let lx = tx, lz = tz;
+    if (state.tilt && state.tilt.active && Number.isFinite(state.tilt.heading)) {
+      const hr = state.tilt.heading * Math.PI / 180;
+      lx = Math.sin(hr); lz = -Math.cos(hr);
+    }
     v.camera.up.set(0, 1, 0);
     v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
-    v.camera.lookAt(eye.x + tx * 2, flyKm * V3_VEX, eye.z + tz * 2);
+    v.camera.lookAt(eye.x + lx * 2, flyKm * V3_VEX, eye.z + lz * 2);
     // Lage aus dem Lagesensor: Querneigung um die Blickachse, Längsneigung um die (gerollte) Querachse
     if (state.tilt && state.tilt.active) {
       const D2R = Math.PI / 180;
@@ -4794,7 +4821,7 @@ function renderLegend(sd) {
     const hBasis = sd.gh
       ? 'Höhen aus den echten geopotentiellen Modellhöhen.'
       : 'Höhen nach Standardatmosphäre (ISA); die wahre Höhe kann um 100–300 m abweichen.';
-    rows.push(row('', `Grundlage: Druckflächen des Modells, nur alle 3 h – Zwischenzeiten genähert. ${hBasis} Horizontal auf ca. 11 km vergröbert.`));
+    rows.push(row('', `Grundlage: Druckflächen des Modells, nur alle 3 h – Zwischenzeiten genähert. ${hBasis} Horizontal auf ${fmtGridKm()} vergröbert.`));
   }
   el.legend.innerHTML = `<h3>Legende</h3>${rows.join('')}`;
 }
@@ -5674,6 +5701,21 @@ async function checkDataUpdate() {
   } catch (e) { /* bei Fehlern bleibt der bisherige Stand */ }
 }
 
+// Maschenweite des groben Wettergitters (km) aus dem Manifest – damit Texte zum tatsächlichen Paket passen
+function coarseGridKm() {
+  const g = state.manifest && state.manifest.grids && state.manifest.grids.coarse;
+  return (g && Number.isFinite(g.dlat)) ? g.dlat * 111.195 : null;
+}
+function fmtGridKm() {
+  const km = coarseGridKm();
+  if (!km) return 'ca. 5,5 km';
+  return 'ca. ' + (km >= 10 ? String(Math.round(km)) : km.toFixed(1).replace('.', ',')) + ' km';
+}
+function updateGridRes() {
+  const s = document.getElementById('gridResBanner');
+  if (s) s.textContent = fmtGridKm();
+}
+
 /* ---------- Start ---------- */
 async function loadData(force = false) {
   try {
@@ -5683,6 +5725,7 @@ async function loadData(force = false) {
     await loadHiresCache();
     await loadPlaces();
     usePack(entry);
+    updateGridRes();
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
     const loaded = entry.fetchedAt ? ` · zuletzt aktualisiert ${new Date(entry.fetchedAt).toLocaleString('de-DE')}` : '';
@@ -5696,43 +5739,13 @@ async function loadData(force = false) {
   }
 }
 
-/* ---------- Flugwetter: METAR/TAF live via AVWX, SIGMET aus dem Datenpaket (airportmap.de) ---------- */
-const AVWX_BASE = 'https://avwx.rest/api';
-function avwxToken() { return (localStorage.getItem('querschnitt.avwxToken') || '').trim(); }
+/* ---------- Flugwetter: SIGMET aus dem Datenpaket (airportmap.de); METAR/TAF über amtliche Links ----------
+   AVWX wurde entfernt (kein Token nötig). Für METAR/TAF im Browser gibt es keine freie,
+   CORS-fähige Quelle; daher Selbst-Öffnen-Links statt direktem Abruf. */
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function routeIcaos() {
   const m = (el.route.value || '').toUpperCase().match(/\b[A-Z]{4}\b/g) || [];
   return [...new Set(m)].slice(0, 6);
-}
-function fcatClass(fr) { return ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(fr) ? fr : 'NA'; }
-
-async function avwxFetch(kind, icao) {
-  const tok = avwxToken();
-  const url = `${AVWX_BASE}/${kind}/${encodeURIComponent(icao)}`;
-  let r;
-  try {
-    r = await fetch(url, { cache: 'no-store', headers: { Authorization: tok } });
-  } catch (e) {
-    // Preflight/CORS fehlgeschlagen: Token als Query (einfacher Request, kein Preflight)
-    r = await fetch(url + '?token=' + encodeURIComponent(tok), { cache: 'no-store' });
-  }
-  if (!r.ok) {
-    let msg = 'HTTP ' + r.status;
-    try { const j = await r.json(); msg = (j && (j.error || (j.meta && j.meta.validation_error))) || msg; } catch (_) {}
-    throw new Error(msg);
-  }
-  return r.json();
-}
-
-function decodeMetar(j) {
-  const p = [];
-  if (j.wind_direction) p.push('Wind ' + (j.wind_direction.repr === 'VRB' ? 'variabel' : j.wind_direction.repr + '°') + ' ' + (j.wind_speed ? j.wind_speed.value : 0) + (j.wind_gust ? ('G' + j.wind_gust.value) : '') + ' kt');
-  if (j.visibility && j.visibility.repr != null) p.push('Sicht ' + j.visibility.repr + (j.units && j.units.visibility === 'sm' ? ' SM' : ' m'));
-  if (j.clouds && j.clouds.length) p.push('Wolken ' + j.clouds.map(c => c.repr).join(' ')); else p.push('keine sign. Wolken');
-  if (j.temperature) p.push('T ' + j.temperature.value + '°C');
-  if (j.dewpoint) p.push('Td ' + j.dewpoint.value + '°C');
-  if (j.altimeter) p.push('QNH ' + j.altimeter.repr + (j.units && j.units.altimeter || ''));
-  return p.join(' · ');
 }
 
 let _sigCache = null;
@@ -5746,37 +5759,21 @@ async function loadSigmets() {
   return _sigCache;
 }
 
-function wireAvwxSave() {
-  const inp = document.getElementById('avwxKey'), btn = document.getElementById('avwxSave');
-  if (!inp || !btn) return;
-  btn.onclick = () => { localStorage.setItem('querschnitt.avwxToken', inp.value.trim()); renderWx(); };
-}
-
 async function renderWx() {
   const box = el.wxOut;
   box.hidden = false;
-  const token = avwxToken(), icaos = routeIcaos();
+  const icaos = routeIcaos();
   const head =
-    `<div class="row" style="margin-bottom:6px"><input id="avwxKey" type="password" placeholder="AVWX-Token (kostenlos auf avwx.rest)" autocomplete="off" value="${esc(token)}" aria-label="AVWX-Token"><button id="avwxSave" type="button">Token speichern</button></div>` +
-    `<p class="wxnote">METAR/TAF live von <a href="https://avwx.rest" target="_blank" rel="noopener">AVWX</a> (kostenloser Token nötig). SIGMET von <a href="https://airportmap.de/de/weather/sigmets" target="_blank" rel="noopener">airportmap.de</a>, Stand des Datenpakets. <strong>Nur Ergänzung – amtliches Briefing bleibt maßgeblich.</strong></p>`;
+    `<p class="wxnote">SIGMET aus dem Datenpaket (<a href="https://airportmap.de/de/weather/sigmets" target="_blank" rel="noopener">airportmap.de</a>, Stand des Pakets). METAR/TAF über die amtlichen Links unten. <strong>Nur Ergänzung – amtliches Briefing bleibt maßgeblich.</strong></p>`;
   box.innerHTML = head + '<p class="wxnote">Lädt …</p>';
-  wireAvwxSave();
 
   let body = '<h4>METAR / TAF</h4>';
-  if (!navigator.onLine) body += '<p class="wxnote">Offline – METAR/TAF nur mit Internet abrufbar.</p>';
-  else if (!token) body += '<p class="wxnote">Kein AVWX-Token hinterlegt. Oben eintragen und speichern.</p>';
-  else if (!icaos.length) body += '<p class="wxnote">Keine ICAO-Codes in der Route. METAR/TAF braucht Flugplatz-Codes (z. B. EDDM).</p>';
-  else {
-    for (const ic of icaos) {
-      let m = null, t = null, err = null;
-      try { m = await avwxFetch('metar', ic); } catch (e) { err = e.message; }
-      try { t = await avwxFetch('taf', ic); } catch (e) { if (!err) err = e.message; }
-      body += `<div class="wxstation"><div><strong>${esc(ic)}</strong> ` + (m && m.flight_rules ? `<span class="fcat ${fcatClass(m.flight_rules)}">${esc(m.flight_rules)}</span>` : '') + '</div>';
-      if (m && m.raw) body += `<p class="raw">${esc(m.raw)}</p><p class="dec">${esc(decodeMetar(m))}${m.time && m.time.repr ? ' · ' + esc(m.time.repr) : ''}</p>`;
-      if (t && t.raw) body += `<p class="dec" style="margin-top:5px"><strong>TAF</strong></p><p class="raw">${esc(t.raw)}</p>`;
-      if (err && !(m && m.raw) && !(t && t.raw)) body += `<p class="wxnote">Keine Meldung / nicht abrufbar: ${esc(err)}</p>`;
-      body += '</div>';
-    }
+  if (!icaos.length) {
+    body += '<p class="wxnote">Keine ICAO-Codes in der Route. Für METAR/TAF Flugplatz-Codes verwenden (z. B. EDDM) oder das amtliche Briefing.</p>';
+  } else {
+    body += '<p class="wxnote">Amtlich/aktuell zum Selbst-Öffnen: ' +
+      icaos.map((ic) => `<a href="https://metar-taf.com/${esc(ic)}" target="_blank" rel="noopener">${esc(ic)}</a>`).join(' · ') +
+      ' · <a href="https://www.dwd.de/DE/fachnutzer/luftfahrt/teaser/luftsportberichte/luftsportberichte_node.html" target="_blank" rel="noopener">DWD Flugwetter</a></p>';
   }
 
   body += '<h4>SIGMET</h4>';
@@ -5813,7 +5810,6 @@ async function renderWx() {
     `<a href="${mb('highClouds')}" target="_blank" rel="noopener">hohe</a> Wolken. ` +
     'Die App-Wolken stammen aus ICON-D2 (tief/mittel/hoch) – meteoblue dient zum visuellen Abgleich.</p>';
   box.innerHTML = head + body;
-  wireAvwxSave();
 }
 
 function init() {

@@ -8,7 +8,7 @@ Ausgabe (Standard: web/data/):
   airports.json   Flugplaetze im Kartenausschnitt (OurAirports, Public Domain)
 
 Gitter:
-  grob (0,1 deg, ca. 11 km): Druckflaechen, Vertikalwind, Wolken
+  grob (0,05 deg, ca. 5,5 km): Druckflaechen, Vertikalwind, Wolken
   fein (0,025 deg, ca. 2,8 km): Gelaende (TERRAIN) und Hangaufwind (HANG)
 
 Felder:
@@ -92,7 +92,7 @@ HOURLY_STEPS = list(range(0, 19))
 HOURLY_VARS = [("CLCL", "CLCL", "%"), ("CLCM", "CLCM", "%"), ("CLCH", "CLCH", "%"),
                ("RR", "TOT_PREC", "mm/h"),  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
                ("HZERO", "HZEROCL", "m")]   # Hoehe der 0-Grad-Grenze (Frostgrenze) ueber MSL
-DEFAULT_STEP_DEG = 0.1    # grobes Gitter, ca. 11 km
+DEFAULT_STEP_DEG = 0.05   # Wettergitter, ca. 5,5 km (feiner als frueher 0,1°/11 km; gleiche DWD-Downloads)
 FINE_STEP_DEG = 0.025     # feines Gitter fuer Gelaende und Hangaufwind, ca. 2,8 km
 
 

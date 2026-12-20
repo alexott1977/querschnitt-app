@@ -31,8 +31,34 @@ jobs:
       - name: Abhängigkeiten installieren
         run: pip install -r pipeline/requirements.txt
 
-      - name: Datenpaket aus DWD ICON-D2 erzeugen
-        run: python pipeline/build_pack.py --out web/data
+      # Vorheriges Datenpaket von GitHub Pages als Fallback laden, damit die App auch dann
+      # mit Daten deployt, wenn der DWD-Download gerade klemmt (Daten bleiben dann so frisch wie zuletzt).
+      - name: Vorheriges Datenpaket als Fallback laden
+        continue-on-error: true
+        run: |
+          mkdir -p web/data
+          base="https://alexott1977.github.io/querschnitt-app/data"
+          for f in manifest.json pack.bin.gz airports.json sigmet.json; do
+            curl -fsSL "$base/$f" -o "web/data/$f" && echo "Fallback $f geladen" || echo "kein $f (erster Lauf?)"
+          done
+
+      # DWD-Build mit Zeitlimit; schlägt er fehl oder läuft er in den Timeout, bleibt das Fallback-Paket.
+      # Nur ein vollständiges Ergebnis (pack.bin.gz + manifest.json) wird übernommen.
+      - name: Datenpaket aus DWD ICON-D2 erzeugen (Zeitlimit, Fehler nicht fatal)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          python pipeline/build_pack.py --out web/data_new \
+            && [ -s web/data_new/pack.bin.gz ] && [ -s web/data_new/manifest.json ] \
+            && cp -f web/data_new/* web/data/ && echo "Frisches Datenpaket übernommen" \
+            || echo "DWD-Build unvollständig – vorheriges Datenpaket bleibt bestehen"
+          rm -rf web/data_new
+
+      # Sicherstellen, dass überhaupt ein Datenpaket vorliegt; sonst bricht der Lauf hier bewusst ab.
+      - name: Datenpaket vorhanden?
+        run: |
+          test -s web/data/pack.bin.gz && test -s web/data/manifest.json \
+            || { echo "Kein Datenpaket (weder frisch noch Fallback) – Abbruch, damit keine leere App deployt."; exit 1; }
 
       - uses: actions/configure-pages@v5
 
