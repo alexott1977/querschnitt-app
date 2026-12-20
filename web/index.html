@@ -2062,10 +2062,15 @@ function drawGafor() {
     for (const r of gaforDoc.routes) {
       let col = '#ff7a00', dash = '8 5', cat = null, info = null;
       if (canRate) { info = gaforRateRoute(r); if (info && info.cat) { cat = info.cat; col = GAFOR_CAT_COL[cat]; dash = null; } }
-      L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
+      const poly = L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
         .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(gaforPopup(r, info))
+        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforuse">➜ Als Strecke übernehmen</button></div>`)
         .addTo(state.gaforLayer);
+      poly.on('popupopen', (ev) => {
+        const el2 = ev.popup.getElement();
+        const btn = el2 && el2.querySelector('.gaforuse');
+        if (btn) btn.addEventListener('click', () => loadGaforRoute(r), { once: true });
+      });
     }
   }
   if (state.wcOn !== false) {
@@ -2076,6 +2081,20 @@ function drawGafor() {
         .addTo(state.wcLayer);
     }
   }
+}
+
+// Eine GAFOR-Route als eigene Strecke übernehmen (aus dem Popup). Dichte Linien werden auf
+// höchstens 12 Wegpunkte ausgedünnt, damit Eingabefeld und Route übersichtlich bleiben.
+function loadGaforRoute(r) {
+  if (!r || !Array.isArray(r.coords) || r.coords.length < 2) return;
+  const pts = r.coords, MAXN = 12;
+  let chosen;
+  if (pts.length <= MAXN) chosen = pts;
+  else { chosen = []; for (let k = 0; k < MAXN; k++) chosen.push(pts[Math.round(k * (pts.length - 1) / (MAXN - 1))]); }
+  const toks = chosen.map((c) => coordToken(c[0], c[1]));
+  if (state.map && state.map.closePopup) state.map.closePopup();
+  setTokens(toks);
+  setStatus(`GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
 }
 
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
