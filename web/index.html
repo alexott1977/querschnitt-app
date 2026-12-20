@@ -5039,6 +5039,12 @@ async function renderWx() {
       body += `<div class="sigitem"><div class="haz">${esc(s.hazard || 'SIGMET')}${s.fir ? ' · ' + esc(s.fir) : ''}</div><p class="raw">${esc(s.raw || '')}</p></div>`;
     }
   }
+  // Externe SIGMET-/SWC-Karten zum Selbst-Öffnen (nicht automatisch geladen – rl.se ist bot-geschützt)
+  body += '<h4>Externe SIGMET-/SWC-Karten</h4>';
+  body += '<p class="wxnote">Zum Selbst-Öffnen: ' +
+    '<a href="https://rl.se/sigmet" target="_blank" rel="noopener">SIGMET-Karte Europa (rl.se)</a> · ' +
+    '<a href="https://www.aerbrava.com/en/meteo/europe-significant-weather-chart/" target="_blank" rel="noopener">Significant-Weather-Chart Europa (Aerbrava)</a>. ' +
+    'Maßgeblich bleibt das amtliche Briefing (DWD Flugwetter/pc_met).</p>';
   box.innerHTML = head + body;
   wireAvwxSave();
 }
