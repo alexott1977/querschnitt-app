@@ -154,6 +154,19 @@
     .secpop .asitem i { position: absolute; left: 0; top: 4px; width: 10px; height: 10px; border-radius: 3px; }
     .secpop .pclose { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #8aa0c0; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
     .secpop .pclose:hover { color: #fff; }
+    .laygroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .laygroup-h { flex-basis: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 2px; }
+    .helpov { position: fixed; inset: 0; z-index: 10000; background: rgba(4,8,18,.6); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; }
+    .helpov[hidden] { display: none; }
+    .helpbox { max-width: 560px; width: 100%; background: #0f1830; border: 1px solid var(--line); border-radius: 14px; padding: 16px 40px 18px 18px; box-shadow: 0 16px 50px rgba(0,0,0,.6); position: relative; }
+    .helpbox h3 { margin: 0 0 4px; }
+    .helpbox h4 { margin: 14px 0 4px; font-size: 12px; color: #9fb3d1; text-transform: uppercase; letter-spacing: .04em; }
+    .helpbox ul { margin: 0; padding-left: 18px; }
+    .helpbox li { margin: 3px 0; font-size: 13px; line-height: 1.45; }
+    .helpbox .leg { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+    .helpbox .leg i { width: 26px; height: 13px; border-radius: 3px; flex: none; display: inline-block; }
+    .helpclose { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #9fb3d1; font-size: 24px; line-height: 1; cursor: pointer; padding: 2px 6px; }
+    .helpclose:hover { color: #fff; }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
@@ -204,12 +217,44 @@
   </details>
 </div>
 <div id="staleWarn" class="stalewarn" role="alert" hidden></div>
+<div id="helpOverlay" class="helpov" hidden role="dialog" aria-modal="true" aria-label="Hilfe: Bedienung und Symbole">
+  <div class="helpbox">
+    <button id="helpClose" class="helpclose" type="button" aria-label="Schließen">×</button>
+    <h3>Bedienung &amp; Symbole</h3>
+    <h4>Route &amp; Karte</h4>
+    <ul>
+      <li>Route: ICAO-Codes oder Koordinaten (z. B. „EDMG LIPB" oder „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
+      <li>Auf die <b>Routenlinie</b> tippen: Wegpunkt setzen. Auf die <b>Karte</b> tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich ziehen.</li>
+      <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
+    </ul>
+    <h4>Querschnitt</h4>
+    <ul>
+      <li><b>Zoomen:</b> Mausrad oder zwei Finger – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Doppeltippen setzt zurück.</li>
+      <li><b>2 Sekunden drücken:</b> Popup mit Wetter (Sicht, Wolken, Niederschlag) und Lufträumen genau an dieser Stelle.</li>
+      <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
+    </ul>
+    <h4>3D-Sicht &amp; Flugmodus</h4>
+    <ul>
+      <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir.</li>
+      <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
+      <li>Wolken, Lufträume, Orte und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
+    </ul>
+    <h4>Niederschlags-Symbole (3D, Schätzung)</h4>
+    <div class="leg"><i style="background:#4aa3ff"></i> Regen</div>
+    <div class="leg"><i style="background:#ffffff"></i> Schnee</div>
+    <div class="leg"><i style="background:#ffe23a"></i> Hagel</div>
+    <div class="leg"><span style="font-size:17px">⚡</span> Gewitter (Blitz-Symbol)</div>
+    <div class="leg"><span style="color:#1c47c8;font-size:17px">❄</span> Vereisung (dunkelblaue Schneeflocke)</div>
+    <p style="font-size:11px;color:#8aa0c0;margin:12px 0 0">Alle Angaben nur zur Vorplanung – das amtliche Briefing (DWD/AIP/NOTAM) bleibt maßgeblich.</p>
+  </div>
+</div>
 <header class="top">
   <div class="row" style="justify-content:space-between">
     <div class="brand">Quer<span>schnitt</span> Offline</div>
     <div class="row">
       <button id="gps" type="button">GPS an</button>
       <button id="refresh" type="button">Daten</button>
+      <button id="helpBtn" type="button" title="Hilfe: Bedienung &amp; Symbole" aria-label="Hilfe: Bedienung und Symbole">? Hilfe</button>
       <button id="safetyInfo" type="button" title="Sicherheitshinweis zeigen" aria-label="Sicherheitshinweis zeigen" hidden>ⓘ</button>
       <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
     </div>
@@ -246,18 +291,24 @@
       <option value="topo">Topo (OpenTopoMap)</option>
       <option value="openaip">Luftfahrt (OpenAIP)</option>
     </select></label>
+  </div>
+  <div class="laygroup">
+    <span class="laygroup-h">Karten-Ebenen</span>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
     <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
+  </div>
+  <div class="laygroup">
+    <span class="laygroup-h">Wetter-Ebenen</span>
     <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Hagel, Gewitter, Sicht, Föhn</label>
     <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer + ICON-D2 bis +6 h, abspielbar)</label>
     <label><input id="rainMapOn" type="checkbox"> Niederschlag-Vorhersage (Karte, ICON-D2)</label>
-    <span id="oaWrap" class="row" hidden>
-      <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
-      <button id="oaSave" type="button">Speichern</button>
-    </span>
   </div>
+  <span id="oaWrap" class="row" hidden>
+    <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
+    <button id="oaSave" type="button">Speichern</button>
+  </span>
   <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
   </details>
   <div class="zoombar" role="group" aria-label="Zoom Strecke">
@@ -5489,6 +5540,13 @@ function init() {
   document.getElementById('safetyClose').addEventListener('click', () => showSafety(false));
   sInfo.addEventListener('click', () => showSafety(true));
   showSafety(localStorage.getItem('querschnitt.safetyHidden') !== '1');
+  // Hilfe-Overlay (Bedienung & Symbole)
+  const helpOv = document.getElementById('helpOverlay');
+  const showHelp = (show) => { helpOv.hidden = !show; };
+  document.getElementById('helpBtn').addEventListener('click', () => showHelp(true));
+  document.getElementById('helpClose').addEventListener('click', () => showHelp(false));
+  helpOv.addEventListener('click', (e) => { if (e.target === helpOv) showHelp(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpOv.hidden) showHelp(false); });
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
