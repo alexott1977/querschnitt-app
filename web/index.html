@@ -4386,8 +4386,8 @@ function drawSection(opts = {}) {
   // 0-Grad-Grenze (Frostgrenze, m MSL) direkt aus dem Modell (HZEROCL): wichtig für Vereisung
   if (sd.zero) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(120,220,255,0.92)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(199,125,255,0.95)';   // Lila: 0 °C-Grenze (Frostgrenze)
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
     let pen = false, firstX = null, firstY = null;
     for (let j = 0; j < N; j++) {
@@ -4401,7 +4401,7 @@ function drawSection(opts = {}) {
     }
     ctx.stroke();
     if (firstX !== null) {
-      ctx.fillStyle = 'rgba(150,230,255,0.98)';
+      ctx.fillStyle = 'rgba(214,158,255,0.98)';
       ctx.font = '11px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.fillText('0 °C', firstX + 3, firstY - 4);
@@ -4738,7 +4738,7 @@ function renderLegend(sd) {
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: Dichte aus dem Bedeckungsgrad des Modells (tief, mittel, hoch). Tiefe Wolken dicht mit grauer Unterseite, hohe (Cirrus) dünn und durchsichtig'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der untersten Wolkenschicht über dem Meeresspiegel'));
-  if (sd.zero) rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #78dcff"></i>', '0 °C-Grenze (durchgezogene Linie): Frostgrenze direkt aus dem Modell (HZEROCL). Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
+  if (sd.zero) rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #c77dff"></i>', '0 °C-Grenze (lila Linie): Frostgrenze direkt aus dem Modell (HZEROCL). Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
   if (sd.soar) {
     rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken über Gelände; ohne Sichtweite und Niederschlag)
       <table class="fcat">
