@@ -322,7 +322,7 @@
   <div class="laygroup">
     <span class="laygroup-h">Karten-Ebenen</span>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
-    <label><input id="navOn" type="checkbox"> IFR-Wegpunkte</label>
+    <label><input id="navOn" type="checkbox"> IFR-Navaids (VOR/NDB, braucht openAIP-Schlüssel)</label>
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
   </div>
@@ -331,6 +331,10 @@
     <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Hagel, Gewitter, Sicht, Föhn</label>
     <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer + ICON-D2 bis +6 h, abspielbar)</label>
     <label><input id="rainMapOn" type="checkbox"> Niederschlag-Vorhersage (Karte, ICON-D2)</label>
+  </div>
+  <div class="laygroup">
+    <span class="laygroup-h">Planung</span>
+    <label><input id="sunOn" type="checkbox"> Tageslicht / VFR-Tag (Sonnenauf-/untergang, Dämmerung)</label>
   </div>
   <span id="oaWrap" class="row" hidden>
     <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
@@ -350,6 +354,7 @@
     <button id="wxBrief" type="button">Flugwetter: METAR / TAF / SIGMET</button>
   </div>
   <div id="wxOut" class="suggest wxout" hidden></div>
+  <div id="sunOut" class="suggest" hidden></div>
   <!-- Vorhersage-Zeitlinie: oberhalb des Querschnitts -->
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div class="timectl" id="timeCtl">
@@ -1096,6 +1101,7 @@ function runRoute() {
     drawAirports();   // Flugplätze nahe der neuen Route hervorheben
     drawSection();
     drawGafor();     // GAFOR-Einstufung neu berechnen, sobald das Datenpaket da ist
+    renderSun();     // Tageslicht/VFR-Tag (falls aktiviert) für Start/Ziel
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
     loadAirspaces();
     loadNavaids();
@@ -2084,7 +2090,7 @@ function drawGafor() {
       if (canRate) { info = gaforRateRoute(r); if (info && info.cat) { cat = info.cat; col = GAFOR_CAT_COL[cat]; dash = null; } }
       const poly = L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
         .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforuse">➜ Als Strecke</button> <button type="button" class="gaforadd">+ Anhängen</button></div>`)
+        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforadd">➜ An Route anhängen</button> <button type="button" class="gaforuse">↺ Route ersetzen</button></div>`)
         .addTo(state.gaforLayer);
       poly.on('popupopen', (ev) => {
         const el2 = ev.popup.getElement();
@@ -4002,7 +4008,7 @@ function addPrecip3d(T, sd, parent) {
   if (ices.length) {
     if (!v.flakeTex) v.flakeTex = makeFlakeTexture(T);
     const mat = new T.SpriteMaterial({ map: v.flakeTex, transparent: true, opacity: 0.92, depthWrite: false, fog: false });
-    for (const p of ices) { const sp = new T.Sprite(mat); sp.position.set(p.x, p.y, p.z); sp.scale.set(0.5, 0.5, 1); parent.add(sp); }
+    for (const p of ices) { const sp = new T.Sprite(mat); sp.position.set(p.x, p.y, p.z); sp.scale.set(0.3, 0.3, 1); parent.add(sp); }
   }
 }
 
@@ -5421,6 +5427,7 @@ function setStep(idx) {
   syncTimeCtl();
   drawSection();     // Querschnitt + Karte; 3D folgt über schedule3d()
   drawGafor();       // GAFOR-Streckenbewertung folgt dem Zeitschritt
+  renderSun();       // Tageslicht/VFR-Tag auf den gewählten Zeitpunkt aktualisieren
 }
 // Zeitstrahl (Slider + Info) an den aktuellen Schritt angleichen
 function syncTimeCtl() {
@@ -5569,7 +5576,8 @@ function setHeading(h) {
   if (!Number.isFinite(cur)) { state.tilt.heading = h; return; }
   const d = ((h - cur + 540) % 360) - 180;        // kürzeste Differenz, −180..180
   if (Math.abs(d) > 150) return;                   // plötzlicher ~180°-Sprung (Gimbal-Artefakt): verwerfen
-  state.tilt.heading = _norm360(cur + 0.5 * d);    // leichte Glättung gegen Zittern
+  if (Math.abs(d) < 1) return;                     // Totzone: Sensor-Rauschen (±1°) ignorieren, wenn das Gerät ruht
+  state.tilt.heading = _norm360(cur + 0.2 * d);    // kräftige Glättung gegen Zittern (Tiefpass)
 }
 function onTilt(e) {
   if (e.beta == null && e.gamma == null) return;
@@ -5788,6 +5796,83 @@ async function loadSigmets() {
   return _sigCache;
 }
 
+/* ---------- Tageslicht / VFR-Tag: Sonnenstände (NOAA-Algorithmus, komplett offline) ---------- */
+function julianToDate(J) { return new Date((J - 2440587.5) * 86400000); }
+// Sonnenauf-/untergang (-0,833°) und bürgerliche Dämmerung (-6°) für Kalendertag und Ort (lon Ost positiv).
+// Rückgabe je Ereignis: {rise,set} als Date, oder 'up' (Sonne bleibt oben) / 'down' (bleibt unten).
+function sunEvents(date, lat, lon) {
+  const rad = Math.PI / 180;
+  const jd0 = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000 + 2440587.5;
+  const n = Math.round(jd0 - 2451545.0 + 0.0008);
+  const Jstar = n - lon / 360;                 // lon Ost positiv: Sonnenmittag östlich früher (UTC-Bezug)
+  const M = (357.5291 + 0.98560028 * Jstar) % 360, Mr = M * rad;
+  const C = 1.9148 * Math.sin(Mr) + 0.0200 * Math.sin(2 * Mr) + 0.0003 * Math.sin(3 * Mr);
+  const lam = ((M + C + 282.9372) % 360) * rad;    // 180 + 102.9372
+  const Jtransit = 2451545.0 + Jstar + 0.0053 * Math.sin(Mr) - 0.0069 * Math.sin(2 * lam);
+  const sinDec = Math.sin(lam) * Math.sin(23.44 * rad), dec = Math.asin(sinDec), phi = lat * rad;
+  const ev = (hdeg) => {
+    const cosW = (Math.sin(hdeg * rad) - Math.sin(phi) * sinDec) / (Math.cos(phi) * Math.cos(dec));
+    if (cosW > 1) return 'down';
+    if (cosW < -1) return 'up';
+    const w = Math.acos(cosW) / rad / 360;         // Tagesbruchteil
+    return { rise: julianToDate(Jtransit - w), set: julianToDate(Jtransit + w) };
+  };
+  return { sun: ev(-0.833), civil: ev(-6) };
+}
+function renderSun() {
+  const box = document.getElementById('sunOut');
+  if (!box) return;
+  if (!state.sunOn || !state.route || !state.route.samples || !state.route.samples.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const sm = state.route.samples, A = sm[0], B = sm[sm.length - 1];
+  let d = new Date();
+  const m = state.manifest;
+  if (m && m.steps_h) { const t = Date.parse(m.run_iso) + m.steps_h[state.stepIdx] * 3600e3; if (Number.isFinite(t)) d = new Date(t); }
+  const tf = (x) => (x instanceof Date && !isNaN(x)) ? x.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '—';
+  const plus = (x, min) => new Date(x.getTime() + min * 60000);
+  const line = (label, lat, lon) => {
+    const e = sunEvents(d, lat, lon);
+    if (e.sun === 'up') return `<p><b>${esc(label)}:</b> Sonne geht an diesem Tag nicht unter.</p>`;
+    if (e.sun === 'down') return `<p><b>${esc(label)}:</b> Sonne geht an diesem Tag nicht auf.</p>`;
+    const civ = (e.civil === 'up' || e.civil === 'down') ? null : e.civil;
+    return `<p><b>${esc(label)}:</b> SA ${tf(e.sun.rise)} · SU ${tf(e.sun.set)}`
+      + (civ ? ` · bürgerl. Dämmerung ${tf(civ.rise)}–${tf(civ.set)}` : '')
+      + `<br><span class="wxnote">VFR-Tag: ${tf(plus(e.sun.rise, -30))} – ${tf(plus(e.sun.set, 30))} (SA−30 bis SU+30, Ortszeit)</span></p>`;
+  };
+  const codes = state.route.codes || [];
+  box.innerHTML = `<h4>Tageslicht / VFR-Tag · ${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}</h4>`
+    + line((codes[0] || 'Start') + ' (Start)', A.lat, A.lon)
+    + (sm.length > 1 ? line((codes[codes.length - 1] || 'Ziel') + ' (Ziel)', B.lat, B.lon) : '')
+    + `<p class="wxnote">Berechnet (Astronomie), keine Gewähr. „Nacht" in Deutschland = SU+30 bis SA−30.</p>`;
+  box.hidden = false;
+}
+
+/* ---------- Dichtehöhe (Schätzung aus ICON-D2, Druckflächen der Spalte) ---------- */
+function _zAtLev(sd, a, j) { return sd.gh ? sd.gh[a][j] : isaHeight(state.manifest.levels_pa[a]); }
+function oatAtHeight(sd, j, H) {   // °C in geometrischer Höhe H (m MSL), Spalte j
+  const lev = state.manifest.levels_pa, L = lev.length;
+  if (H <= _zAtLev(sd, 0, j)) return sd.vals.T[0][j] - 273.15;
+  if (H >= _zAtLev(sd, L - 1, j)) return sd.vals.T[L - 1][j] - 273.15;
+  let a = 0; while (a < L - 2 && !(_zAtLev(sd, a, j) <= H && H < _zAtLev(sd, a + 1, j))) a++;
+  const za = _zAtLev(sd, a, j), zb = _zAtLev(sd, a + 1, j), t = zb > za ? (H - za) / (zb - za) : 0;
+  return (sd.vals.T[a][j] * (1 - t) + sd.vals.T[a + 1][j] * t) - 273.15;
+}
+function pressureAtHeight(sd, j, H) {   // Pa in geometrischer Höhe H, Spalte j
+  const lev = state.manifest.levels_pa, L = lev.length;
+  if (H <= _zAtLev(sd, 0, j)) return lev[0];
+  if (H >= _zAtLev(sd, L - 1, j)) return lev[L - 1];
+  let a = 0; while (a < L - 2 && !(_zAtLev(sd, a, j) <= H && H < _zAtLev(sd, a + 1, j))) a++;
+  const za = _zAtLev(sd, a, j), zb = _zAtLev(sd, a + 1, j), t = zb > za ? (H - za) / (zb - za) : 0;
+  return Math.exp(Math.log(lev[a]) * (1 - t) + Math.log(lev[a + 1]) * t);
+}
+function densityAltFt(sd, j, H) {
+  if (!Number.isFinite(H)) return null;
+  const oat = oatAtHeight(sd, j, H);
+  if (!Number.isFinite(oat)) return null;
+  const paFt = isaHeight(pressureAtHeight(sd, j, H)) / 0.3048;
+  const isaC = 15 - 0.0065 * H;
+  return { daFt: paFt + 118.8 * (oat - isaC), paFt, oat, isaC, elevFt: H / 0.3048 };
+}
+
 async function renderWx() {
   const box = el.wxOut;
   box.hidden = false;
@@ -5838,6 +5923,24 @@ async function renderWx() {
     `<a href="${mb('midClouds')}" target="_blank" rel="noopener">mittlere</a> · ` +
     `<a href="${mb('highClouds')}" target="_blank" rel="noopener">hohe</a> Wolken. ` +
     'Die App-Wolken stammen aus ICON-D2 (tief/mittel/hoch) – meteoblue dient zum visuellen Abgleich.</p>';
+  // Dichtehöhe (Schätzung) für Start und Ziel aus den Modell-Druckflächen
+  body += '<h4>Dichtehöhe (Schätzung, Start/Ziel)</h4>';
+  try {
+    if (state.manifest && state.route && state.route.samples && state.route.samples.length) {
+      const sd = stepData(state.stepIdx), sm = state.route.samples, codes = state.route.codes || [];
+      const daLine = (label, j) => {
+        const r = densityAltFt(sd, j, sd.terrain[j]);
+        if (!r) return `<p class="wxnote">${esc(label)}: keine Modelldaten.</p>`;
+        const dev = r.oat - r.isaC;
+        return `<p><b>${esc(label)}</b> (Gelände ${fmtInt(r.elevFt)} ft): OAT ${fmtNum(r.oat, 0)} °C (ISA ${dev >= 0 ? '+' : ''}${fmtNum(dev, 0)}), Druckhöhe ${fmtInt(r.paFt)} ft, <b>Dichtehöhe ≈ ${fmtInt(r.daFt)} ft</b></p>`;
+      };
+      body += daLine((codes[0] || 'Start') + ' (Start)', 0);
+      if (sm.length > 1) body += daLine((codes[codes.length - 1] || 'Ziel') + ' (Ziel)', sm.length - 1);
+      body += '<p class="wxnote">Schätzung aus ICON-D2 an der Geländehöhe (nicht Platzhöhe/QNH). Höhere Dichtehöhe = längere Startstrecke und schlechtere Steigleistung.</p>';
+    } else {
+      body += '<p class="wxnote">Keine Route/Daten für die Dichtehöhe.</p>';
+    }
+  } catch (e) { body += '<p class="wxnote">Dichtehöhe nicht berechenbar.</p>'; }
   box.innerHTML = head + body;
 }
 
@@ -5945,6 +6048,17 @@ function init() {
     drawNavaids();
     drawSection();
   });
+  // Tageslicht / VFR-Tag: optionale Anzeige, Wahl wird gemerkt (Standard aus)
+  state.sunOn = localStorage.getItem('querschnitt.sunOn') === '1';
+  const sunCb = document.getElementById('sunOn');
+  if (sunCb) {
+    sunCb.checked = state.sunOn;
+    sunCb.addEventListener('change', () => {
+      state.sunOn = sunCb.checked;
+      localStorage.setItem('querschnitt.sunOn', state.sunOn ? '1' : '0');
+      renderSun();
+    });
+  }
   // GAFOR-Routen und Webcam-Links: zwei Schalter, die Wahl wird gemerkt
   state.gaforOn = localStorage.getItem('querschnitt.gaforOn') !== '0';
   state.wcOn = localStorage.getItem('querschnitt.wcOn') !== '0';
