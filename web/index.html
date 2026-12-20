@@ -285,6 +285,7 @@
       <label class="flytog"><input id="flyCloud" type="checkbox"> Wolken</label>
       <label class="flytog"><input id="flyAs" type="checkbox"> Lufträume</label>
       <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
+      <label class="flytog"><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
@@ -2505,6 +2506,12 @@ function buildTerrain(T) {
   v.terrainGroup = new T.Group();
   v.terrainGroup.add(mesh);
   v.scene.add(v.terrainGroup);
+  // Für die optionale Kartentextur: Mesh und Grund-Material merken, Textur-Cache verwerfen
+  v.terrainMesh = mesh;
+  v.terrainBaseMat = mesh.material;
+  if (v.terrainTex) { try { v.terrainTex.dispose(); } catch (e) {} v.terrainTex = null; }
+  v.terrainTexKey = null;
+  if (v.terrainTexOn) applyTerrainTexture();
   // Ausdehnung für die Übersicht
   let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
   for (const p of v.xz) { xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x); zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); }
@@ -2540,6 +2547,88 @@ function disposeGroup(group) {
     if (o.material) o.material.dispose();
   });
   if (group.parent) group.parent.remove(group);
+}
+
+/* ---------- Optionale Kartentextur (Straßen/Orte) über das 3D-Gelände ----------
+   Nur online: CORS-fähige OpenTopoMap-Kacheln werden auf ein Canvas montiert und als
+   Textur aufs Gelände-Mesh gelegt. Zoom automatisch so, dass die Strecke mit
+   höchstens TILE_MAX Kacheln abgedeckt ist. Keine erfundene Geometrie – echte Karte. */
+const TILE_MAX = 80, TILE_DIM_MAX = 16, TILE_SIZE = 256;
+const TILE_URL = (z, x, y) => `https://${'abc'[(x + y) % 3]}.tile.opentopomap.org/${z}/${x}/${y}.png`;
+function lonToTileX(lon, z) { return (lon + 180) / 360 * Math.pow(2, z); }
+function latToTileY(lat, z) { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z); }
+function loadTile(url) {
+  return new Promise((res) => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => res(img); img.onerror = () => res(null); img.src = url;
+  });
+}
+
+async function applyTerrainTexture() {
+  const v = view3d, mesh = v.terrainMesh, T = v.THREE;
+  if (!mesh || !T) return;
+  const key = (state.route && state.route.length ? state.route.length.toFixed(1) : '') + '|' + (el.route.value || '');
+  if (v.terrainTex && v.terrainTexKey === key) { showTerrainTex(true); return; }   // schon gebaut
+  if (!navigator.onLine) { setStatus('Kartentextur fürs Gelände braucht Internet.', true); return; }
+  setStatus('Lade Kartenkacheln fürs Gelände …');
+  const pos = mesh.geometry.attributes.position.array;
+  let latMin = 90, latMax = -90, lonMin = 180, lonMax = -180;
+  for (let i = 0; i < pos.length; i += 3) {
+    const lat = v.center.lat - pos[i + 2] / 111.2, lon = v.center.lon + pos[i] / v.center.kx;
+    if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat;
+    if (lon < lonMin) lonMin = lon; if (lon > lonMax) lonMax = lon;
+  }
+  let z = 13, xt0 = 0, xt1 = 0, yt0 = 0, yt1 = 0;
+  for (; z >= 7; z--) {
+    xt0 = Math.floor(lonToTileX(lonMin, z)); xt1 = Math.floor(lonToTileX(lonMax, z));
+    yt0 = Math.floor(latToTileY(latMax, z)); yt1 = Math.floor(latToTileY(latMin, z)); // größere Breite = kleineres y
+    const nxz = xt1 - xt0 + 1, nyz = yt1 - yt0 + 1;
+    if (nxz * nyz <= TILE_MAX && nxz <= TILE_DIM_MAX && nyz <= TILE_DIM_MAX) break;
+  }
+  const nx = xt1 - xt0 + 1, ny = yt1 - yt0 + 1;
+  const cv = document.createElement('canvas'); cv.width = nx * TILE_SIZE; cv.height = ny * TILE_SIZE;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#c8d8c0'; cx.fillRect(0, 0, cv.width, cv.height);
+  let okTiles = 0;
+  const jobs = [];
+  for (let tx = xt0; tx <= xt1; tx++) for (let ty = yt0; ty <= yt1; ty++) {
+    jobs.push(loadTile(TILE_URL(z, tx, ty)).then((img) => { if (img) { cx.drawImage(img, (tx - xt0) * TILE_SIZE, (ty - yt0) * TILE_SIZE); okTiles++; } }));
+  }
+  await Promise.all(jobs);
+  if (!okTiles) { setStatus('Kartenkacheln nicht erreichbar.', true); return; }
+  const tex = new T.CanvasTexture(cv);
+  if ('colorSpace' in tex && T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+  try { tex.anisotropy = v.renderer.capabilities.getMaxAnisotropy(); } catch (e) {}
+  tex.needsUpdate = true;
+  const originX = xt0 * TILE_SIZE, originY = yt0 * TILE_SIZE;
+  const uv = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0, j = 0; i < pos.length; i += 3, j += 2) {
+    const lat = v.center.lat - pos[i + 2] / 111.2, lon = v.center.lon + pos[i] / v.center.kx;
+    uv[j] = (lonToTileX(lon, z) * TILE_SIZE - originX) / cv.width;
+    uv[j + 1] = 1 - (latToTileY(lat, z) * TILE_SIZE - originY) / cv.height; // Textur flipY = true
+  }
+  mesh.geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  if (v.terrainTex) { try { v.terrainTex.dispose(); } catch (e) {} }
+  v.terrainTex = tex; v.terrainTexKey = key;
+  showTerrainTex(true);
+  setStatus(`Kartentextur geladen (Zoom ${z}, ${okTiles} Kacheln).`);
+}
+
+function showTerrainTex(on) {
+  const v = view3d, mesh = v.terrainMesh, T = v.THREE;
+  if (!mesh || !T) return;
+  if (on && v.terrainTex) {
+    if (!v.terrainTexMat) v.terrainTexMat = new T.MeshBasicMaterial({ side: T.DoubleSide });
+    v.terrainTexMat.map = v.terrainTex; v.terrainTexMat.needsUpdate = true;
+    mesh.material = v.terrainTexMat;
+  } else {
+    mesh.material = v.terrainBaseMat;
+  }
+  schedule3d();
+}
+
+function setTerrainTexture(on) {
+  view3d.terrainTexOn = on;
+  if (on) applyTerrainTexture(); else showTerrainTex(false);
 }
 
 // Kleines Flugzeug aus einfachen Formen: Rumpf, Flügel, Leitwerk. Nase zeigt nach +z (lookAt).
@@ -5009,6 +5098,14 @@ function init() {
   // Flugwetter-Panel (METAR/TAF/SIGMET) auf- und zuklappen
   el.wxBrief.addEventListener('click', () => {
     if (el.wxOut.hidden) renderWx(); else el.wxOut.hidden = true;
+  });
+  // Kartentextur (Straßen/Orte) über das 3D-Gelände, nur online; Wahl wird gemerkt
+  const flyMap = document.getElementById('flyMap');
+  view3d.terrainTexOn = localStorage.getItem('querschnitt.terrainTex') === '1';
+  flyMap.checked = view3d.terrainTexOn;
+  flyMap.addEventListener('change', () => {
+    localStorage.setItem('querschnitt.terrainTex', flyMap.checked ? '1' : '0');
+    setTerrainTexture(flyMap.checked);
   });
   // IFR-Wegpunkte: an oder aus, die Wahl wird gemerkt
   state.navOn = localStorage.getItem('querschnitt.navOn') !== '0';
