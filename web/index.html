@@ -61,8 +61,10 @@
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
     .windfx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 14px; z-index: 2; }
-    .safetybanner { margin: 8px 10px 0; padding: 9px 12px; border-radius: 10px; background: #3a1d00; border: 1px solid #e8a33d; color: #ffe6c2; font-size: 12.5px; line-height: 1.45; }
+    .safetybanner { position: relative; margin: 8px 10px 0; padding: 9px 34px 9px 12px; border-radius: 10px; background: #3a1d00; border: 1px solid #e8a33d; color: #ffe6c2; font-size: 12.5px; line-height: 1.45; }
     .safetybanner strong { color: #ffcf8a; }
+    .safetyclose { position: absolute; top: 4px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #ffd9a8; font-size: 18px; line-height: 1; cursor: pointer; }
+    .safetyclose:hover { background: rgba(255,217,168,0.18); }
     .safetybanner details { margin-top: 6px; }
     .safetybanner summary { cursor: pointer; color: #ffd9a8; font-weight: 600; }
     .safetybanner ul { margin: 6px 0 0; padding-left: 18px; }
@@ -93,6 +95,8 @@
     .v3lab.as { color: #cfe8ff; font-weight: 600; }
     /* In der Synthetic Vision nur Luftraum-Labels zeigen (Orte/Wolken ausblenden) */
     .v3labels.svmode .v3lab:not(.as) { display: none; }
+    /* …es sei denn, „Orte & Plätze" ist an: dann Städte und Flugplätze wieder zeigen */
+    .v3labels.svmode.svplaces .v3lab.city, .v3labels.svmode.svplaces .v3lab.ap { display: block; }
     .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
@@ -103,6 +107,20 @@
     .posdot-in { width: 16px; height: 16px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; box-sizing: border-box; cursor: grab; }
     .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
     .suggest button { margin-top: 6px; }
+    .wxout h4 { margin: 10px 0 4px; font-size: 13px; }
+    .wxout h4:first-child { margin-top: 2px; }
+    .wxstation { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(8,14,30,.7); }
+    .wxstation .raw, .sigitem .raw { font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; color: #dce6ff; margin: 3px 0 0; }
+    .wxstation .dec { font-size: 12px; color: var(--muted); margin: 3px 0 0; }
+    .fcat { display: inline-block; min-width: 42px; text-align: center; padding: 1px 6px; border-radius: 6px; font-weight: 700; font-size: 11px; color: #04121f; }
+    .fcat.VFR { background: #39d353; } .fcat.MVFR { background: #4aa3ff; color: #fff; }
+    .fcat.IFR { background: #ff5a5a; color: #fff; } .fcat.LIFR { background: #d774ff; color: #fff; }
+    .fcat.NA { background: #888; color: #fff; }
+    .sigitem { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-left: 3px solid #e8a33d; border-radius: 8px; background: rgba(8,14,30,.7); }
+    .sigitem .haz { font-weight: 700; color: #ffcf8a; font-size: 12px; }
+    .wxnote { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
+    .wxout a { color: #7db4ff; }
+    .wxout input[type=password] { flex: 1; min-width: 160px; }
     .wxsw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; }
     .visbar { display: inline-block; width: 14px; height: 6px; vertical-align: middle; background: linear-gradient(90deg, #e53935 0 33%, #ff9800 33% 66%, #ffeb3b 66%); }
     .wp-handle-wrap.ghost .wp-handle { opacity: 0.7; border-style: dashed; }
@@ -157,7 +175,8 @@
   </style>
 </head>
 <body>
-<div class="safetybanner" role="alert">
+<div id="safetyBanner" class="safetybanner" role="alert">
+  <button id="safetyClose" class="safetyclose" type="button" aria-label="Hinweis ausblenden" title="Ausblenden">×</button>
   <strong>⚠ Nur zur Vorplanung – kein amtliches Briefing.</strong>
   Diese App ist kein zugelassenes Luftfahrt-Wetterprodukt. Triff flugsicherheitsrelevante
   Entscheidungen nie allein auf ihrer Grundlage. Nutze immer das amtliche Briefing
@@ -169,7 +188,7 @@
       <li>Wind, Temperatur, Feuchte und Vereisung nur alle 3&nbsp;h; Zwischenzeiten genähert. Wolken und Niederschlag stündlich.</li>
       <li>Höhen der Druckflächen aus den echten geopotentiellen Modellhöhen; bei noch nicht aktualisiertem Datenpaket näherungsweise nach Standardatmosphäre.</li>
       <li>Vereisung, Sicht, Flugkategorie und Föhn sind Schätzungen aus dem Modell, keine amtlichen Produkte.</li>
-      <li>Keine Turbulenz/CAT, keine METAR/TAF/SIGMET, keine NOTAM.</li>
+      <li>Keine Turbulenz/CAT, keine NOTAM. METAR/TAF (live via AVWX) und SIGMET (airportmap.de, Stand des Datenpakets) nur mit Internet und nur als Ergänzung – amtliches Briefing bleibt maßgeblich.</li>
       <li>Im Flugmodus ist die Höhe die GPS-Höhe (geometrisch); sie kann von der barometrischen Höhe/QNH um einige Zehner&nbsp;Meter abweichen.</li>
       <li>Nur so gut wie der zuletzt geladene Lauf – Datum und Uhrzeit oben prüfen.</li>
     </ul>
@@ -182,6 +201,7 @@
     <div class="row">
       <button id="gps" type="button">GPS an</button>
       <button id="refresh" type="button">Daten</button>
+      <button id="safetyInfo" type="button" title="Sicherheitshinweis zeigen" aria-label="Sicherheitshinweis zeigen" hidden>ⓘ</button>
       <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
     </div>
   </div>
@@ -239,6 +259,10 @@
     <span id="zInfo"></span>
   </div>
   <div id="suggestOut" class="suggest" hidden></div>
+  <div class="row" style="margin-top:6px">
+    <button id="wxBrief" type="button">Flugwetter: METAR / TAF / SIGMET</button>
+  </div>
+  <div id="wxOut" class="suggest wxout" hidden></div>
   <!-- Vorhersage-Zeitlinie: oberhalb des Querschnitts -->
   <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
   <div class="timectl" id="timeCtl">
@@ -260,6 +284,7 @@
       <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
       <label class="flytog"><input id="flyCloud" type="checkbox"> Wolken</label>
       <label class="flytog"><input id="flyAs" type="checkbox"> Lufträume</label>
+      <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
@@ -335,6 +360,7 @@ const el = {
   tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
   gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'), windfx: $('windfx'),
   legendBtn: $('legendBtn'), legend: $('legend'), status: $('status'), info: $('info'), mapEl: $('map'),
+  wxBrief: $('wxBrief'), wxOut: $('wxOut'),
 };
 
 const state = {
@@ -2610,8 +2636,13 @@ function update3d() {
   drawSection({ fromFly: true });
   const svOn = !!v.sv && !v.over;
   v.marker.visible = !svOn;
-  // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet)
-  if (v.labelBox) { v.labelBox.style.display = ''; v.labelBox.classList.toggle('svmode', svOn); }
+  // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet);
+  // mit „Orte & Plätze" werden Städte und Flugplätze auch in der SV gezeigt
+  if (v.labelBox) {
+    v.labelBox.style.display = '';
+    v.labelBox.classList.toggle('svmode', svOn);
+    v.labelBox.classList.toggle('svplaces', v.places !== false);
+  }
   if (svOn) {
     // Cockpit: Kamera auf der aktuellen Flughöhe, Blick entlang der Strecke (Horizont in der Bildmitte).
     // Blickrichtung aus der Streckentangente (nie entartet, auch am Streckenende) und up fest nach oben,
@@ -4807,12 +4838,124 @@ async function loadData(force = false) {
   }
 }
 
+/* ---------- Flugwetter: METAR/TAF live via AVWX, SIGMET aus dem Datenpaket (airportmap.de) ---------- */
+const AVWX_BASE = 'https://avwx.rest/api';
+function avwxToken() { return (localStorage.getItem('querschnitt.avwxToken') || '').trim(); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function routeIcaos() {
+  const m = (el.route.value || '').toUpperCase().match(/\b[A-Z]{4}\b/g) || [];
+  return [...new Set(m)].slice(0, 6);
+}
+function fcatClass(fr) { return ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(fr) ? fr : 'NA'; }
+
+async function avwxFetch(kind, icao) {
+  const tok = avwxToken();
+  const url = `${AVWX_BASE}/${kind}/${encodeURIComponent(icao)}`;
+  let r;
+  try {
+    r = await fetch(url, { cache: 'no-store', headers: { Authorization: tok } });
+  } catch (e) {
+    // Preflight/CORS fehlgeschlagen: Token als Query (einfacher Request, kein Preflight)
+    r = await fetch(url + '?token=' + encodeURIComponent(tok), { cache: 'no-store' });
+  }
+  if (!r.ok) {
+    let msg = 'HTTP ' + r.status;
+    try { const j = await r.json(); msg = (j && (j.error || (j.meta && j.meta.validation_error))) || msg; } catch (_) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+function decodeMetar(j) {
+  const p = [];
+  if (j.wind_direction) p.push('Wind ' + (j.wind_direction.repr === 'VRB' ? 'variabel' : j.wind_direction.repr + '°') + ' ' + (j.wind_speed ? j.wind_speed.value : 0) + (j.wind_gust ? ('G' + j.wind_gust.value) : '') + ' kt');
+  if (j.visibility && j.visibility.repr != null) p.push('Sicht ' + j.visibility.repr + (j.units && j.units.visibility === 'sm' ? ' SM' : ' m'));
+  if (j.clouds && j.clouds.length) p.push('Wolken ' + j.clouds.map(c => c.repr).join(' ')); else p.push('keine sign. Wolken');
+  if (j.temperature) p.push('T ' + j.temperature.value + '°C');
+  if (j.dewpoint) p.push('Td ' + j.dewpoint.value + '°C');
+  if (j.altimeter) p.push('QNH ' + j.altimeter.repr + (j.units && j.units.altimeter || ''));
+  return p.join(' · ');
+}
+
+let _sigCache = null;
+async function loadSigmets() {
+  if (_sigCache !== null) return _sigCache;
+  try {
+    const v = (state.manifest && state.manifest.run) ? encodeURIComponent(state.manifest.run) : Date.now();
+    const r = await fetch('./data/sigmet.json?v=' + v, { cache: 'no-store' });
+    _sigCache = r.ok ? await r.json() : false;
+  } catch (e) { _sigCache = false; }
+  return _sigCache;
+}
+
+function wireAvwxSave() {
+  const inp = document.getElementById('avwxKey'), btn = document.getElementById('avwxSave');
+  if (!inp || !btn) return;
+  btn.onclick = () => { localStorage.setItem('querschnitt.avwxToken', inp.value.trim()); renderWx(); };
+}
+
+async function renderWx() {
+  const box = el.wxOut;
+  box.hidden = false;
+  const token = avwxToken(), icaos = routeIcaos();
+  const head =
+    `<div class="row" style="margin-bottom:6px"><input id="avwxKey" type="password" placeholder="AVWX-Token (kostenlos auf avwx.rest)" autocomplete="off" value="${esc(token)}" aria-label="AVWX-Token"><button id="avwxSave" type="button">Token speichern</button></div>` +
+    `<p class="wxnote">METAR/TAF live von <a href="https://avwx.rest" target="_blank" rel="noopener">AVWX</a> (kostenloser Token nötig). SIGMET von <a href="https://airportmap.de/de/weather/sigmets" target="_blank" rel="noopener">airportmap.de</a>, Stand des Datenpakets. <strong>Nur Ergänzung – amtliches Briefing bleibt maßgeblich.</strong></p>`;
+  box.innerHTML = head + '<p class="wxnote">Lädt …</p>';
+  wireAvwxSave();
+
+  let body = '<h4>METAR / TAF</h4>';
+  if (!navigator.onLine) body += '<p class="wxnote">Offline – METAR/TAF nur mit Internet abrufbar.</p>';
+  else if (!token) body += '<p class="wxnote">Kein AVWX-Token hinterlegt. Oben eintragen und speichern.</p>';
+  else if (!icaos.length) body += '<p class="wxnote">Keine ICAO-Codes in der Route. METAR/TAF braucht Flugplatz-Codes (z. B. EDDM).</p>';
+  else {
+    for (const ic of icaos) {
+      let m = null, t = null, err = null;
+      try { m = await avwxFetch('metar', ic); } catch (e) { err = e.message; }
+      try { t = await avwxFetch('taf', ic); } catch (e) { if (!err) err = e.message; }
+      body += `<div class="wxstation"><div><strong>${esc(ic)}</strong> ` + (m && m.flight_rules ? `<span class="fcat ${fcatClass(m.flight_rules)}">${esc(m.flight_rules)}</span>` : '') + '</div>';
+      if (m && m.raw) body += `<p class="raw">${esc(m.raw)}</p><p class="dec">${esc(decodeMetar(m))}${m.time && m.time.repr ? ' · ' + esc(m.time.repr) : ''}</p>`;
+      if (t && t.raw) body += `<p class="dec" style="margin-top:5px"><strong>TAF</strong></p><p class="raw">${esc(t.raw)}</p>`;
+      if (err && !(m && m.raw) && !(t && t.raw)) body += `<p class="wxnote">Keine Meldung / nicht abrufbar: ${esc(err)}</p>`;
+      body += '</div>';
+    }
+  }
+
+  body += '<h4>SIGMET</h4>';
+  const sig = await loadSigmets();
+  if (!sig || !Array.isArray(sig.sigmets)) {
+    body += '<p class="wxnote">Keine SIGMET im Datenpaket (ältere Paketversion). Amtliches Briefing nutzen.</p>';
+  } else if (sig.error) {
+    body += `<p class="wxnote"><strong>SIGMET-Abruf beim letzten Build fehlgeschlagen</strong> – bitte amtliches Briefing nutzen. (${esc(sig.error)})</p>`;
+  } else if (!sig.sigmets.length) {
+    body += `<p class="wxnote">Keine aktiven SIGMET für Mitteleuropa im Datenpaket. Stand ${esc(sig.fetched || '?')}.</p>`;
+  } else {
+    body += `<p class="wxnote">Stand ${esc(sig.fetched || '?')} · ${sig.sigmets.length} SIGMET (Mitteleuropa) · Quelle airportmap.de</p>`;
+    for (const s of sig.sigmets.slice(0, 60)) {
+      body += `<div class="sigitem"><div class="haz">${esc(s.hazard || 'SIGMET')}${s.fir ? ' · ' + esc(s.fir) : ''}</div><p class="raw">${esc(s.raw || '')}</p></div>`;
+    }
+  }
+  box.innerHTML = head + body;
+  wireAvwxSave();
+}
+
 function init() {
   // Standardroute EDMG LIPB, wenn noch keine gespeichert ist
   el.route.value = localStorage.getItem('querschnitt.route') || 'EDMG LIPB';
   el.alt.value = localStorage.getItem('querschnitt.alt') || '7500';
   el.tas.value = localStorage.getItem('querschnitt.tas') || '120';
   el.oaKey.value = localStorage.getItem('querschnitt.oaKey') || '';
+  // Sicherheitshinweis: wegklickbar; die Wahl wird gemerkt, der ⓘ-Knopf holt ihn zurück
+  const sBanner = document.getElementById('safetyBanner');
+  const sInfo = document.getElementById('safetyInfo');
+  const showSafety = (show) => {
+    sBanner.hidden = !show;
+    sInfo.hidden = show;
+    localStorage.setItem('querschnitt.safetyHidden', show ? '0' : '1');
+  };
+  document.getElementById('safetyClose').addEventListener('click', () => showSafety(false));
+  sInfo.addEventListener('click', () => showSafety(true));
+  showSafety(localStorage.getItem('querschnitt.safetyHidden') !== '1');
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
@@ -4853,6 +4996,19 @@ function init() {
     state.cloudOn = flyCloud.checked;
     localStorage.setItem('querschnitt.cloudOn', state.cloudOn ? '1' : '0');
     if (view3d.THREE) update3d();
+  });
+  // Orte & Flugplätze auch in der Synthetic Vision zeigen, die Wahl wird gemerkt
+  const flyPlaces = document.getElementById('flyPlaces');
+  view3d.places = localStorage.getItem('querschnitt.places') !== '0';
+  flyPlaces.checked = view3d.places;
+  flyPlaces.addEventListener('change', () => {
+    view3d.places = flyPlaces.checked;
+    localStorage.setItem('querschnitt.places', view3d.places ? '1' : '0');
+    if (view3d.THREE) update3d();
+  });
+  // Flugwetter-Panel (METAR/TAF/SIGMET) auf- und zuklappen
+  el.wxBrief.addEventListener('click', () => {
+    if (el.wxOut.hidden) renderWx(); else el.wxOut.hidden = true;
   });
   // IFR-Wegpunkte: an oder aus, die Wahl wird gemerkt
   state.navOn = localStorage.getItem('querschnitt.navOn') !== '0';

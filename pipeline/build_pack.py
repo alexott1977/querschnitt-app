@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import html
 import io
 import json
 import os
@@ -461,6 +462,94 @@ def build(args: argparse.Namespace) -> None:
             json.dump(airports, f, ensure_ascii=False)
         log(f"Flugplaetze: {len(airports)}")
 
+    if not getattr(args, "skip_sigmet", False):
+        write_sigmets(args.out)
+
+
+# ---------- SIGMET (airportmap.de, serverseitig; im Browser per CORS nicht abrufbar) ----------
+SIGMET_URL = "https://airportmap.de/de/weather/sigmets"
+# Mitteleuropa: FIR-Laenderpraefixe rund um den Kartenausschnitt (Alpen + Nachbarn)
+SIGMET_FIR_PREFIXES = (
+    "ED", "ET", "LO", "LS", "LI", "LK", "LZ", "LH", "LJ", "LD",
+    "LF", "EB", "EH", "EL", "EP",
+)
+HAZ_LABEL = {
+    "TS": "Gewitter", "TSGR": "Gewitter/Hagel", "EMBD": "eingelagerte Gewitter",
+    "TURB": "Turbulenz", "ICE": "Vereisung", "MTW": "Leewellen/Gebirgswellen",
+    "DS": "Staubsturm", "SS": "Sandsturm", "VA": "Vulkanasche", "TC": "Tropensturm",
+    "GR": "Hagel", "FC": "Tornado/Wasserhose", "SQ": "Boeenwalze", "FZRA": "gefrierender Regen",
+}
+_TAG_RE = re.compile(r"<[^>]+>")
+_SIG_BLOCK_RE = re.compile(r'<div class="sigmet ([^"]*)">(.*?)</div>\s*</div>', re.S)
+_SIG_RAW_RE = re.compile(r'<div class="sigmet-raw[^"]*">(.*?)</div>', re.S)
+_HAZ_RE = re.compile(r"hazard-([A-Za-z0-9]+)")
+
+
+def _clean_text(s: str) -> str:
+    """HTML-Schnipsel zu reinem Text: Tags raus, Entities aufloesen, Leerraum normalisieren."""
+    s = _TAG_RE.sub(" ", s)
+    s = html.unescape(s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def build_sigmets() -> dict:
+    """Aktive SIGMET von airportmap.de holen und auf Mitteleuropa filtern.
+
+    Reiner Rohtext pro Meldung – keine Interpretation, um nichts zu verfaelschen.
+    """
+    page = get(SIGMET_URL).text
+    # Rohtext-Blöcke robust einzeln greifen (unabhaengig von der Blockklammer-Regex)
+    raws = _SIG_RAW_RE.findall(page)
+    # Gefahrencode je Block in Reihenfolge (aus der class="sigmet hazard-XX ...")
+    hazards = re.findall(r'<div class="sigmet (hazard-[^"]*)">', page)
+    out = []
+    seen = set()
+    for i, raw_html in enumerate(raws):
+        raw = _clean_text(raw_html)
+        if not raw or raw in seen:
+            continue
+        # FIR ist die ICAO-Kennung direkt vor "SIGMET" (der Rohtext beginnt mit dem WMO-Header)
+        m_fir = re.search(r"\b([A-Z]{4})\s+SIGMET\b", raw)
+        fir = m_fir.group(1).upper() if m_fir else ""
+        if not (fir and fir[:2] in SIGMET_FIR_PREFIXES):
+            continue
+        haz_code = ""
+        if i < len(hazards):
+            m = _HAZ_RE.search(hazards[i])
+            if m:
+                haz_code = m.group(1).upper()
+        hazard = HAZ_LABEL.get(haz_code, haz_code) if haz_code else ""
+        seen.add(raw)
+        out.append({"fir": fir, "hazard": hazard, "raw": raw})
+    return {
+        "fetched": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "source": "airportmap.de",
+        "sigmets": out,
+    }
+
+
+def write_sigmets(out_dir: str) -> None:
+    """SIGMET holen und schreiben. Bei Fehler leere Datei mit error-Feld (Frontend warnt dann)."""
+    path = os.path.join(out_dir, "sigmet.json")
+    try:
+        sig = build_sigmets()
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(sig, f, ensure_ascii=False)
+        log(f"SIGMET: {len(sig['sigmets'])} (Mitteleuropa)")
+    except Exception as e:  # Netz/Layout-Aenderung: nicht den ganzen Build abbrechen
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "fetched": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                    "source": "airportmap.de",
+                    "sigmets": [],
+                    "error": f"{type(e).__name__}: {e}",
+                },
+                f,
+                ensure_ascii=False,
+            )
+        log(f"SIGMET uebersprungen: {type(e).__name__}: {e}")
+
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -471,6 +560,7 @@ def main() -> int:
     p.add_argument("--levels", default=",".join(map(str, DEFAULT_LEVELS)))
     p.add_argument("--step-deg", type=float, default=DEFAULT_STEP_DEG)
     p.add_argument("--skip-airports", action="store_true")
+    p.add_argument("--skip-sigmet", action="store_true")
     args = p.parse_args()
     try:
         build(args)
