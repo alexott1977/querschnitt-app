@@ -91,6 +91,8 @@
     .v3lab.mk { color: #00e5ff; font-weight: 700; font-size: 12px; }
     .v3lab.cl { color: #bfeaff; font-weight: 700; font-size: 11px; }
     .v3lab.as { color: #cfe8ff; font-weight: 600; }
+    /* In der Synthetic Vision nur Luftraum-Labels zeigen (Orte/Wolken ausblenden) */
+    .v3labels.svmode .v3lab:not(.as) { display: none; }
     .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
@@ -245,7 +247,7 @@
     <span id="timeInfo"></span>
   </div>
   <div class="chartwrap">
-    <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt"></canvas>
+    <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <div id="asInfo" class="asinfo" hidden></div>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
@@ -288,11 +290,21 @@ const SAMPLE_KM = 0.5; // Stützpunkte entlang der Strecke: fein genug, dass sch
 const RIDGE_BAND_M = 1000;
 const EARTH_KM = 6371.0088;
 const FT_PER_M = 3.28084;
-// Obergrenze der angezeigten Höhenskala (FL140). Gelände darüber wird rot markiert.
+// Obergrenze der angezeigten Höhenskala (Standard FL140). Gelände darüber wird rot markiert.
+// Per Zwei-Finger-Geste (senkrecht) veränderbar: kleiner = hineingezoomt, größer = mehr Himmel.
 const VIEW_TOP_FT = 14000;
-const VIEW_TOP_M = VIEW_TOP_FT / FT_PER_M;
+const Y_TOP_MIN_FT = 4000;    // am stärksten vertikal hineingezoomt
+const Y_TOP_MAX_FT = 34000;   // am weitesten herausgezoomt
+let viewTopFt = VIEW_TOP_FT;
 // Reale Höhe am oberen Rand des Diagramms (Überhöhung V3_VEX wird wie bisher angewendet)
-function topRealM() { return VIEW_TOP_M / V3_VEX; }
+function topRealM() { return (viewTopFt / FT_PER_M) / V3_VEX; }
+function setViewTopFt(ft) {
+  const n = clamp(ft, Y_TOP_MIN_FT, Y_TOP_MAX_FT);
+  if (Math.abs(n - viewTopFt) < 1) return;
+  viewTopFt = n;
+  if (state.route) drawSection();
+}
+function resetViewTop() { viewTopFt = VIEW_TOP_FT; }
 // Höhen-Beschriftung: SFC, FL050, FL100 und die Obergrenze
 function altTicksFt() {
   const top = Math.round(topRealM() * FT_PER_M);
@@ -2027,13 +2039,15 @@ function initZoom() {
   c.addEventListener('wheel', (e) => {
     if (!state.route) return;
     e.preventDefault();
+    // Mit Shift: y-Achse (Höhe) zoomen; sonst x-Achse (Strecke)
+    if (e.shiftKey) { const d = e.deltaY || e.deltaX; setViewTopFt(viewTopFt * (d > 0 ? 1.12 : 1 / 1.12)); return; }
     zoomAt(e.deltaY > 0 ? 1.15 : 1 / 1.15, fracOf(e.clientX));
   }, { passive: false });
-  c.addEventListener('dblclick', () => { if (state.route) setView(0, state.route.length); });
+  c.addEventListener('dblclick', () => { if (state.route) { resetViewTop(); setView(0, state.route.length); } });
   c.addEventListener('pointerdown', (e) => {
     if (!state.route) return;
     c.setPointerCapture(e.pointerId);
-    ptrs.set(e.pointerId, { x: e.clientX });
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const v = viewNow();
     if (ptrs.size === 1 && nearPlan(e)) {
       planDrag = true;
@@ -2053,14 +2067,17 @@ function initZoom() {
     } else if (ptrs.size === 2) {
       const [p, q] = [...ptrs.values()];
       const cf = fracOf((p.x + q.x) / 2);
-      pinch = { d: Math.abs(p.x - q.x) || 1, span: v.b - v.a, cf, cs: v.a + cf * (v.b - v.a) };
+      pinch = {
+        d: Math.abs(p.x - q.x) || 1, span: v.b - v.a, cf, cs: v.a + cf * (v.b - v.a),
+        dy: Math.abs(p.y - q.y) || 1, topFt: viewTopFt,
+      };
       drag = null;
     }
   });
   c.addEventListener('pointermove', (e) => {
     const p = ptrs.get(e.pointerId);
     if (!p || !state.layout || !state.route) return;
-    p.x = e.clientX;
+    p.x = e.clientX; p.y = e.clientY;
     if (planDrag && ptrs.size === 1) { setPlanFromY(e.clientY); return; }
     if (posDrag && ptrs.size === 1) { setPosFromX(e.clientX); return; }
     if (ptrs.size === 1 && drag) {
@@ -2068,7 +2085,13 @@ function initZoom() {
       setView(drag.a + sh, drag.a + sh + drag.span);
     } else if (ptrs.size >= 2 && pinch) {
       const [a, b] = [...ptrs.values()];
-      const ns = pinch.span * (pinch.d / (Math.abs(a.x - b.x) || 1));
+      // y-Achse (Höhe): senkrechter Fingerabstand; spreizen = hineinzoomen (kleinere Obergrenze).
+      // Der Mindestabstand von 24 px entkoppelt die Achsen: eine waagerechte Geste zoomt nur die Strecke,
+      // eine senkrechte nur die Höhe. viewTopFt wird direkt gesetzt; setView zeichnet danach einmal neu.
+      const dyNow = Math.max(24, Math.abs(a.y - b.y));
+      viewTopFt = clamp(pinch.topFt * (Math.max(24, pinch.dy) / dyNow), Y_TOP_MIN_FT, Y_TOP_MAX_FT);
+      const dxNow = Math.max(24, Math.abs(a.x - b.x));
+      const ns = pinch.span * (Math.max(24, pinch.d) / dxNow);
       setView(pinch.cs - pinch.cf * ns, pinch.cs - pinch.cf * ns + ns);
     }
   });
@@ -2089,7 +2112,7 @@ function initZoom() {
   c.addEventListener('pointercancel', end);
   document.getElementById('zIn').addEventListener('click', () => zoomAt(1 / 1.5, 0.5));
   document.getElementById('zOut').addEventListener('click', () => zoomAt(1.5, 0.5));
-  document.getElementById('zAll').addEventListener('click', () => { if (state.route) setView(0, state.route.length); });
+  document.getElementById('zAll').addEventListener('click', () => { if (state.route) { resetViewTop(); setView(0, state.route.length); } });
   // Tippen (ohne Ziehen) auf einen Luftraum: Infos anzeigen
   let downAt = null;
   c.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
@@ -2587,12 +2610,19 @@ function update3d() {
   drawSection({ fromFly: true });
   const svOn = !!v.sv && !v.over;
   v.marker.visible = !svOn;
-  if (v.labelBox) v.labelBox.style.display = svOn ? 'none' : '';
+  // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet)
+  if (v.labelBox) { v.labelBox.style.display = ''; v.labelBox.classList.toggle('svmode', svOn); }
   if (svOn) {
-    // Cockpit: Kamera auf der aktuellen Flughöhe, Blick entlang der Strecke (Horizont in der Bildmitte)
-    const eye = pointAt(s), ahead = pointAt(Math.min(total, s + 2));
+    // Cockpit: Kamera auf der aktuellen Flughöhe, Blick entlang der Strecke (Horizont in der Bildmitte).
+    // Blickrichtung aus der Streckentangente (nie entartet, auch am Streckenende) und up fest nach oben,
+    // sonst wird am Streckenende Ziel == Position und die Blickmatrix auf manchen Mobil-GPUs ungültig (Bild gekippt).
+    const eye = pointAt(s);
+    let tx = fwdB.x - fwdA.x, tz = fwdB.z - fwdA.z;
+    const tl = Math.hypot(tx, tz);
+    if (tl > 1e-6) { tx /= tl; tz /= tl; } else { tx = 0; tz = 1; }
+    v.camera.up.set(0, 1, 0);
     v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
-    v.camera.lookAt(ahead.x, flyKm * V3_VEX, ahead.z);
+    v.camera.lookAt(eye.x + tx * 2, flyKm * V3_VEX, eye.z + tz * 2);
   } else if (v.over) {
     const e = v.extent;
     const d = e.size * 1.1 + 6;
@@ -3201,7 +3231,11 @@ function addAirspaces3d(T, parent) {
       const c = toXY(cy, cx);
       const el = document.createElement('div');
       el.className = 'v3lab as';
-      el.textContent = a.freq ? `${a.name} · ${a.freq}` : a.name;
+      const kls = a.cls === 7 ? 'gesperrt/beschränkt' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
+      const parts = [a.name, kls];
+      if (a.type) parts.push(a.type);
+      if (a.freq) parts.push(`${a.freq} MHz`);
+      el.textContent = parts.join(' · ');
       v.labelBox.appendChild(el);
       v.asLabels.push({ el, x: c.x, z: c.z, g: (floorKm([cx, cy]) + ceilKm([cx, cy])) / 2 });
     }
