@@ -185,6 +185,11 @@
     .helpbox .leg i { width: 26px; height: 13px; border-radius: 3px; flex: none; display: inline-block; }
     .helpclose { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #9fb3d1; font-size: 24px; line-height: 1; cursor: pointer; padding: 2px 6px; }
     .helpclose:hover { color: #fff; }
+    .notampanel { margin: 6px 0 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--glass); }
+    .notampanel[hidden] { display: none; }
+    .notambar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+    .notambar a { color: #38bdf8; white-space: nowrap; }
+    #notamFrame { display: block; width: 100%; height: 62vh; min-height: 360px; border: 0; background: #fff; }
     .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
     .gaforleg[hidden] { display: none; }
     .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #ffffff; font-weight: 700; }
@@ -326,6 +331,13 @@
 </header>
 
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
+<div id="notamPanel" class="notampanel" hidden>
+  <div class="notambar">
+    <span>NOTAM-Karte <b id="notamName"></b> · Fremdseite notaminfo.com – Stand und Vollständigkeit dort prüfen, kein amtliches NOTAM-Briefing.</span>
+    <a id="notamOpen" href="https://notaminfo.com/germanymap" target="_blank" rel="noopener">in neuem Tab öffnen</a>
+  </div>
+  <iframe id="notamFrame" title="NOTAM-Karte (notaminfo.com)" src="about:blank" referrerpolicy="no-referrer"></iframe>
+</div>
 <p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
@@ -354,6 +366,13 @@
     <label><input id="navOn" type="checkbox"> IFR-Navaids (VOR/NDB, braucht openAIP-Schlüssel)</label>
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
+    <label><input id="notamOn" type="checkbox"> NOTAM-Karte (Fremdseite)</label>
+    <label>Land <select id="notamCountry" aria-label="Land der NOTAM-Karte">
+      <option value="germany">Deutschland</option>
+      <option value="austria">Österreich</option>
+      <option value="switzerland">Schweiz</option>
+      <option value="italy">Italien</option>
+    </select></label>
   </div>
   <div class="laygroup">
     <span class="laygroup-h">Wetter-Ebenen</span>
@@ -6595,6 +6614,32 @@ function init() {
   wcCb.checked = state.wcOn;
   gaforCb.addEventListener('change', () => { state.gaforOn = gaforCb.checked; localStorage.setItem('querschnitt.gaforOn', state.gaforOn ? '1' : '0'); drawGafor(); });
   wcCb.addEventListener('change', () => { state.wcOn = wcCb.checked; localStorage.setItem('querschnitt.wcOn', state.wcOn ? '1' : '0'); drawGafor(); });
+  // NOTAM-Karten (Fremdseite notaminfo.com): optional, erst auf Wunsch geladen, Wahl wird gemerkt
+  const NOTAM_MAPS = {
+    germany: { name: 'Deutschland', url: 'https://notaminfo.com/germanymap' },
+    austria: { name: 'Österreich', url: 'https://notaminfo.com/austriamap' },
+    switzerland: { name: 'Schweiz', url: 'https://notaminfo.com/switzerlandmap' },
+    italy: { name: 'Italien', url: 'https://notaminfo.com/italymap' },
+  };
+  const notamCb = document.getElementById('notamOn');
+  const notamSel = document.getElementById('notamCountry');
+  const notamPanel = document.getElementById('notamPanel');
+  const notamFrame = document.getElementById('notamFrame');
+  function renderNotam() {
+    const key = NOTAM_MAPS[notamSel.value] ? notamSel.value : 'germany';
+    const m = NOTAM_MAPS[key];
+    notamPanel.hidden = !state.notamOn;
+    document.getElementById('notamName').textContent = m.name;
+    document.getElementById('notamOpen').href = m.url;
+    const want = state.notamOn ? m.url : 'about:blank';
+    if (notamFrame.getAttribute('src') !== want) notamFrame.src = want;
+  }
+  state.notamOn = localStorage.getItem('querschnitt.notamOn') === '1';
+  notamCb.checked = state.notamOn;
+  notamSel.value = NOTAM_MAPS[localStorage.getItem('querschnitt.notamCountry')] ? localStorage.getItem('querschnitt.notamCountry') : 'germany';
+  notamCb.addEventListener('change', () => { state.notamOn = notamCb.checked; localStorage.setItem('querschnitt.notamOn', state.notamOn ? '1' : '0'); renderNotam(); });
+  notamSel.addEventListener('change', () => { localStorage.setItem('querschnitt.notamCountry', notamSel.value); renderNotam(); });
+  renderNotam();
   loadGafor().then(drawGafor).catch((e) => console.warn('GAFOR nicht geladen:', e.message));
   // 3D-Ansicht: Abspielen, Übersicht, Schieber
   const flyPos = document.getElementById('flyPos');
