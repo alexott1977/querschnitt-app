@@ -3257,7 +3257,8 @@ function update3d(opts = {}) {
   const total = state.route.length;
   const useGps = state.pos && state.gpsInfo && !v.posOverride;
   const s = useGps ? state.gpsInfo.s : clamp(v.s, 0, total);
-  const here = pointAt(s);
+  // Mit GPS: Flugzeug und Kamera am echten Standort (auch neben der Route), sonst auf der Route
+  const here = useGps ? toXY(state.pos.lat, state.pos.lon) : pointAt(s);
   // Flughöhe: im Flugmodus die echte GPS-Höhe (MSL), sonst die Plan-Höhe
   const gpsAltKm = useGps && state.gpsInfo && Number.isFinite(state.gpsInfo.alt) ? state.gpsInfo.alt / 1000 : null;
   const flyKm = (v.flight && gpsAltKm != null) ? gpsAltKm : planKm;
@@ -3286,7 +3287,7 @@ function update3d(opts = {}) {
     // Cockpit: Kamera auf der aktuellen Flughöhe, Blick entlang der Strecke (Horizont in der Bildmitte).
     // Blickrichtung aus der Streckentangente (nie entartet, auch am Streckenende) und up fest nach oben,
     // sonst wird am Streckenende Ziel == Position und die Blickmatrix auf manchen Mobil-GPUs ungültig (Bild gekippt).
-    const eye = pointAt(s);
+    const eye = here;
     let tx = fwdB.x - fwdA.x, tz = fwdB.z - fwdA.z;
     const tl = Math.hypot(tx, tz);
     if (tl > 1e-6) { tx /= tl; tz /= tl; } else { tx = 0; tz = 1; }
@@ -3339,7 +3340,9 @@ function update3d(opts = {}) {
   // Im Flugmodus ohne GPS-Höhe keine Plan-Höhe als echte Höhe ausgeben
   const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : (v.flight ? 'keine GPS-Höhe' : flLabel(flyKm * 1000 * FT_PER_M));
   const showAgl = Number.isFinite(aglFt) && (flying || !v.flight);
-  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${showAgl ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
+  const offKm = useGps ? projectToRouteS(state.pos.lat, state.pos.lon).offKm : 0;
+  const offTxt = offKm > 1 ? ` · ${fmtNum(offKm)} km neben Route` : '';
+  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${showAgl ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${offTxt}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
 }
 
 // Höhenprofil: Gelände entlang der Strecke (Zeitstufe), Plan-Höhe, rot wo das Gelände darüber liegt, und die Position
@@ -5513,14 +5516,13 @@ function drawGpsOnMap() {
     iconSize: [18, 18], iconAnchor: [9, 9],
   });
   L.marker(p, { icon, interactive: false, keyboard: false }).addTo(state.gpsLayer);
-  if (!state.posCentered) {
+  // Umkreis von 25 km um die aktuelle Position (gestrichelter Kreis). Die Karte zentriert darauf,
+  // sobald die Position das erste Mal da ist oder den sichtbaren Bereich verlässt.
+  const R = 25000;
+  L.circle(p, { radius: R, color: '#ffeb3b', weight: 1.5, dashArray: '6 6', fill: false, interactive: false }).addTo(state.gpsLayer);
+  if (!state.posCentered || !state.map.getBounds().contains(p)) {
     state.posCentered = true;
-    if (state.route) {
-      const b = L.latLngBounds(state.route.samples.map((s) => [s.lat, s.lon])).extend(p);
-      state.map.fitBounds(b, { padding: [30, 30], maxZoom: 10 });
-    } else {
-      state.map.setView(p, 10);
-    }
+    state.map.fitBounds(L.latLng(p).toBounds(2 * R), { animate: false, padding: [4, 4] });
   }
 }
 
@@ -5647,7 +5649,18 @@ function gpsAltToMsl(altEllipsoid, lat, lon) {
 
 function onFix(pos) {
   const c = pos.coords;
-  state.pos = { lat: c.latitude, lon: c.longitude, alt: gpsAltToMsl(c.altitude, c.latitude, c.longitude), acc: c.accuracy, heading: c.heading, speed: c.speed };
+  const prev = state.pos;
+  // Geschwindigkeit: GPS-Wert des Browsers; fehlt er (am Boden oft null), aus dem Weg seit dem letzten Fix ableiten
+  let speed = Number.isFinite(c.speed) && c.speed >= 0 ? c.speed : null;
+  if (speed === null && prev && Number.isFinite(prev.ts) && Number.isFinite(c.accuracy) && c.accuracy <= 25) {
+    const dt = (pos.timestamp - prev.ts) / 1000;
+    if (dt >= 0.5 && dt <= 30) {
+      const dm = haversineKm(prev.lat, prev.lon, c.latitude, c.longitude) * 1000;
+      const v = dm / dt;
+      speed = v < 0.5 ? 0 : v;   // unter 0,5 m/s ist das GPS-Rauschen am Boden
+    }
+  }
+  state.pos = { lat: c.latitude, lon: c.longitude, alt: gpsAltToMsl(c.altitude, c.latitude, c.longitude), acc: c.accuracy, heading: c.heading, speed, ts: pos.timestamp };
   // Ein neuer GPS-Fix übernimmt die Position wieder
   if (view3d.posOverride) view3d.posOverride = false;
   drawGpsOnMap();
