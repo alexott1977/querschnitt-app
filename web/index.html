@@ -381,7 +381,7 @@
       <span class="mi"><span class="sw"><i class="plan"></i></span>Flugweg</span>
       <span class="mi"><span class="sw"><i class="cloudsw"></i></span>Wolken</span>
       <span class="mi"><span class="sw"><i class="dashed"></i></span>Wolkenbasis</span>
-      <span class="mi"><span class="sw"><i style="display:inline-block;height:0;border-top:2px solid #c77dff"></i></span>0 °C</span>
+      <span class="mi"><span class="sw"><i style="display:inline-block;height:0;border-top:2px solid #e62828"></i></span>0 °C</span>
       <span class="mi"><span class="sw"><i class="wxsw" style="background:rgba(110,180,255,0.9)"></i></span>Regen</span>
       <span class="mi"><span class="sw"><i class="wxsw" style="background:#f5f9ff"></i></span>Schnee</span>
       <span class="mi"><span class="sw"><i class="wxsw" style="background:#ffd600"></i></span>Gewitter</span>
@@ -4539,17 +4539,18 @@ function drawSection(opts = {}) {
     ctx.restore();
   }
 
-  // 0-Grad-Grenze (Frostgrenze, m MSL) direkt aus dem Modell (HZEROCL): wichtig für Vereisung
-  if (sd.zero) {
+  // Nullgradgrenze (0 °C / Frostgrenze, m MSL): rot, wichtig für Vereisung.
+  // Primär aus dem Modellfeld HZEROCL (sd.zero), sonst aus dem Temperaturprofil berechnet.
+  {
     ctx.save();
-    ctx.strokeStyle = 'rgba(199,125,255,0.95)';   // Lila: 0 °C-Grenze (Frostgrenze)
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(230,40,40,0.98)';   // Rot: 0 °C-Grenze (Frostgrenze)
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     let pen = false, firstX = null, firstY = null;
     for (let j = 0; j < N; j++) {
-      const v = sd.zero[j];
-      if (Number.isFinite(v) && v > sd.terrain[j] && v <= topRealM()) {
-        const x = xOf(samples[j].s), y = yOf(v);
+      const zv = sd.zero && Number.isFinite(sd.zero[j]) ? sd.zero[j] : freezingLevelM(sd, j);
+      if (Number.isFinite(zv) && zv > sd.terrain[j] && zv <= topRealM()) {
+        const x = xOf(samples[j].s), y = yOf(zv);
         if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         if (firstX === null) { firstX = x; firstY = y; }
         pen = true;
@@ -4557,9 +4558,12 @@ function drawSection(opts = {}) {
     }
     ctx.stroke();
     if (firstX !== null) {
-      ctx.fillStyle = 'rgba(214,158,255,0.98)';
-      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.98)';
+      ctx.strokeStyle = 'rgba(180,0,0,0.9)';
+      ctx.lineWidth = 3;
+      ctx.font = 'bold 11px system-ui, sans-serif';
       ctx.textAlign = 'left';
+      ctx.strokeText('0 °C', firstX + 3, firstY - 4);
       ctx.fillText('0 °C', firstX + 3, firstY - 4);
     }
     ctx.restore();
@@ -4894,7 +4898,7 @@ function renderLegend(sd) {
   }
   rows.push(row('<i class="cloudsw"></i>', 'Wolken: Dichte aus dem Bedeckungsgrad des Modells (tief, mittel, hoch). Tiefe Wolken dicht mit grauer Unterseite, hohe (Cirrus) dünn und durchsichtig'));
   rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der untersten Wolkenschicht über dem Meeresspiegel'));
-  if (sd.zero) rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #c77dff"></i>', '0 °C-Grenze (lila Linie): Frostgrenze direkt aus dem Modell (HZEROCL). Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
+  rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #e62828"></i>', '0 °C-Grenze / Nullgradgrenze (rote Linie): Frostgrenze aus dem Modell (HZEROCL), sonst aus dem Temperaturprofil. Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
   if (sd.soar) {
     rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken über Gelände; ohne Sichtweite und Niederschlag)
       <table class="fcat">
@@ -5992,6 +5996,19 @@ function oatAtHeight(sd, j, H) {   // °C in geometrischer Höhe H (m MSL), Spal
   let a = 0; while (a < L - 2 && !(_zAtLev(sd, a, j) <= H && H < _zAtLev(sd, a + 1, j))) a++;
   const za = _zAtLev(sd, a, j), zb = _zAtLev(sd, a + 1, j), t = zb > za ? (H - za) / (zb - za) : 0;
   return (sd.vals.T[a][j] * (1 - t) + sd.vals.T[a + 1][j] * t) - 273.15;
+}
+// Nullgradgrenze (m MSL) aus dem Temperaturprofil: tiefste Höhe, in der T von >0 auf <=0 fällt.
+// Fallback, falls das Modellfeld HZEROCL (sd.zero) in einer Spalte fehlt.
+function freezingLevelM(sd, j) {
+  const L = state.manifest.levels_pa.length;
+  let prevT = sd.vals.T[0][j] - 273.15, prevZ = _zAtLev(sd, 0, j);
+  if (prevT <= 0) return prevZ;                 // schon am Boden ≤ 0 °C
+  for (let a = 1; a < L; a++) {
+    const t = sd.vals.T[a][j] - 273.15, z = _zAtLev(sd, a, j);
+    if (t <= 0) { const f = prevT / (prevT - t); return prevZ + f * (z - prevZ); }
+    prevT = t; prevZ = z;
+  }
+  return null;                                   // im ganzen Profil > 0 °C
 }
 function pressureAtHeight(sd, j, H) {   // Pa in geometrischer Höhe H, Spalte j
   const lev = state.manifest.levels_pa, L = lev.length;
