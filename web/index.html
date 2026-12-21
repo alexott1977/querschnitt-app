@@ -236,6 +236,7 @@
     .legs th:first-child, .legs td:first-child { text-align: left; }
     .legs .legnote { color: var(--muted); margin-top: 4px; }
     .legs button { margin-top: 6px; }
+    .legs .legsug { margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -641,6 +642,17 @@ async function loadDem() {
   DEM = entry ? { coarse: decodeDem(entry.coarse.meta, entry.coarse.raw), fine: decodeDem(entry.fine.meta, entry.fine.raw) } : null;
 }
 
+let demPromise = null;
+// Höhenmodell einmal nachladen, wenn die Ansicht die Strecke verlässt; danach Gelände neu berechnen
+function ensureDem() {
+  if (!demPromise) {
+    demPromise = loadDem().then(() => {
+      state.stepCache.clear();
+      if (state.route) { view3d.routeRef = null; drawSection(); if (view3d.THREE) update3d(); }
+    }).catch((e) => { console.warn('Höhenmodell:', e.message); demPromise = null; });
+  }
+  return demPromise;
+}
 function inGrid(g, lat, lon) {
   return lat >= g.lat0 && lat <= g.lat0 + (g.nlat - 1) * g.dlat && lon >= g.lon0 && lon <= g.lon0 + (g.nlon - 1) * g.dlon;
 }
@@ -1222,6 +1234,27 @@ function liveCloudAt(lc, key, ti, s) {
   return va + (vb - va) * f;
 }
 
+// Flugplätze höchstens 15 km neben der Strecke, nach Lage auf der Strecke sortiert (je Route einmal berechnet)
+function alternatesAlong(r) {
+  if (r._alt) return r._alt;
+  const samples = r.samples, step = Math.max(1, Math.floor(samples.length / 300));
+  const pts = samples.filter((_, i) => i % step === 0);
+  let laMin = Infinity, laMax = -Infinity, loMin = Infinity, loMax = -Infinity;
+  for (const q of pts) { laMin = Math.min(laMin, q.lat); laMax = Math.max(laMax, q.lat); loMin = Math.min(loMin, q.lon); loMax = Math.max(loMax, q.lon); }
+  const PAD = 0.2;
+  const used = new Set(r.waypoints.map((w) => w.code));
+  const out = [];
+  for (const a of state.airList || []) {
+    if (!AIRPORT_TYPES.has(a.type) || used.has(a.code)) continue;
+    if (!(a.lat >= laMin - PAD && a.lat <= laMax + PAD && a.lon >= loMin - PAD && a.lon <= loMax + PAD)) continue;
+    let best = Infinity, bs = 0;
+    for (const q of pts) { const d = haversineKm(a.lat, a.lon, q.lat, q.lon); if (d < best) { best = d; bs = q.s; } }
+    if (best <= 15) out.push({ code: a.code, s: bs });
+  }
+  out.sort((x, y) => x.s - y.s);
+  r._alt = out;
+  return out;
+}
 // Abschnitts-Tabelle: Kurs (rechtweisend, Großkreis), Strecke und Zeit je Abschnitt; Zeit mit Wind, sonst TAS
 function bearingDeg(lat1, lon1, lat2, lon2) {
   const r = (x) => x * Math.PI / 180;
@@ -1247,9 +1280,36 @@ function renderLegs() {
     rows.push(`<tr><td>${escHtml(a.code)} → ${escHtml(b.code)}</td><td>${fmtInt(bearingDeg(a.lat, a.lon, b.lat, b.lon))}°</td><td>${fmtNum(nm, 1)}</td><td>${fmtInt(min)}</td><td>${fmtNum(sumNM, 1)}</td><td>${fmtInt(sumMin)}</td></tr>`);
   }
   box.innerHTML = `<table><thead><tr><th>Abschnitt</th><th>Kurs</th><th>NM</th><th>min</th><th>Summe NM</th><th>Summe min</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
-    + `<div class="legnote">${eta ? 'Zeit mit Wind aus dem Modell (Plan-Höhe)' : `Zeit ohne Wind, mit ${tas} kt TAS`} · Kurs rechtweisend</div>`
+    + `<div class="legnote">${eta ? 'Zeit mit Wind aus dem Modell (Plan-Höhe)' : `Zeit ohne Wind, mit ${tas} kt TAS`} · Kurs rechtweisend${eta ? ` · Ø Wind längs Strecke ${meanComp(eta.comp) >= 0 ? '+' : ''}${fmtNum(meanComp(eta.comp), 0)} kt (+ = Rückenwind)` : ''} · gestrichelt: Steig-/Sinkflug 500 ft/min</div>`
+    + (() => {
+      const key = `${r.samples.length}|${state.stepIdx}|${tas}|${r.waypoints.map((w) => w.code).join(',')}`;
+      if (state.sugKey !== key) { state.sugKey = key; state.sug = stepData(state.stepIdx) ? suggestAltitude(stepData(state.stepIdx)) : null; }
+      const b = state.sug;
+      return b ? `<div class="legsug">Flughöhen-Vorschlag: <b>${escHtml(flLabel(b.ft))}</b> (${b.ok ? 'wolkenfrei' : 'Kompromiss'}, Abstand zum Gelände ${fmtInt(b.minAgl)} ft) <button type="button" id="sugBtn">Übernehmen</button></div>` : '';
+    })()
+    + (() => {
+      const seenAs = new Set(), rows = [];
+      for (const b of state.asBands || []) {
+        if (seenAs.has(b.a.name)) continue;
+        seenAs.add(b.a.name);
+        rows.push(`${escHtml(b.a.name)} (${escHtml(fmtAsLimit(b.a.loRaw))} – ${escHtml(fmtAsLimit(b.a.hiRaw))})${b.onRun ? ' ⚠ Plan-Höhe' : ''}`);
+      }
+      return `<details class="legsug"><summary><b>Lufträume entlang der Strecke (${rows.length})</b></summary>${state.asOn === false ? 'ausgeblendet' : (rows.length ? rows.join('<br>') : 'keine')}</details>`;
+    })()
+    + (() => {
+      const alts = alternatesAlong(r);
+      return `<div class="legsug"><b>Ausweichplätze (≤ 15 km zur Strecke):</b> ${alts.length ? alts.slice(0, 12).map((a) => `${escHtml(a.code)} bei ${fmtNum(a.s * NM_PER_KM, 0)} NM`).join(' · ') : 'keine'}</div>`;
+    })()
+    + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt das Wetter an dieser Stelle.</div>'
     + '<button type="button" id="gpxBtn">GPX exportieren</button>';
   box.hidden = false;
+  const sb = box.querySelector('#sugBtn');
+  if (sb) sb.addEventListener('click', () => {
+    const b = state.sug; if (!b) return;
+    el.alt.value = String(b.ft);
+    localStorage.setItem('querschnitt.alt', el.alt.value);
+    drawSection();
+  });
   box.querySelector('#gpxBtn').addEventListener('click', exportGpx);
 }
 // Route als GPX (route) herunterladen, damit sie im Navigationsgerät oder in Planungs-Apps landet
@@ -3303,6 +3363,10 @@ function buildTrack(T, planKm) {
   v.trackKey = String(planKm);
 }
 
+let secRaf = 0;
+function scheduleSection() {
+  if (!secRaf) secRaf = requestAnimationFrame(() => { secRaf = 0; drawSection({ fromFly: true }); });
+}
 function update3d(opts = {}) {
   const v = view3d;
   if (!v.THREE || !v.renderer || !state.route || !state.manifest) return;
@@ -3347,7 +3411,7 @@ function update3d(opts = {}) {
   drawPosition();
   // Beim Abspielen (light) nicht jeden Frame den teuren 2D-Querschnitt neu zeichnen – sonst ruckelt
   // es und der Stopp-Klick kommt kaum durch. Der Querschnitt wird dann nur gedrosselt aktualisiert.
-  if (!opts.light) drawSection({ fromFly: true });
+  if (!opts.light) scheduleSection();
   const svOn = !!v.sv && !v.over;
   v.marker.visible = !svOn;
   // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet);
@@ -3415,7 +3479,8 @@ function update3d(opts = {}) {
   const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : (v.flight ? 'keine GPS-Höhe' : flLabel(flyKm * 1000 * FT_PER_M));
   const showAgl = Number.isFinite(aglFt) && (flying || !v.flight);
   const offKm = useGps ? projectToRouteS(state.pos.lat, state.pos.lon).offKm : 0;
-  const offTxt = offKm > 1 ? ` · ${fmtNum(offKm)} km neben Route` : '';
+  if (v.over || offKm > 3) ensureDem();
+  const offTxt = offKm > 1 ? ` · ${fmtNum(offKm * NM_PER_KM)} NM neben Route` : '';
   document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${showAgl ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${offTxt}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
 }
 
@@ -4883,6 +4948,22 @@ function drawSection(opts = {}) {
     }
     ctx.restore();
   }
+  // Steig- und Sinkflug als Profil (500 ft/min): vom Gelände am Start auf Plan-Höhe, am Ende zurück
+  if (Number.isFinite(planM) && sd.terrain && N > 1) {
+    const climbKm = Math.min(len / 2, ((planM - sd.terrain[0]) * FT_PER_M / 500) / 60 * tas / NM_PER_KM);
+    const descKm = Math.min(len / 2, ((planM - sd.terrain[N - 1]) * FT_PER_M / 500) / 60 * tas / NM_PER_KM);
+    ctx.save();
+    ctx.setLineDash([2, 4]);
+    ctx.strokeStyle = '#ff9ff3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), yOf(sd.terrain[0]));
+    ctx.lineTo(xOf(Math.max(0, climbKm)), yOf(planM));
+    ctx.lineTo(xOf(Math.max(0, len - descKm)), yOf(planM));
+    ctx.lineTo(xOf(len), yOf(sd.terrain[N - 1]));
+    ctx.stroke();
+    ctx.restore();
+  }
   // 3D-Ansicht: gelbe senkrechte Linie = aktuelle Stelle der 3D-Ansicht auf dem Querschnitt
   if (state.fly3dS != null && state.fly3dS >= view.a && state.fly3dS <= view.b && view3d.renderer && view3d.renderer.domElement.offsetParent !== null) {
     const fx = xOf(state.fly3dS);
@@ -5139,7 +5220,7 @@ function updateInfo(sd, eta) {
   const g = state.gpsInfo;
   if (g) {
     const frac = Math.round((g.s / route.length) * 100);
-    lines.push(`Position  ${fmtNum(g.bestD, 1)} km neben der Route · ${fmtNum(g.s * NM_PER_KM)} NM von ${fmtNum(route.length * NM_PER_KM)} NM (${frac} %)`);
+    lines.push(`Position  ${fmtNum(g.bestD * NM_PER_KM, 1)} NM neben der Route · ${fmtNum(g.s * NM_PER_KM)} NM von ${fmtNum(route.length * NM_PER_KM)} NM (${frac} %)`);
     lines.push(g.alt !== null
       ? `Höhe      ${fmtInt(g.alt * FT_PER_M)} ft MSL  ·  ${fmtInt((g.alt - g.terrain) * FT_PER_M)} ft über Gelände`
       : 'Höhe      kein GPS-Höhenwert (Gerät liefert keine Höhe)');
@@ -5163,6 +5244,12 @@ function initMap() {
   state.routeLayer = L.layerGroup().addTo(state.map);
   state.gpsLayer = L.layerGroup().addTo(state.map);
   state.map.on('zoomend', drawAirports);
+  // Karte über die Strecke hinaus verschoben: Höhenmodell nachladen
+  state.map.on('moveend', () => {
+    if (!state.route) return;
+    const c = state.map.getCenter();
+    if (projectToRouteS(c.lat, c.lng).offKm > 3) ensureDem();
+  });
   state.map.on('click', (e) => {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
@@ -6113,7 +6200,7 @@ async function loadData(force = false) {
   try {
     setStatus(force ? 'Aktualisiere Datenpaket …' : 'Lade Datenstand …');
     const entry = await refreshPack(force);
-    try { await loadDem(); } catch (e) { console.warn('Höhenmodell:', e.message); }
+    // Höhenmodell erst bei Bedarf: ensureDem() bei Abstand von der Strecke oder Überblick
     await loadHiresCache();
     await loadPlaces();
     usePack(entry);
