@@ -3333,8 +3333,10 @@ function update3d(opts = {}) {
   const near = nearestSampleAt(s);
   const aglFt = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   const flying = v.flight && gpsAltKm != null;
-  const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : flLabel(flyKm * 1000 * FT_PER_M);
-  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${Number.isFinite(aglFt) ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
+  // Im Flugmodus ohne GPS-Höhe keine Plan-Höhe als echte Höhe ausgeben
+  const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : (v.flight ? 'keine GPS-Höhe' : flLabel(flyKm * 1000 * FT_PER_M));
+  const showAgl = Number.isFinite(aglFt) && (flying || !v.flight);
+  document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${showAgl ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
 }
 
 // Höhenprofil: Gelände entlang der Strecke (Zeitstufe), Plan-Höhe, rot wo das Gelände darüber liegt, und die Position
@@ -3504,14 +3506,17 @@ function drawHud3d(s, flyKm, on) {
   o += `<text x="42" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${kt} kt</text>`;
   o += `<text x="42" y="${cy + 12}" text-anchor="middle" fill="${GREEN}" font-size="10">${ktLbl}</text>`;
   // Höhe rechts: GPS-Höhe im Flug, sonst Plan-Höhe; plus Abstand über Gelände
+  // Im Flugmodus nur echte GPS-Höhe anzeigen. Liefert der Browser keine Höhe, steht dort „—“ statt der Plan-Höhe.
+  const gpsAlt = useGps && Number.isFinite(state.gpsInfo.alt);
+  const altReal = !v.flight || gpsAlt;
   const altFt = Math.round(flyKm * 1000 * FT_PER_M);
   const near = nearestSampleAt(s);
   const agl = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   const low = Number.isFinite(agl) && agl < 500;
   o += `<rect x="${w - 84}" y="${cy - 16}" width="78" height="32" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
-  o += `<text x="${w - 45}" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${fmtInt(altFt)}</text>`;
-  o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${GREEN}" font-size="10">${useGps ? 'GPS ft' : 'ft'}</text>`;
-  if (Number.isFinite(agl)) {
+  o += `<text x="${w - 45}" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${altReal ? fmtInt(altFt) : '—'}</text>`;
+  o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${altReal ? GREEN : AMBER}" font-size="10">${gpsAlt ? 'GPS ft' : (v.flight ? 'keine GPS-Höhe' : 'ft')}</text>`;
+  if (Number.isFinite(agl) && altReal) {
     o += `<text x="${w - 45}" y="${cy + 29}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
   }
   // Geländewarnung: Gelände über der Flughöhe voraus
