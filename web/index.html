@@ -5899,6 +5899,40 @@ async function loadSigmets() {
   return _sigCache;
 }
 
+/* ---------- Amtliche DWD-Warnungen (Deutschland) über Bright Sky (frei, CORS, kein Schlüssel) ----------
+   Entlang der Strecke an einigen Punkten abgefragt und nach CAP-Kennung zusammengefasst.
+   Nur Deutschland (DWD); für AT/CH gelten die dortigen Dienste. Braucht Internet. */
+async function loadDwdWarnings() {
+  if (!state.route || !state.route.samples || !state.route.samples.length) return { warnings: [] };
+  if (!navigator.onLine) return { warnings: [], offline: true };
+  const total = state.route.length;
+  const stepKm = Math.max(40, total / 5);
+  const pts = [];
+  for (let s = 0; s <= total + 1e-6; s += stepKm) pts.push(latLonAt(Math.min(total, s)));
+  if (pts.length === 0) pts.push(latLonAt(0));
+  try {
+    const results = await Promise.all(pts.map((p) =>
+      fetch(`https://api.brightsky.dev/alerts?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    ));
+    const seen = new Map();
+    for (const j of results) {
+      if (!j || !Array.isArray(j.alerts)) continue;
+      const area = j.location ? (j.location.name || j.location.district || '') : '';
+      for (const a of j.alerts) {
+        const key = a.alert_id || `${a.event_de}|${a.onset}|${a.headline_de}`;
+        if (!seen.has(key)) seen.set(key, { sev: a.severity, event: a.event_de || a.event_en, head: a.headline_de || a.headline_en, instr: a.instruction_de || '', onset: a.onset, expires: a.expires, areas: new Set() });
+        if (area) seen.get(key).areas.add(area);
+      }
+    }
+    const order = { extreme: 0, severe: 1, moderate: 2, minor: 3 };
+    const warnings = [...seen.values()].sort((a, b) => (order[a.sev] ?? 9) - (order[b.sev] ?? 9));
+    return { warnings };
+  } catch (e) {
+    return { warnings: [], error: e.message };
+  }
+}
+
 /* ---------- Tageslicht / VFR-Tag: Sonnenstände (NOAA-Algorithmus, komplett offline) ---------- */
 function julianToDate(J) { return new Date((J - 2440587.5) * 86400000); }
 // Sonnenauf-/untergang (-0,833°) und bürgerliche Dämmerung (-6°) für Kalendertag und Ort (lon Ost positiv).
@@ -5984,7 +6018,33 @@ async function renderWx() {
     `<p class="wxnote">SIGMET aus dem Datenpaket (<a href="https://airportmap.de/de/weather/sigmets" target="_blank" rel="noopener">airportmap.de</a>, Stand des Pakets). METAR/TAF über die amtlichen Links unten. <strong>Nur Ergänzung – amtliches Briefing bleibt maßgeblich.</strong></p>`;
   box.innerHTML = head + '<p class="wxnote">Lädt …</p>';
 
-  let body = '<h4>METAR / TAF</h4>';
+  // Amtliche DWD-Warnungen (Deutschland) zuerst – am sicherheitsrelevantesten
+  let body = '<h4>Amtliche DWD-Warnungen (Deutschland)</h4>';
+  const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? '?' : d.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const dw = await loadDwdWarnings();
+  if (dw.offline) {
+    body += '<p class="wxnote">Offline – DWD-Warnungen brauchen Internet.</p>';
+  } else if (dw.error) {
+    body += `<p class="wxnote">DWD-Warnungen gerade nicht erreichbar (${esc(dw.error)}). Amtliche Warnkarte nutzen.</p>`;
+  } else if (!dw.warnings.length) {
+    body += '<p class="wxnote">Keine aktiven DWD-Warnungen entlang der Route (Deutschland). Für AT/CH die dortigen Dienste nutzen.</p>';
+  } else {
+    body += `<p class="wxnote">${dw.warnings.length} aktive Warnung(en) entlang der Route · Quelle DWD via Bright Sky · amtlich bleibt maßgeblich.</p>`;
+    const sevCol = { extreme: '#b00020', severe: '#e53935', moderate: '#fb8c00', minor: '#fdd835' };
+    const sevDe = { extreme: 'extrem', severe: 'schwer', moderate: 'mäßig', minor: 'gering' };
+    for (const w of dw.warnings) {
+      const col = sevCol[w.sev] || '#8aa0c0';
+      const areas = w.areas && w.areas.size ? [...w.areas].slice(0, 6).join(', ') + (w.areas.size > 6 ? ' …' : '') : '';
+      body += `<div class="sigitem"><div class="haz"><span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:${col};margin-right:6px;vertical-align:middle"></span>${esc(w.event || 'Warnung')} <small>(${esc(sevDe[w.sev] || w.sev || '')})</small></div>`
+        + `<p class="raw">${esc(w.head || '')}<br>Gültig: ${esc(fmtWhen(w.onset))} – ${esc(fmtWhen(w.expires))}`
+        + (areas ? `<br>Gebiete: ${esc(areas)}` : '')
+        + (w.instr ? `<br>${esc(w.instr)}` : '')
+        + '</p></div>';
+    }
+    body += '<p class="wxnote"><a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html" target="_blank" rel="noopener">Amtliche DWD-Warnkarte öffnen</a></p>';
+  }
+
+  body += '<h4>METAR / TAF</h4>';
   if (!icaos.length) {
     body += '<p class="wxnote">Keine ICAO-Codes in der Route. Für METAR/TAF Flugplatz-Codes verwenden (z. B. EDDM) oder das amtliche Briefing.</p>';
   } else {
