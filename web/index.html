@@ -56,6 +56,11 @@
     .chip small { color: var(--muted); }
     .chipx { margin-left: 2px; width: 20px; height: 20px; line-height: 1; padding: 0; border-radius: 999px; border: 1px solid #5a74b4; background: #33406b; color: #fff; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     .chipx:hover { background: #b23b3b; border-color: #d66; }
+    .apsug { margin: -4px 4px 10px; background: #121d38; border: 1px solid #3f5590; border-radius: 10px; max-height: 260px; overflow-y: auto; }
+    .apsug button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #22304f; border-radius: 0; padding: 9px 11px; color: #e7eefb; font-size: 13px; cursor: pointer; }
+    .apsug button:last-child { border-bottom: 0; }
+    .apsug button.sel, .apsug button:hover { background: #24365f; }
+    .apsug small { color: var(--muted); }
     .chipbtn { border-radius: 10px; padding: 8px 12px; font-size: 13px; background: #14203d; }
     .chipbtn.on, .chipbtn[aria-pressed=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
@@ -286,9 +291,10 @@
     <input id="route" type="text" placeholder="EDMG LIPB" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
     <button id="go" class="primary" type="button">Route</button>
     <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
-    <input id="wpIn" class="wide" type="text" placeholder="Wegpunkt: 47.52N,11.20E oder ICAO" autocomplete="off" aria-label="Wegpunkt hinzufügen">
+    <input id="wpIn" class="wide" type="text" placeholder="Flugplatz suchen (Name/ICAO) oder 47.52N,11.20E" autocomplete="off" aria-label="Flugplatz suchen oder Wegpunkt hinzufügen" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="apSuggest">
     <button id="wpAdd" type="button">+ Wegpunkt</button>
   </div>
+  <div id="apSuggest" class="apsug" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
   <div class="row" id="drawRow">
     <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
     <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
@@ -1232,6 +1238,68 @@ function addWaypointFromInput() {
   }
   setTokens([...tokenize(el.route.value), tok]);
   el.wpIn.value = '';
+  hideApSuggest();
+}
+
+/* ---------- Flugplatz-Suche (Name oder ICAO) mit Vorschlagsliste ---------- */
+let _apSel = -1, _apItems = [];
+function searchAirports(q) {
+  q = (q || '').trim().toUpperCase();
+  if (q.length < 2) return [];
+  const typeRank = { large_airport: 0, medium_airport: 1, small_airport: 2 };
+  const res = [];
+  for (const a of state.airList || []) {
+    if (!AIRPORT_TYPES.has(a.type)) continue;
+    const code = (a.code || '').toUpperCase(), name = (a.name || '').toUpperCase();
+    let score = -1;
+    if (code === q) score = 0;
+    else if (code.startsWith(q)) score = 1;
+    else if (name.startsWith(q)) score = 2;
+    else if (name.includes(q) || code.includes(q)) score = 3;
+    if (score >= 0) res.push({ a, score });
+  }
+  res.sort((x, y) => x.score - y.score || (typeRank[x.a.type] - typeRank[y.a.type]) || (x.a.name || '').localeCompare(y.a.name || ''));
+  return res.slice(0, 8).map((r) => r.a);
+}
+function hideApSuggest() {
+  const box = document.getElementById('apSuggest');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  _apSel = -1; _apItems = [];
+  if (el.wpIn) el.wpIn.setAttribute('aria-expanded', 'false');
+}
+function pickAirport(a) {
+  hideApSuggest();
+  el.wpIn.value = '';
+  addAirport(a.code);
+}
+function updateApSuggest() {
+  const box = document.getElementById('apSuggest');
+  if (!box) return;
+  const raw = el.wpIn.value.trim();
+  if (COORD_RE.test(raw)) { hideApSuggest(); return; }   // Koordinaten sind keine Suche
+  _apItems = searchAirports(raw);
+  if (!_apItems.length) { hideApSuggest(); return; }
+  _apSel = -1;
+  box.innerHTML = '';
+  const typeDe = { large_airport: 'Verkehrsflughafen', medium_airport: 'Flughafen', small_airport: 'Flugplatz' };
+  _apItems.forEach((a) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    b.innerHTML = `<b>${escHtml(a.code)}</b> ${escHtml(a.name || '')} <small>${escHtml(typeDe[a.type] || '')}</small>`;
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); pickAirport(a); });
+    box.appendChild(b);
+  });
+  box.hidden = false;
+  el.wpIn.setAttribute('aria-expanded', 'true');
+}
+function moveApSel(d) {
+  if (!_apItems.length) return;
+  const box = document.getElementById('apSuggest');
+  _apSel = (_apSel + d + _apItems.length) % _apItems.length;
+  [...box.children].forEach((c, i) => c.classList.toggle('sel', i === _apSel));
+  const sel = box.children[_apSel];
+  if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
 
 /* ---------- Abschnittsdaten je Zeitschritt ---------- */
@@ -6015,7 +6083,18 @@ function init() {
   const routeClearBtn = document.getElementById('routeClear');
   if (routeClearBtn) routeClearBtn.addEventListener('click', clearRoute);
   el.wpAdd.addEventListener('click', addWaypointFromInput);
-  el.wpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addWaypointFromInput(); });
+  el.wpIn.addEventListener('input', updateApSuggest);
+  el.wpIn.addEventListener('focus', updateApSuggest);
+  el.wpIn.addEventListener('blur', () => setTimeout(hideApSuggest, 150));
+  el.wpIn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveApSel(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveApSel(-1); }
+    else if (e.key === 'Escape') { hideApSuggest(); }
+    else if (e.key === 'Enter') {
+      if (_apItems.length) pickAirport(_apItems[_apSel >= 0 ? _apSel : 0]);
+      else addWaypointFromInput();
+    }
+  });
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); if (view3d.THREE) update3d(); });
   initZoom();
