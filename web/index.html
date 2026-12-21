@@ -230,6 +230,12 @@
     html.light { color-scheme: light; --bg: #eef3fb; --glass: rgba(255,255,255,0.92); --line: #c7d3ea; --text: #13213d; --muted: #4f6287; }
     html.light body { background: var(--bg); color: var(--text); }
     html.light .helpbox h4, html.light .helpclose { color: #2b3c5e; }
+    .legs { font-size: 12px; margin: 4px 0 8px; overflow-x: auto; }
+    .legs table { border-collapse: collapse; width: 100%; }
+    .legs th, .legs td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+    .legs th:first-child, .legs td:first-child { text-align: left; }
+    .legs .legnote { color: var(--muted); margin-top: 4px; }
+    .legs button { margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -315,6 +321,7 @@
     <button id="drawClear" type="button" hidden>Leeren</button>
   </div>
   <div class="chips" id="chips"></div>
+  <div class="legs" id="legs" hidden></div>
 </header>
 
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
@@ -332,7 +339,7 @@
   <div class="row">
     <label>TAS <input id="tas" type="number" min="30" max="250" step="5" value="120" inputmode="numeric"> kt</label>
     <label>Plan <input id="alt" type="number" min="0" max="25000" step="500" value="7500" inputmode="numeric"> ft</label>
-    <label>Modus <select id="mode">
+    <label style="display:none">Modus <select id="mode">
       <option value="Motorflug">Motorflug</option>
     </select></label>
     <label>Karte <select id="base">
@@ -1115,6 +1122,7 @@ function clearRoute() {
   el.route.value = '';
   localStorage.setItem('querschnitt.route', '');
   el.chips.innerHTML = '';
+  renderLegs();
   if (state.routeLayer) state.routeLayer.clearLayers();
   if (state.gaforLayer) state.gaforLayer.clearLayers();
   if (state.wcLayer) state.wcLayer.clearLayers();
@@ -1214,8 +1222,52 @@ function liveCloudAt(lc, key, ti, s) {
   return va + (vb - va) * f;
 }
 
+// Abschnitts-Tabelle: Kurs (rechtweisend, Großkreis), Strecke und Zeit je Abschnitt; Zeit mit Wind, sonst TAS
+function bearingDeg(lat1, lon1, lat2, lon2) {
+  const r = (x) => x * Math.PI / 180;
+  const y = Math.sin(r(lon2 - lon1)) * Math.cos(r(lat2));
+  const x = Math.cos(r(lat1)) * Math.sin(r(lat2)) - Math.sin(r(lat1)) * Math.cos(r(lat2)) * Math.cos(r(lon2 - lon1));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function renderLegs() {
+  const box = document.getElementById('legs');
+  if (!box) return;
+  const r = state.route;
+  if (!r || !r.waypoints || r.waypoints.length < 2 || !r.samples) { box.hidden = true; box.replaceChildren(); return; }
+  const tas = Math.max(30, Number(el.tas.value) || 120);
+  const eta = state.eta && state.eta.t && state.eta.t.length === r.samples.length ? state.eta : null;
+  const wp = r.waypoints;
+  const rows = [];
+  let sumNM = 0, sumMin = 0;
+  for (let k = 0; k < wp.length - 1; k++) {
+    const a = wp[k], b = wp[k + 1];
+    const nm = (b.s - a.s) * NM_PER_KM;
+    const min = eta ? (eta.t[idxAt(b.s)] - eta.t[idxAt(a.s)]) * 60 : nm / tas * 60;
+    sumNM += nm; sumMin += min;
+    rows.push(`<tr><td>${escHtml(a.code)} → ${escHtml(b.code)}</td><td>${fmtInt(bearingDeg(a.lat, a.lon, b.lat, b.lon))}°</td><td>${fmtNum(nm, 1)}</td><td>${fmtInt(min)}</td><td>${fmtNum(sumNM, 1)}</td><td>${fmtInt(sumMin)}</td></tr>`);
+  }
+  box.innerHTML = `<table><thead><tr><th>Abschnitt</th><th>Kurs</th><th>NM</th><th>min</th><th>Summe NM</th><th>Summe min</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+    + `<div class="legnote">${eta ? 'Zeit mit Wind aus dem Modell (Plan-Höhe)' : `Zeit ohne Wind, mit ${tas} kt TAS`} · Kurs rechtweisend</div>`
+    + '<button type="button" id="gpxBtn">GPX exportieren</button>';
+  box.hidden = false;
+  box.querySelector('#gpxBtn').addEventListener('click', exportGpx);
+}
+// Route als GPX (route) herunterladen, damit sie im Navigationsgerät oder in Planungs-Apps landet
+function exportGpx() {
+  const r = state.route; if (!r) return;
+  const pts = r.waypoints.map((w) => `  <rtept lat="${w.lat.toFixed(5)}" lon="${w.lon.toFixed(5)}"><name>${escHtml(w.code)}</name></rtept>`).join('\n');
+  const name = escHtml(r.waypoints.map((w) => w.code).join(' - '));
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Querschnitt" xmlns="http://www.topografix.com/GPX/1/1">\n<rte>\n<name>${name}</name>\n${pts}\n</rte>\n</gpx>\n`;
+  const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'route.gpx';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function renderChips() {
   el.chips.innerHTML = '';
+  renderLegs();
+  renderLegs();
   const r = state.route;
   const canRemove = r.waypoints.length > 2;   // mindestens zwei Punkte müssen bleiben
   r.waypoints.forEach((wp, k) => {
@@ -2102,11 +2154,12 @@ function gaforCategory(visKm, ceilFt) {
   return 'O';
 }
 // Felder des aktuellen Zeitschritts einmal holen und zwischenspeichern (viele Punkte, ein Schritt)
-let gaforFieldCache = { run: null, stepIdx: -1, f: null };
+let gaforFieldCache = new Map();   // je Lauf und Zeitstufe ein Satz Felder
 function gaforFields(stepIdxArg) {
   const m = state.manifest; if (!m || !state.index) return null;
   const stepIdx = stepIdxArg != null ? stepIdxArg : state.stepIdx, step = m.steps_h[stepIdx];
-  if (gaforFieldCache.run === m.run && gaforFieldCache.stepIdx === stepIdx && gaforFieldCache.f) return gaforFieldCache.f;
+  const ckey = m.run + '|' + stepIdx;
+  if (gaforFieldCache.has(ckey)) return gaforFieldCache.get(ckey);
   const pstep = nearestPressureStep(m, step), has = (k) => state.index.has(k);
   const f = {
     g: m.grids.coarse, lev: m.levels_pa,
@@ -2117,7 +2170,8 @@ function gaforFields(stepIdxArg) {
     WW: has(`WW|${pstep}|-`) ? field(`WW|${pstep}|-`) : null,
     RH2M: has(`RH2M|${pstep}|-`) ? field(`RH2M|${pstep}|-`) : null,
   };
-  gaforFieldCache = { run: m.run, stepIdx, f };
+  if (gaforFieldCache.size >= 12) gaforFieldCache.clear();
+  gaforFieldCache.set(ckey, f);
   return f;
 }
 // Tiefste BKN/OVC-Wolkenbasis (m MSL) an einem Punkt; Infinity = keine maßgebliche Wolke
@@ -4364,6 +4418,7 @@ function drawSection(opts = {}) {
   const tas = Math.max(30, Number(el.tas.value) || 120);
   const eta = computeEta(sd, planM, tas);
   state.eta = eta;
+  renderLegs();
 
   ctx.fillStyle = isLightTheme() ? '#eef3fb' : '#070d1c';
   ctx.fillRect(0, 0, cssW, cssH);
@@ -5479,6 +5534,7 @@ function undoLastWaypoint() {
     state.tokens = t; state.route = null;
     if (state.routeLayer) state.routeLayer.clearLayers();
     el.chips.innerHTML = '';
+  renderLegs();
     if (t.length === 1) { const p = parseToken(t[0]); if (p.kind === 'pt') drawDraftPoint(p.lat, p.lon); }
     setStatus(t.length ? 'Ein Punkt übrig – tippe den nächsten.' : 'Route leer – tippe Punkte auf die Karte.');
     return;
@@ -5489,6 +5545,7 @@ function clearDrawRoute() {
   el.route.value = ''; state.tokens = []; state.route = null;
   if (state.routeLayer) state.routeLayer.clearLayers();
   el.chips.innerHTML = '';
+  renderLegs();
   setStatus('Route geleert – tippe nacheinander Punkte auf die Karte.');
 }
 function setDrawMode(on) {
