@@ -91,6 +91,15 @@
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
     .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
+    /* Vollbild-Knopf unten rechts für Karte, Querschnitt und 3D/Synthetic Vision */
+    .fsbtn { position: absolute; z-index: 1200; bottom: 8px; right: 8px; width: 36px; height: 36px; border-radius: 9px; border: 1px solid #5a74b4; background: rgba(12,20,40,0.82); color: #fff; font-size: 17px; line-height: 1; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+    .fsbtn:hover { background: rgba(30,48,90,0.95); }
+    #map { position: relative; }
+    #map .fsbtn { bottom: 26px; z-index: 1000; }   /* über der Attribution */
+    .fsview { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; height: 100dvh !important; margin: 0 !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; z-index: 9000 !important; background: #070d1c; }
+    body.fs-active { overflow: hidden; }
+    .chartwrap.fsview .minileg, .chartwrap.fsview .elevinfo { display: none; }
+    .chartwrap.fsview #chart, .chartwrap.fsview .windfx { border: 0; border-radius: 0; }
     .v3hud { position: absolute; inset: 0; pointer-events: none; display: none; }
     .v3hud.on { display: block; }
     .v3hud svg { display: block; }
@@ -305,7 +314,7 @@
   <div class="chips" id="chips"></div>
 </header>
 
-<div id="map" role="region" aria-label="Karte"></div>
+<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
 <p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
@@ -376,6 +385,7 @@
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
+    <button id="fsChart" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button>
     <div id="asInfo" class="asinfo" hidden></div>
     <p class="elevinfo">Tipp: 1 Sekunde auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
     <div id="miniLegend" class="minileg" aria-label="Kurz-Legende (volle Legende über den Knopf rechts)">
@@ -2737,6 +2747,7 @@ function init3d(T) {
   const hud = document.createElement('div');
   hud.className = 'v3hud';
   host.appendChild(hud);
+  if (view3d.fsBtn) host.appendChild(view3d.fsBtn);   // Vollbild-Knopf nach dem Leeren wieder einhängen
   Object.assign(view3d, { renderer, scene, camera, host, labelBox, hud, labels: [], asLabels: [] });
   new ResizeObserver(() => resize3d()).observe(host);
   resize3d();
@@ -4257,7 +4268,10 @@ function drawSection(opts = {}) {
   const canvas = el.chart;
   const dpr = window.devicePixelRatio || 1;
   const cssW = canvas.clientWidth || 800;
-  const cssH = Math.round(clamp(cssW * 0.52, 300, 560));
+  const fsChart = canvas.parentElement && canvas.parentElement.classList.contains('fsview');
+  const cssH = fsChart
+    ? Math.max(300, (window.innerHeight || 600) - 6)
+    : Math.round(clamp(cssW * 0.52, 300, 560));
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   canvas.style.height = `${cssH}px`;
@@ -5846,6 +5860,60 @@ function updateDataBtn() {
   b.title = `Daten ${fresh ? 'aktuell' : 'älter als 2 h'} (${ageTxt}) – tippen zum Neuladen`;
 }
 
+/* ---------- Vollbild für Karte, Querschnitt und 3D/Synthetic Vision ----------
+   CSS-basiertes Vollbild (fixe Überlagerung), funktioniert auch auf iOS/Android-PWA. */
+const fsBtns = [];
+function fsSyncIcons() {
+  document.body.classList.toggle('fs-active', !!document.querySelector('.fsview'));
+  for (const { btn, target } of fsBtns) {
+    const on = target.classList.contains('fsview');
+    btn.textContent = on ? '✕' : '⛶';
+    btn.title = on ? 'Vollbild beenden' : 'Vollbild';
+    btn.setAttribute('aria-label', btn.title);
+  }
+}
+function fsRedraw() {
+  // Sofort neu zeichnen und nochmals nach kurzer Zeit (Layout ist dann fertig); nicht nur per rAF,
+  // weil rAF in Hintergrund-Tabs gedrosselt sein kann.
+  const run = () => {
+    try { if (state.map) state.map.invalidateSize(); } catch (_) {}
+    try { if (state.route) drawSection(); } catch (_) {}
+    try { if (view3d.renderer) resize3d(); } catch (_) {}
+  };
+  run();
+  setTimeout(run, 60);
+}
+function fsExit() {
+  document.querySelectorAll('.fsview').forEach((n) => n.classList.remove('fsview'));
+  fsSyncIcons(); fsRedraw();
+}
+function fsToggle(target) {
+  const on = !target.classList.contains('fsview');
+  document.querySelectorAll('.fsview').forEach((n) => n.classList.remove('fsview'));
+  if (on) target.classList.add('fsview');
+  fsSyncIcons(); fsRedraw();
+}
+function wireFs(btn, target) {
+  if (!btn || !target) return;
+  btn.addEventListener('click', (e) => { e.stopPropagation(); fsToggle(target); });
+  fsBtns.push({ btn, target });
+}
+function setupFullscreen() {
+  wireFs(document.getElementById('fsMap'), document.getElementById('map'));
+  wireFs(document.getElementById('fsChart'), document.querySelector('.chartwrap'));
+  const v3 = document.getElementById('view3d');
+  if (v3) {
+    const b = document.createElement('button');
+    b.id = 'fsView3d'; b.className = 'fsbtn'; b.type = 'button'; b.textContent = '⛶';
+    b.title = 'Vollbild'; b.setAttribute('aria-label', 'Vollbild');
+    v3.appendChild(b);
+    view3d.fsBtn = b;
+    wireFs(b, v3);
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.fsview')) fsExit(); });
+  fsSyncIcons();
+}
+
 /* ---------- Automatische Datenprüfung ---------- */
 // Prüft alle 10 min (und bei Rückkehr in den Tab), ob ein neuerer Lauf da ist; dann werden
 // Zeitleiste und Querschnitt ohne Neuladen aktualisiert.
@@ -6420,6 +6488,7 @@ function init() {
     // daten=1: nach dem Neuladen die aktuellen Daten vom Server holen, nicht nur prüfen
     location.replace(`${location.pathname}?neu=${Date.now()}&daten=1`);
   });
+  setupFullscreen();
   // Nur bei echter Breitenänderung neu zeichnen, und erst im nächsten Frame (sonst Schleife mit der Canvas-Höhe)
   let lastW = 0, raf = 0;
   new ResizeObserver((entries) => {
