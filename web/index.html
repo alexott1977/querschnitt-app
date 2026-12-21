@@ -63,6 +63,8 @@
     .apsug small { color: var(--muted); }
     .chipbtn { border-radius: 10px; padding: 8px 12px; font-size: 13px; background: #14203d; }
     .chipbtn.on, .chipbtn[aria-pressed=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    #refresh.data-fresh { background: linear-gradient(#2a9d50, #1f7a3d); border-color: #4cc26e; color: #fff; }
+    #refresh.data-stale { background: linear-gradient(#c23b3b, #9c2b2b); border-color: #e06666; color: #fff; }
     #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
@@ -862,6 +864,8 @@ function usePack(entry) {
   const prevMs = state.manifest && state.manifest.steps_h[state.stepIdx] != null
     ? Date.parse(state.manifest.run_iso) + state.manifest.steps_h[state.stepIdx] * 3600e3 : null;
   state.manifest = entry.manifest;
+  state.fetchedAt = entry.fetchedAt || null;
+  updateDataBtn();
   if (prevMs != null) state.stepIdx = nearestStepIdx(entry.manifest, prevMs);
   else state.stepIdx = Math.min(state.stepIdx, entry.manifest.steps_h.length - 1);
   state.bytes = entry.bytes;
@@ -5824,6 +5828,22 @@ function updateStaleWarn() {
   }
   box.hidden = msgs.length === 0;
   box.textContent = msgs.length ? '⚠ ' + msgs.join(' ') : '';
+  updateDataBtn();
+}
+
+// „Daten"-Button: grün wenn zuletzt vor < 2 h geladen, sonst rot (Zeit seit dem letzten Abruf).
+const DATA_FRESH_MS = 2 * 3600e3;
+function updateDataBtn() {
+  const b = document.getElementById('refresh');
+  if (!b) return;
+  const age = state.fetchedAt ? Date.now() - state.fetchedAt : null;
+  const fresh = age != null && age < DATA_FRESH_MS;
+  b.classList.toggle('data-fresh', fresh);
+  b.classList.toggle('data-stale', !fresh);
+  const ageTxt = age == null ? 'noch nicht geladen'
+    : age < 3600e3 ? `vor ${Math.round(age / 60000)} min geladen`
+      : `vor ${(age / 3600e3).toFixed(1)} h geladen`;
+  b.title = `Daten ${fresh ? 'aktuell' : 'älter als 2 h'} (${ageTxt}) – tippen zum Neuladen`;
 }
 
 /* ---------- Automatische Datenprüfung ---------- */
