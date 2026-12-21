@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  # true: bei mehreren schnell aufeinanderfolgenden Commits wird der ältere Lauf abgebrochen,
+  # damit immer nur der neueste Stand veröffentlicht wird (verhindert veraltete Deploys durch Artefakt-Kollision).
+  cancel-in-progress: true
 
 jobs:
   build:

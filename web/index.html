@@ -51,9 +51,11 @@
     @media (max-width: 699px) { input[type=text].wide { width: 100%; } .row > input[type=text] { flex: 1 1 140px; } }
     button.on, button[aria-pressed=true] { background: #7a2a9c; border-color: #b84fd6; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { background: linear-gradient(#2a3b66, #1b2847); border: 1px solid #3f5590; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .chip { display: inline-flex; align-items: center; gap: 2px; background: linear-gradient(#2a3b66, #1b2847); border: 1px solid #3f5590; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 12px; }
     .chip b { font-weight: 800; }
     .chip small { color: var(--muted); }
+    .chipx { margin-left: 2px; width: 20px; height: 20px; line-height: 1; padding: 0; border-radius: 999px; border: 1px solid #5a74b4; background: #33406b; color: #fff; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .chipx:hover { background: #b23b3b; border-color: #d66; }
     .chipbtn { border-radius: 10px; padding: 8px 12px; font-size: 13px; background: #14203d; }
     .chipbtn.on, .chipbtn[aria-pressed=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
@@ -283,6 +285,7 @@
   <div class="row">
     <input id="route" type="text" placeholder="EDMG LIPB" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
     <button id="go" class="primary" type="button">Route</button>
+    <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
     <input id="wpIn" class="wide" type="text" placeholder="Wegpunkt: 47.52N,11.20E oder ICAO" autocomplete="off" aria-label="Wegpunkt hinzufügen">
     <button id="wpAdd" type="button">+ Wegpunkt</button>
   </div>
@@ -1081,6 +1084,27 @@ function buildRoute(tokens) {
   return { codes: pts.map((p) => p.code), tokens: pts.map((p) => p.token), samples, waypoints, length: s };
 }
 
+// Route komplett leeren (für einen sauberen Neuanfang). update3d/drawSection sind gegen state.route==null abgesichert.
+function clearRoute() {
+  state.tokens = [];
+  state.route = null;
+  state.view = null;
+  state.mark = null;
+  el.route.value = '';
+  localStorage.setItem('querschnitt.route', '');
+  el.chips.innerHTML = '';
+  if (state.routeLayer) state.routeLayer.clearLayers();
+  if (state.gaforLayer) state.gaforLayer.clearLayers();
+  if (state.wcLayer) state.wcLayer.clearLayers();
+  if (state.navLayer) state.navLayer.clearLayers();
+  if (state.airLayer) drawAirports();
+  const so = document.getElementById('sunOut'); if (so) { so.hidden = true; so.innerHTML = ''; }
+  if (el.wxOut) el.wxOut.hidden = true;
+  if (typeof update3d === 'function') update3d();
+  el.route.focus();
+  setStatus('Route geleert – neue Punkte eingeben oder „Route auf Karte zeichnen“.');
+}
+
 function setTokens(tokens) {
   state.tokens = tokens;
   el.route.value = tokens.join(' ');
@@ -1171,17 +1195,26 @@ function liveCloudAt(lc, key, ti, s) {
 function renderChips() {
   el.chips.innerHTML = '';
   const r = state.route;
+  const canRemove = r.waypoints.length > 2;   // mindestens zwei Punkte müssen bleiben
   r.waypoints.forEach((wp, k) => {
     const c = document.createElement('span');
     c.className = 'chip';
-    c.title = k === 0 ? 'Startpunkt' : 'Tippen, um diesen Punkt zu entfernen';
     c.innerHTML = `<b>${wp.code}</b>${k > 0 ? ` <small>${fmtNum(wp.s * NM_PER_KM)} NM</small>` : ''}`;
-    if (k > 0 && r.tokens.length > 2) {
-      c.addEventListener('click', () => {
+    if (canRemove) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'chipx';
+      x.textContent = '×';
+      x.title = 'Diesen Wegpunkt entfernen';
+      x.setAttribute('aria-label', `Wegpunkt ${wp.code} entfernen`);
+      x.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         const t = state.tokens.slice();
         t.splice(k, 1);
         setTokens(t);
       });
+      c.appendChild(document.createTextNode(' '));
+      c.appendChild(x);
     }
     el.chips.appendChild(c);
   });
@@ -2088,16 +2121,18 @@ function drawGafor() {
     for (const r of gaforDoc.routes) {
       let col = '#ff7a00', dash = '8 5', cat = null, info = null;
       if (canRate) { info = gaforRateRoute(r); if (info && info.cat) { cat = info.cat; col = GAFOR_CAT_COL[cat]; dash = null; } }
-      const poly = L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash })
-        .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforadd">➜ An Route anhängen</button> <button type="button" class="gaforuse">↺ Route ersetzen</button></div>`)
+      // Sichtbare Linie (nicht klickbar) + breite unsichtbare Klickfläche darüber: leichter zu treffen.
+      L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash, interactive: false })
         .addTo(state.gaforLayer);
-      poly.on('popupopen', (ev) => {
+      const popupHtml = gaforPopup(r, info) + `<div style="margin-top:6px"><button type="button" class="gaforadd">➜ An meine Route anhängen</button></div>`;
+      const hit = L.polyline(r.coords, { color: '#000', weight: 22, opacity: 0, interactive: true })
+        .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
+        .bindPopup(popupHtml)
+        .addTo(state.gaforLayer);
+      // Nur noch Anhängen (kein versehentliches Ersetzen): die bestehende Route bleibt immer erhalten.
+      hit.on('popupopen', (ev) => {
         const el2 = ev.popup.getElement();
-        if (!el2) return;
-        const bUse = el2.querySelector('.gaforuse');
-        const bAdd = el2.querySelector('.gaforadd');
-        if (bUse) bUse.addEventListener('click', () => loadGaforRoute(r, false), { once: true });
+        const bAdd = el2 && el2.querySelector('.gaforadd');
         if (bAdd) bAdd.addEventListener('click', () => loadGaforRoute(r, true), { once: true });
       });
     }
@@ -5977,6 +6012,8 @@ function init() {
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
   el.go.addEventListener('click', runRoute);
   el.route.addEventListener('keydown', (e) => { if (e.key === 'Enter') runRoute(); });
+  const routeClearBtn = document.getElementById('routeClear');
+  if (routeClearBtn) routeClearBtn.addEventListener('click', clearRoute);
   el.wpAdd.addEventListener('click', addWaypointFromInput);
   el.wpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addWaypointFromInput(); });
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
