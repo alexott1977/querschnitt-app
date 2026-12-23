@@ -3701,7 +3701,15 @@ function drawElev(s) {
       if (nx - nw / 2 < padL || nx + nw / 2 > padL + W) continue;
       if (placedEl.some((p) => nx - nw / 2 < p.x1 + 6 && nx + nw / 2 > p.x0 - 6)) continue;
       placedEl.push({ x0: nx - nw / 2, x1: nx + nw / 2 });
-      ctx.fillStyle = kind === 'city' ? '#ffd21f' : '#7fd8ff';
+      if (kind === 'city') {
+        // Schwarz mit hellem Rand statt Gelb – auch vor dunklem Gelände lesbar
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(n.name, nx, ny);
+        ctx.fillStyle = '#000';
+      } else {
+        ctx.fillStyle = '#7fd8ff';
+      }
       ctx.fillText(n.name, nx, ny);
     }
   }
