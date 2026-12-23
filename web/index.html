@@ -106,7 +106,7 @@
     .flytog { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
     .v3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
-    .v3lab.city { font-size: 12px; }
+    .v3lab.city { font-size: 12px; color: #ffd21f; }
     .v3lab.ap { color: #ffe082; font-weight: 700; }
     .v3lab.mk { color: #00e5ff; font-weight: 700; font-size: 12px; }
     .v3lab.cl { color: #bfeaff; font-weight: 700; font-size: 11px; }
@@ -223,6 +223,10 @@
     .viewtabs { display: flex; gap: 6px; padding: 8px 10px 0; }
     .vtab { flex: 1 1 0; padding: 7px 6px; font-size: 12.5px; font-weight: 600; text-align: center; border-radius: 10px; }
     .vtab.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    /* Start rot, Ziel schwarz – auf einen Blick zu unterscheiden; beim aktiven Wählen (Kartenklick erwartet)
+       beide gleich (blauer Verlauf), wie die anderen Umschalt-Knöpfe in der App. */
+    #pickStart { background: #c62828; border-color: #e57373; color: #fff; }
+    #pickEnd { background: #000; border-color: #666; color: #fff; }
     #pickStart.on, #pickEnd.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #status { font-size: 12px; color: #9fe3b0; margin: 6px 2px; min-height: 1.2em; }
     #status.error { color: #ff8a80; }
@@ -235,6 +239,11 @@
     .wp-handle-wrap { background: none; border: 0; }
     .wp-handle { width: 44px; height: 44px; border-radius: 50%; background: rgba(224,64,251,.35); border: 2px solid #e040fb; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
     .wp-handle::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #e040fb; border: 2px solid #fff; }
+    /* Start und Ziel farblich vom Rest der Wegpunkte abheben: Start rot, Ziel gelb */
+    .wp-handle.wp-start { background: rgba(198,40,40,.35); border-color: #c62828; }
+    .wp-handle.wp-start::after { background: #c62828; }
+    .wp-handle.wp-end { background: rgba(255,214,0,.35); border-color: #ffd600; }
+    .wp-handle.wp-end::after { background: #ffd600; }
       /* Hell-Modus (von der LSVGZ-App gesetzt) */
     html.light { color-scheme: light; --bg: #eef3fb; --glass: rgba(255,255,255,0.92); --line: #c7d3ea; --text: #13213d; --muted: #4f6287; }
     html.light body { background: var(--bg); color: var(--text); }
@@ -251,7 +260,6 @@
     html.light .chipbtn, html.light input[type=text], html.light input[type=number], html.light input[type=password], html.light select,
     html.light .row label:has(> input[type=checkbox]) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .vtab:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
-    html.light #pickStart:not(.on), html.light #pickEnd:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .apsug, html.light .suggest, html.light .asinfo, html.light .legend, html.light #info, html.light .helpbox { background: rgba(255,255,255,0.96); border-color: #c7d3ea; color: #13213d; }
     html.light .chartwrap > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
     html.light .apsug button { color: #13213d; border-bottom-color: #d5deef; background: transparent; }
@@ -315,7 +323,7 @@
     </ul>
     <h4>3D-Sicht &amp; Flugmodus</h4>
     <ul>
-      <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (rund 20 km um die Strecke), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
+      <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (die Strecke sowie ein Umkreis von 30 km um die aktuelle GPS-Position, die laufend nachgeführt wird), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs oder beim Abweichen von der Strecke. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
       <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
     </ul>
@@ -326,6 +334,7 @@
     <div class="leg"><span style="font-size:17px">⚡</span> Gewitter (Blitz-Symbol)</div>
     <div class="leg"><span style="color:#1c47c8;font-size:17px">❄</span> Vereisung (dunkelblaue Schneeflocke)</div>
     <h4>GAFOR-Streckenbewertung (Schätzung)</h4>
+    <p style="font-size:11px;color:#8aa0c0;margin:0 0 4px">Auf eine GAFOR-Route tippen hängt sie als Wegpunkte an die eigene Route an; das Popup zeigt dazu die Einstufung. Die Einstufung aktualisiert sich automatisch mit jedem neuen Datenstand.</p>
     <div class="leg"><i style="background:#2e9e48"></i> <b>O</b> offen (Sicht ≥ 8 km und Wolkenbasis ≥ 2000 ft)</div>
     <div class="leg"><i style="background:#f5d400"></i> <b>D</b> eingeschränkt (Sicht 5–8 km oder Basis 1500–2000 ft)</div>
     <div class="leg"><i style="background:#ff8c00"></i> <b>M</b> stark eingeschränkt (Sicht 2–5 km oder Basis 1000–1500 ft)</div>
@@ -352,13 +361,6 @@
     <input id="wpIn" class="wide" type="text" placeholder="Flugplatz suchen (Name/ICAO) oder 47.52N,11.20E" autocomplete="off" aria-label="Flugplatz suchen oder Wegpunkt hinzufügen" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="apSuggest">
   </div>
   <div id="apSuggest" class="apsug" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
-  <div class="row" id="drawRow">
-    <button id="pickStart" type="button" title="Start auf der Karte antippen">📍 Start auf Karte</button>
-    <button id="pickEnd" type="button" title="Ziel auf der Karte antippen">🏁 Ziel auf Karte</button>
-    <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
-    <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
-    <button id="drawClear" type="button" hidden>Leeren</button>
-  </div>
   <div class="chips" id="chips"></div>
   <div class="legs" id="legs" hidden></div>
 </header>
@@ -370,6 +372,13 @@
 </div>
 
 <div id="viewMap" class="qview">
+<div class="row" id="drawRow">
+  <button id="pickStart" type="button" title="Start auf der Karte antippen">📍 Start</button>
+  <button id="pickEnd" type="button" title="Ziel auf der Karte antippen">🏁 Ziel</button>
+  <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
+  <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
+  <button id="drawClear" type="button" hidden>Leeren</button>
+</div>
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
 <p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
@@ -1414,7 +1423,8 @@ function addWaypointFromInput() {
     setStatus(`„${tok}“ ist kein bekannter Flugplatz. Koordinaten schreiben, z. B. 47.52N,11.20E.`, true);
     return;
   }
-  setTokens([...tokenize(el.route.value), tok]);
+  const ll = latLonOfToken(tok);
+  setTokens(insertTokenAt(tok, ll && ll.lat, ll && ll.lon));
   el.wpIn.value = '';
   hideApSuggest();
 }
@@ -2397,7 +2407,9 @@ function drawGafor() {
         .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
         .bindPopup(popupHtml)
         .addTo(state.gaforLayer);
-      // Nur noch Anhängen (kein versehentliches Ersetzen): die bestehende Route bleibt immer erhalten.
+      // Antippen hängt die GAFOR-Route sofort als Wegpunkte an (kein Ersetzen, nur Anhängen); das Popup
+      // zeigt zusätzlich die Einstufung und bleibt als Bestätigung offen.
+      hit.on('click', () => loadGaforRoute(r, true));
       hit.on('popupopen', (ev) => {
         const el2 = ev.popup.getElement();
         const bAdd = el2 && el2.querySelector('.gaforadd');
@@ -3320,10 +3332,14 @@ function loadTile(url) {
   });
 }
 
+const TERRAIN_TEX_GPS_KM = 30;   // Radius um die GPS-Position, der im Flugmodus zusätzlich abgedeckt wird
 async function applyTerrainTexture() {
   const v = view3d, mesh = v.terrainMesh, T = v.THREE;
   if (!mesh || !T) return;
-  const key = (state.route && state.route.length ? state.route.length.toFixed(1) : '') + '|' + (el.route.value || '');
+  // Im Flugmodus fließt die GPS-Position (grob gerundet) in den Schlüssel ein: weicht man weit von der
+  // Strecke ab, löst die neue Position ein Nachladen aus, statt beim alten (weit entfernten) Ausschnitt zu bleiben.
+  const posKey = (v.flight && state.pos) ? `|p${state.pos.lat.toFixed(1)},${state.pos.lon.toFixed(1)}` : '';
+  const key = (state.route && state.route.length ? state.route.length.toFixed(1) : '') + '|' + (el.route.value || '') + posKey;
   if (v.terrainTex && v.terrainTexKey === key) { showTerrainTex(true); return; }   // schon gebaut
   if (!navigator.onLine) { setStatus('Kartentextur fürs Gelände braucht Internet.', true); return; }
   setStatus('Lade Kartenkacheln fürs Gelände …');
@@ -3333,6 +3349,14 @@ async function applyTerrainTexture() {
     const lat = v.center.lat - pos[i + 2] / 111.2, lon = v.center.lon + pos[i] / v.center.kx;
     if (lat < latMin) latMin = lat; if (lat > latMax) latMax = lat;
     if (lon < lonMin) lonMin = lon; if (lon > lonMax) lonMax = lon;
+  }
+  // Im Flugmodus zusätzlich einen Umkreis von 30 km um die aktuelle GPS-Position abdecken – auch wenn
+  // man von der geplanten Strecke abweicht, bleibt die Karte ums Flugzeug herum nachgeladen.
+  if (v.flight && state.pos) {
+    const dLat = TERRAIN_TEX_GPS_KM / 111.2;
+    const dLon = TERRAIN_TEX_GPS_KM / (111.2 * Math.cos((state.pos.lat * Math.PI) / 180));
+    latMin = Math.min(latMin, state.pos.lat - dLat); latMax = Math.max(latMax, state.pos.lat + dLat);
+    lonMin = Math.min(lonMin, state.pos.lon - dLon); lonMax = Math.max(lonMax, state.pos.lon + dLon);
   }
   let z = 13, xt0 = 0, xt1 = 0, yt0 = 0, yt1 = 0;
   for (; z >= 7; z--) {
@@ -5677,11 +5701,39 @@ function drawAirports() {
   }
 }
 
+// Position eines Tokens (ICAO oder Koordinate), falls bekannt – für die Einfügestelle in der Route.
+function latLonOfToken(tok) {
+  const p = parseToken(tok);
+  if (p.kind === 'pt') return { lat: p.lat, lon: p.lon };
+  const a = state.airports.get(p.code);
+  return a ? { lat: a.lat, lon: a.lon } : null;
+}
+// Neuen Wegpunkt an der geografisch passenden Stelle in die bestehende Route einfügen (nicht nur ans
+// Ende anhängen) – z. B. einen Platz zwischen Start und Ziel suchen und hinzufügen. Ohne Route, mit
+// weniger als zwei Punkten, oder während die Route gerade Punkt für Punkt auf der Karte gezeichnet wird
+// (da zählt die Reihenfolge der Tipps), wird weiter einfach angehängt.
+function insertTokenAt(tok, lat, lon) {
+  const existing = tokenize(el.route.value);
+  if (state.drawMode || !state.route || existing.length < 2 || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    return [...existing, tok];
+  }
+  const wps = state.route.waypoints, sm = state.route.samples;
+  const kx = Math.cos((lat * Math.PI) / 180);
+  let best = 0, bd = Infinity;
+  sm.forEach((p, j) => { const d = (p.lat - lat) ** 2 + ((p.lon - lon) * kx) ** 2; if (d < bd) { bd = d; best = j; } });
+  const s = sm[best].s;
+  let k = 0;
+  while (k + 1 < wps.length - 1 && wps[k + 1].s <= s) k++;
+  const tokens = existing.slice();
+  tokens.splice(k + 1, 0, tok);
+  return tokens;
+}
 function addAirport(code) {
-  const t = tokenize(el.route.value);
-  if (t[t.length - 1] !== code) t.push(code);
+  if (tokenize(el.route.value).slice(-1)[0] === code) return;   // schon als letzter Punkt da
+  const ll = latLonOfToken(code);
+  const t = insertTokenAt(code, ll && ll.lat, ll && ll.lon);
   if (state.drawMode) { state.noFit = true; setTokens(t); state.noFit = false; setStatus(`${code} angehängt. Weiter tippen; „Fertig" beendet das Zeichnen.`); }
-  else setTokens(t);
+  else { setTokens(t); setStatus(`${code} zur Route hinzugefügt.`); }
 }
 
 // --- Route direkt auf der Karte zeichnen (Klick hängt einen Wegpunkt an) ---
@@ -5794,8 +5846,10 @@ function drawRouteOnMap() {
     setStatus('Griff auf der Linie ziehen und loslassen, dann wird dort ein Wegpunkt eingefügt.');
   });
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
+  // Start rot, Ziel gelb – auf einen Blick vom Rest der Wegpunkte zu unterscheiden.
   state.route.waypoints.forEach((wp, k) => {
-    const icon = L.divIcon({ className: 'wp-handle-wrap', html: '<div class="wp-handle"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+    const endCls = k === 0 ? ' wp-start' : (k === state.route.waypoints.length - 1 ? ' wp-end' : '');
+    const icon = L.divIcon({ className: 'wp-handle-wrap', html: `<div class="wp-handle${endCls}"></div>`, iconSize: [44, 44], iconAnchor: [22, 22] });
     const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, title: `${wp.code}: verschieben` })
       .bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
@@ -5999,6 +6053,9 @@ function onFix(pos) {
   // Ein neuer GPS-Fix übernimmt die Position wieder
   if (view3d.posOverride) view3d.posOverride = false;
   drawGpsOnMap();
+  // Karte/Straßen fürs Gelände dem Flugzeug nachführen (30 km Umkreis); applyTerrainTexture prüft
+  // selbst den Schlüssel und tut nichts, solange die Position den schon geladenen Ausschnitt nicht verlässt.
+  if (view3d.terrainTexOn && view3d.terrainMesh) applyTerrainTexture();
   if (state.route) {
     // Im Flugmodus den Ausschnitt auf Position→nächster Wegpunkt setzen (zeichnet den Querschnitt),
     // sonst nur den Querschnitt aktualisieren
@@ -6159,9 +6216,10 @@ function toggleGps() {
   el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
   setFlightMode(true);
-  // GPS an: zusätzlich die Karte/Straßen (online) fürs Gelände laden – deckt rund 20 km um die Strecke ab,
-  // damit sie bei einem Funkloch unterwegs schon im Gerät liegt. Schlägt ein Nachladen fehl, bleibt die
-  // zuletzt geladene Karte stehen (siehe applyTerrainTexture).
+  // GPS an: zusätzlich die Karte/Straßen (online) fürs Gelände laden – deckt die Strecke sowie (laufend
+  // nachgeführt, siehe onFix) einen Umkreis von 30 km um die aktuelle GPS-Position ab, damit sie bei
+  // einem Funkloch unterwegs schon im Gerät liegt. Schlägt ein Nachladen fehl, bleibt die zuletzt
+  // geladene Karte stehen (siehe applyTerrainTexture).
   if (!view3d.terrainTexOn) {
     view3d.terrainTexOn = true;
     localStorage.setItem('querschnitt.terrainTex', '1');
@@ -6366,6 +6424,7 @@ async function checkDataUpdate() {
     if (stamp) stamp.textContent = `Stand Lauf ${entry.manifest.run} · geladen ${new Date().toLocaleString('de-DE')}`;
     setStatus(`Neuer Datenstand: Lauf ${entry.manifest.run} · erzeugt ${gen}`);
     if (state.route) { drawRouteOnMap(); drawSection(); }
+    drawGafor();   // GAFOR-Einstufung mit dem neuen Datenstand neu berechnen, nicht erst bei der nächsten Routenänderung
   } catch (e) { /* bei Fehlern bleibt der bisherige Stand */ }
 }
 
