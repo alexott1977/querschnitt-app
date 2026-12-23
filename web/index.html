@@ -56,6 +56,11 @@
     .chip small { color: var(--muted); }
     .chipx { margin-left: 2px; width: 20px; height: 20px; line-height: 1; padding: 0; border-radius: 999px; border: 1px solid #5a74b4; background: #33406b; color: #fff; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     #chips { max-height: 190px; overflow-y: auto; }   /* lange GAFOR-Routen sollen die Karte nicht verdrängen */
+    .netbar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9990; max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #14203d; color: #fff; border: 1px solid #5a74b4; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px; }
+    .netbar[hidden] { display: none; }
+    .netbar span { flex: 1 1 100%; }
+    .netbar button { flex: 1 1 0; min-height: 44px; }
+    html.light .netbar { background: #ffffff; color: #13213d; border-color: #6f8fd0; }
     #drawRow { gap: 6px; }
     #drawRow button { font-size: 13px; padding: 8px 10px; }
     html { overflow-anchor: none; }   /* setTokens() gleicht das Verrutschen der Karte selbst aus */
@@ -321,6 +326,7 @@
   </details>
 </div>
 <div id="staleWarn" class="stalewarn" role="alert" hidden></div>
+<div id="netBar" class="netbar" role="status" hidden><span id="netText"></span><button id="netYes" class="primary" type="button">Ja</button><button id="netNo" type="button">Nein</button></div>
 <div id="helpOverlay" class="helpov" hidden role="dialog" aria-modal="true" aria-label="Hilfe: Bedienung und Symbole">
   <div class="helpbox">
     <button id="helpClose" class="helpclose" type="button" aria-label="Schließen">×</button>
@@ -334,6 +340,7 @@
       <li>Jeder Wegpunkt <b>behält seinen Namen</b>, auch wenn andere gelöscht oder verschoben werden.</li>
       <li><b>Route auf Karte zeichnen</b> beginnt eine neue Route: erster Punkt Start, zweiter Ziel, jeder weitere kommt vor das Ziel. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
       <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
+      <li><b>Online-Daten</b> lädt die App nur, wenn du <b>Wetter</b> antippst. Fehlt danach etwas, z. B. für eine neue Strecke, fragt sie „Nachladen: Ja / Nein“. Bei Nein gilt weiter der geladene Stand. Nur die Hintergrundkarte lädt immer.</li>
       <li>Auf die freie <b>Karte</b> tippen (mit Route, ohne Zeichnen): Stelle im Querschnitt markieren.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
@@ -597,6 +604,7 @@ const state = {
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
   sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
+  net: { on: false, scope: null, at: 0, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
   gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
   tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
@@ -751,15 +759,17 @@ function decodeDem(meta, raw) {
   return { grid: { lat0: meta.lat0, lon0: meta.lon0, dlat: meta.dlat, dlon: meta.dlon, nlat: meta.nlat, nlon: meta.nlon }, data };
 }
 
-async function loadDem() {
+async function loadDem(net) {
   let remote = null;
-  try {
+  if (net || state.net.on) try {
     const r = await fetch('dem/manifest.json', { cache: 'no-cache' });
     if (r.ok) remote = await r.json();
   } catch (_) { /* offline */ }
   let entry = await kvGet('dem').catch(() => null);
   if (entry && !entry.fine) entry = null; // altes Format
-  if (remote && (!entry || entry.built !== remote.built)) {
+  const old = !entry || (remote && entry.built !== remote.built);
+  if (old && !net) { state.net.dem = true; checkNet(); }
+  if (old && net && remote) {
     const get = async (m) => {
       const r = await fetch(`dem/${m.file}`, { cache: 'no-cache' });
       if (!r.ok) throw new Error('Höhenmodell konnte nicht geladen werden.');
@@ -778,9 +788,9 @@ async function loadDem() {
 
 let demPromise = null;
 // Höhenmodell einmal nachladen, wenn die Ansicht die Strecke verlässt; danach Gelände neu berechnen
-function ensureDem() {
+function ensureDem(net = false) {
   if (!demPromise) {
-    demPromise = loadDem().then(() => {
+    demPromise = loadDem(net).then(() => {
       state.stepCache.clear();
       if (state.route) { view3d.routeRef = null; drawSection(); if (view3d.THREE) update3d(); }
     }).catch((e) => { console.warn('Höhenmodell:', e.message); demPromise = null; });
@@ -1003,9 +1013,13 @@ async function fetchRemoteManifest() {
   return null;
 }
 
-async function refreshPack(force = false) {
-  const remote = await fetchRemoteManifest();
+async function refreshPack(net = false, force = false) {
   const local = await kvGet('pack');
+  if (!net) {
+    if (local) return local;
+    throw new Error('Auf diesem Gerät sind noch keine Daten. Bitte „Wetter“ antippen.');
+  }
+  const remote = await fetchRemoteManifest();
   const sameBuild = local && remote && local.manifest.generated === remote.generated && local.manifest.format === remote.format;
   if (remote && (force || !sameBuild)) {
     setStatus('Lade Datenpaket …');
@@ -1020,6 +1034,7 @@ async function refreshPack(force = false) {
     await kvSet('pack', entry);
     return entry;
   }
+  if (local && sameBuild) { local.fetchedAt = Date.now(); await kvSet('pack', local).catch(() => {}); }   // geprüft: ist der neueste Stand
   if (local) return local;
   throw new Error('Keine Daten vorhanden. Bitte einmal mit Internetverbindung öffnen.');
 }
@@ -1346,6 +1361,7 @@ function showTokens(tokens) {
 }
 
 function runRoute() {
+  if (!state.manifest) { checkNet(); return; }
   try {
     state.tokens = tokenize(el.route.value);
     state.route = buildRoute(state.tokens);
@@ -1364,7 +1380,7 @@ function runRoute() {
     setStatus(`Route berechnet: ${state.route.codes.join(' → ')}`);
     loadAirspaces();
     loadNavaids();
-    loadLiveClouds().catch(() => {});   // frische ICON-D2-Wolken (online), sonst Paket
+    checkNet();   // frische ICON-D2-Wolken nur auf Wunsch, sonst gilt das Paket
   } catch (e) {
     setStatus(e.message, true);
   }
@@ -1374,8 +1390,8 @@ function runRoute() {
 // (tief/mittel/hoch) in stepData; offline bleibt es beim Paket. Kostenlos, ohne Schlüssel, mit CORS.
 const LIVE_CLOUD_URL = 'https://api.open-meteo.com/v1/dwd-icon';
 const LIVE_CLOUD_TTL = 20 * 60e3;   // Live-Daten höchstens 20 min wiederverwenden (RUC läuft stündlich)
-async function loadLiveClouds() {
-  if (!navigator.onLine || !state.route || !state.manifest) return;
+async function loadLiveClouds(net = false) {
+  if (!net || !navigator.onLine || !state.route || !state.manifest) return;
   const route = state.route, lc0 = state.liveClouds;
   if (lc0 && lc0.routeRef === route && Date.now() - lc0.fetchedAt < LIVE_CLOUD_TTL) return;
   const samples = route.samples, total = route.length;
@@ -1577,6 +1593,7 @@ function sdAirport(p) {
 }
 async function importFlightplan(file) {
   try {
+    if (!state.manifest) { askNet('leer'); return; }
     if (file.size > 5e6) throw new Error('Das ist keine SkyDemon-Datei (.flightplan).');
     const routes = parseFlightplan(await file.text());
     const label = (p) => { const a = sdAirport(p); return a ? a.code : p.name || `${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`; };
@@ -2528,12 +2545,15 @@ function navRouteHits() {
 }
 
 // Funkfeuer je Land einmal laden (mit dem openAIP-Schlüssel), dann auf der Karte zeigen
-async function loadNavaids() {
+function navNeed() {
   const key = localStorage.getItem('querschnitt.oaKey');
   const box = state.drawMode || !state.route ? navMapBox() : routeBox();
-  if (!key || !box) return;
-  state.navCountry = state.navCountry || {};
-  const need = countriesFor(box).filter((c) => !state.navCountry[c]);
+  return key && box ? countriesFor(box).filter((c) => !(state.navCountry || {})[c]) : [];
+}
+async function loadNavaids(net = false) {
+  if (!state.navCountry) state.navCountry = (await kvGet('navaids').catch(() => null)) || {};
+  const key = localStorage.getItem('querschnitt.oaKey');
+  const need = net ? navNeed() : [];
   for (const c of need) {
     try {
       const r = await fetch(`https://api.core.openaip.net/api/navaids?limit=1000&country=${c}&apiKey=${encodeURIComponent(key)}`);
@@ -2545,6 +2565,7 @@ async function loadNavaids() {
       return;
     }
   }
+  if (need.length) await kvSet('navaids', state.navCountry).catch(() => {});   // bleibt für den nächsten Start erhalten
   state.navAll = Object.values(state.navCountry).flat();
   state.navHits = null;
   drawNavaids();
@@ -3748,14 +3769,17 @@ function loadTile(url) {
 }
 
 const TERRAIN_TEX_GPS_KM = 30;   // Radius um die GPS-Position, der im Flugmodus zusätzlich abgedeckt wird
-async function applyTerrainTexture() {
+async function applyTerrainTexture(net = false) {
   const v = view3d, mesh = v.terrainMesh, T = v.THREE;
-  if (!mesh || !T) return;
+  if (!mesh || !T || !show3d()) return;   // unsichtbar nichts laden, setActiveView() holt es nach
   // Im Flugmodus fließt die GPS-Position (grob gerundet) in den Schlüssel ein: weicht man weit von der
   // Strecke ab, löst die neue Position ein Nachladen aus, statt beim alten (weit entfernten) Ausschnitt zu bleiben.
   const posKey = (v.flight && state.pos) ? `|p${state.pos.lat.toFixed(1)},${state.pos.lon.toFixed(1)}` : '';
   const key = (state.route && state.route.length ? state.route.length.toFixed(1) : '') + '|' + (el.route.value || '') + posKey;
   if (v.terrainTex && v.terrainTexKey === key) { showTerrainTex(true); return; }   // schon gebaut
+  // Für dieselbe Strecke und im Flug (GPS) genügt das einmal gegebene Ja
+  const n = state.net;
+  if (!net && n.tex !== netScope() && !(v.flight && n.tex !== null)) { showTerrainTex(!!v.terrainTex); checkNet(); return; }
   if (!navigator.onLine) { setStatus('Kartentextur fürs Gelände braucht Internet.', true); return; }
   setStatus('Lade Kartenkacheln fürs Gelände …');
   const pos = mesh.geometry.attributes.position.array;
@@ -5812,7 +5836,7 @@ function initMap() {
   state.map.on('moveend', () => {
     const c0 = state.map.getCenter();
     localStorage.setItem('querschnitt.mapView', JSON.stringify([+c0.lat.toFixed(4), +c0.lng.toFixed(4), state.map.getZoom()]));
-    if (state.drawMode || !state.route) { drawNavaids(); loadNavaids(); }
+    if (state.drawMode || !state.route) { drawNavaids(); checkNet(); }
     if (!state.route) return;
     const c = state.map.getCenter();
     if (projectToRouteS(c.lat, c.lng).offKm > 3) ensureDem();
@@ -6036,15 +6060,18 @@ function clearRadar() {
   for (const k in R.layers) if (state.map && state.map.hasLayer(R.layers[k])) state.map.removeLayer(R.layers[k]);
   R.layers = {};
 }
-async function setRadar() {
+async function setRadar(net = false) {
   const ctl = document.getElementById('radarCtl');
   if (!state.radarOn || !state.map) { clearRadar(); if (ctl) ctl.hidden = true; return; }
   const lab = document.getElementById('radarOn').parentElement;
   const R = radarState();
   try {
-    if (!R.obs || !R.obs.length || Date.now() - R.fetchedAt > RADAR_REFRESH_MS) {
+    if (net) {
       clearRadar();
       await loadRadarFrames();
+    } else if (!R.obs || !R.obs.length) {
+      if (ctl) ctl.hidden = true;
+      return;
     } else {
       rebuildRadarFrames();   // ICON-Zukunft an aktuelles Paket/Zeit anpassen (ohne neuen Abruf)
     }
@@ -6178,6 +6205,7 @@ function insertTokenAt(tok, lat, lon) {
   return tokens;
 }
 function inData(ll, name) {
+  if (!state.manifest) { setStatus('Auf diesem Gerät sind noch keine Daten. Bitte „Wetter“ antippen.', true); askNet('leer'); return false; }
   if (!ll) { setStatus(`${name} ist im Datenpaket nicht enthalten.`, true); return false; }
   const b = dataBounds();
   if (ll.lat < b.latMin || ll.lat > b.latMax || ll.lon < b.lonMin || ll.lon > b.lonMax) {
@@ -6872,7 +6900,7 @@ function updateStaleWarn() {
   if (!navigator.onLine) msgs.push('Offline – es werden keine neuen Daten geladen.');
   if (m) {
     const ageH = (Date.now() - Date.parse(m.run_iso)) / 3600e3;
-    if (ageH >= RUN_WARN_H) msgs.push(`Datenstand alt: Modelllauf vor ${Math.round(ageH)} h (${m.run}). Mit „Daten“ neu laden und amtliches Briefing nutzen.`);
+    if (ageH >= RUN_WARN_H) msgs.push(`Datenstand alt: Modelllauf vor ${Math.round(ageH)} h (${m.run}). Mit „Wetter“ neu laden und amtliches Briefing nutzen.`);
     const lastValid = Date.parse(m.run_iso) + m.steps_h[m.steps_h.length - 1] * 3600e3;
     if (lastValid < Date.now()) msgs.push('Alle Vorhersagezeitpunkte liegen in der Vergangenheit – Daten dringend aktualisieren.');
   }
@@ -6973,7 +7001,8 @@ function setActiveView(name) {
   requestAnimationFrame(() => {
     if (name === 'map' && state.map) state.map.invalidateSize();
     if (name === 'xs' && state.route) drawSection();
-    if (name === '3d' && view3d.THREE) { resize3d(); update3d(); }
+    if (name === '3d' && view3d.THREE) { resize3d(); update3d(); if (view3d.terrainTexOn) applyTerrainTexture(); }
+    checkNet();
   });
   // Läuft diese Seite in der LSVGZ-App eingebettet, bekommt deren eigene Karte/Cross-Section/
   // 3D-Sicht-Leiste unter dem X-Section-Reiter mit, welche Ansicht hier gerade aktiv ist.
@@ -6989,23 +7018,92 @@ function initViewTabs() {
 }
 
 /* ---------- Automatische Datenprüfung ---------- */
-// Prüft alle 10 min (und bei Rückkehr in den Tab), ob ein neuerer Lauf da ist; dann werden
-// Zeitleiste und Querschnitt ohne Neuladen aktualisiert.
+// Prüft alle 10 min (und bei Rückkehr in den Tab) nur das Alter der Daten. Geladen wird erst auf Wunsch.
 const DATA_CHECK_MS = 10 * 60e3;
-async function checkDataUpdate() {
+function checkDataUpdate() {
   updateStaleWarn();
-  if (!navigator.onLine || !state.manifest) return;
+  checkNet();
+}
+
+/* ---------- Online-Daten nur auf Wunsch ----------
+   Ohne „Wetter" arbeitet die App mit dem gespeicherten Stand. Fehlt danach etwas (neue Strecke, ältere Daten,
+   3D-Landkarte, Höhenmodell), fragt eine Leiste „Nachladen: Ja / Nein". Ins Netz gehen die Lader nur mit
+   net = true, und das übergeben nur loadOnline() und der Start nach „Wetter". Ausgenommen: die Hintergrundkarte. */
+const NET_OLD_MS = 30 * 60e3;
+const PACK_MB = 26, DEM_MB = 32, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/*.gz, höchstens 80 Kacheln zu 45 KB
+const netScope = () => (state.route ? state.tokens.join(' ') : '');
+const show3d = () => !document.getElementById('view3dSection').hidden;
+function netMissing() {
+  const n = state.net, list = [];
+  if (!navigator.onLine || n.busy) return null;
+  if (!state.manifest) list.push({ why: 'leer', key: 1, text: `Auf diesem Gerät sind noch keine Flugplätze und kein Wetter gespeichert. Jetzt nachladen? Rund ${PACK_MB} MB.` });
+  else {
+    if (n.on && state.route && !state.drawMode && n.scope !== netScope()) list.push({ why: 'route', key: netScope(), text: 'Neue Strecke. Aktuelle Daten dafür nachladen?' });
+    if (state.route && show3d() && view3d.terrainTexOn && view3d.terrainMesh && !view3d.terrainTex) list.push({ why: '3d', key: netScope(), text: `Landkarte für die 3D-Sicht nachladen? Höchstens ${TEX_MB} MB.` });
+    if (n.dem) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });
+    if (n.radar && state.radarOn) list.push({ why: 'radar', key: 1, text: 'Aktuelle Radarbilder nachladen?' });
+    const need = n.on && !state.route ? navNeed() : [];
+    if (need.length) list.push({ why: 'funk', key: need.join(), text: 'IFR-Wegpunkte für diesen Kartenausschnitt nachladen?' });
+    const age = Date.now() - n.at;
+    if (n.on && age > NET_OLD_MS) list.push({ why: 'alt', key: Math.floor(age / NET_OLD_MS), text: `Die Online-Daten sind ${Math.round(age / 60e3)} min alt. Neuen Stand nachladen? Bis ${PACK_MB} MB.` });
+  }
+  return list.find((x) => n.no[x.why] !== x.key) || null;
+}
+// Kurz warten, damit die Leiste nicht bei jedem Handgriff an der Route aufblitzt
+let netTimer = 0;
+function checkNet(delay = 1200) {
+  clearTimeout(netTimer);
+  netTimer = setTimeout(() => {
+    const m = netMissing();
+    state.net.ask = m;
+    document.getElementById('netBar').hidden = !m;
+    if (m) document.getElementById('netText').textContent = m.text;
+  }, delay);
+}
+// Ausdrücklich gebraucht: auch nach einem früheren „Nein" noch einmal fragen
+function askNet(why) { delete state.net.no[why]; checkNet(0); }
+function answerNet(yes) {
+  const m = state.net.ask;
+  document.getElementById('netBar').hidden = true;
+  if (!m) return;
+  if (yes) loadOnline(m.why);
+  else { state.net.no[m.why] = m.key; checkNet(); }
+}
+// Alles, was die aktuelle Strecke und Ansicht online braucht
+function loadExtras() {
+  const n = state.net;
+  n.on = true;
+  n.scope = netScope();
+  const jobs = [loadLiveClouds(true), loadNavaids(true)];
+  if (view3d.terrainTexOn && show3d()) { n.tex = netScope(); if (view3d.terrainMesh) jobs.push(applyTerrainTexture(true)); }
+  return Promise.allSettled(jobs);
+}
+async function loadOnline(why) {
+  const n = state.net;
+  n.busy = true;
+  setStatus('Lade Online-Daten …');
   try {
-    const entry = await refreshPack(false);
-    if (!entry || entry.manifest.generated === state.manifest.generated) return;
-    usePack(entry);
-    const gen = new Date(entry.manifest.generated).toLocaleString('de-DE');
-    const stamp = document.getElementById('dataStamp');
-    if (stamp) stamp.textContent = `Stand Lauf ${entry.manifest.run} · geladen ${new Date().toLocaleString('de-DE')}`;
-    setStatus(`Neuer Datenstand: Lauf ${entry.manifest.run} · erzeugt ${gen}`);
-    if (state.route) { drawRouteOnMap(); drawSection(); }
-    drawGafor();   // GAFOR-Einstufung mit dem neuen Datenstand neu berechnen, nicht erst bei der nächsten Routenänderung
-  } catch (e) { /* bei Fehlern bleibt der bisherige Stand */ }
+    if (why === 'dem') { n.dem = false; demPromise = null; await ensureDem(true); }
+    else if (why === 'radar') { n.radar = false; await setRadar(true); }
+    else if (why === '3d') { n.tex = netScope(); await applyTerrainTexture(true); }
+    else if (why === 'funk') await loadNavaids(true);
+    else {
+      if (why !== 'route') {
+        state.noFit = true;
+        try { if (!await loadData(true)) return; } finally { state.noFit = false; }
+        n.at = Date.now();
+        if (!state.route) showTokens(tokenize(el.route.value));
+        drawGafor();
+        if (state.radarOn) await setRadar(true);
+      }
+      await loadExtras();
+    }
+  } catch (e) {
+    setStatus(`Nachladen fehlgeschlagen: ${e.message}`, true);
+  } finally {
+    n.busy = false;
+    checkNet();
+  }
 }
 
 // Maschenweite des groben Wettergitters (km) aus dem Manifest – damit Texte zum tatsächlichen Paket passen
@@ -7024,13 +7122,13 @@ function updateGridRes() {
 }
 
 /* ---------- Start ---------- */
-async function loadData(force = false) {
+async function loadData(net = false, force = false) {
   try {
-    setStatus(force ? 'Aktualisiere Datenpaket …' : 'Lade Datenstand …');
-    const entry = await refreshPack(force);
+    setStatus(net ? 'Aktualisiere Datenpaket …' : 'Lade gespeicherten Datenstand …');
+    const entry = await refreshPack(net, force);
     // Höhenmodell erst bei Bedarf: ensureDem() bei Abstand von der Strecke oder Überblick
     await loadHiresCache();
-    await loadPlaces();
+    if (!state.places || !state.places.length) await loadPlaces();
     usePack(entry);
     updateGridRes();
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
@@ -7041,8 +7139,10 @@ async function loadData(force = false) {
     setStatus(`Datenstand: Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}${online}`);
     updateStaleWarn();
     if (state.route) { drawRouteOnMap(); drawSection(); }
+    return true;
   } catch (e) {
     setStatus(e.message, true);
+    return false;
   }
 }
 
@@ -7524,10 +7624,12 @@ function init() {
     localStorage.setItem('querschnitt.radarOn', state.radarOn ? '1' : '0');
     if (!state.radarOn) stopRadarPlay();
     setRadar();
+    state.net.radar = state.radarOn && !(radarState().obs || []).length;
+    askNet('radar');
   });
   document.getElementById('radarPlay').addEventListener('click', toggleRadarPlay);
   document.getElementById('radarSlider').addEventListener('input', (e) => { stopRadarPlay(); showRadarFrame(+e.target.value); });
-  // Radar aktuell halten: alle paar Minuten neue Frames holen, solange es an ist und nicht abspielt
+  // Zeitleiste des Radars nachführen; neue Bilder nur auf Wunsch (siehe netMissing)
   setInterval(() => { if (state.radarOn && !radarState().timer) setRadar(); }, RADAR_REFRESH_MS);
   setRadar();
   // Wetter-Ebene (Nebel, Niederschlag, Gewitter, Sicht): an oder aus, die Wahl wird gemerkt
@@ -7573,7 +7675,10 @@ function init() {
   el.gps.addEventListener('click', toggleGps);
   // „Daten“: die ganze Seite neu laden. Zwischenspeicher der App (Service Worker, Caches) werden geleert,
   // das Wetterpaket bleibt lokal erhalten und wird danach neu geprüft.
+  document.getElementById('netYes').addEventListener('click', () => answerNet(true));
+  document.getElementById('netNo').addEventListener('click', () => answerNet(false));
   el.refresh.addEventListener('click', async () => {
+    if (!navigator.onLine) { askChoice('Kein Internet. Es gilt weiter der gespeicherte Stand.', [], 'OK'); return; }
     setStatus('Seite wird komplett neu geladen …');
     try {
       if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
@@ -7593,7 +7698,7 @@ function init() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => drawSection());
   }).observe(el.chart);
-  window.addEventListener('online', () => { loadData(false); loadLiveClouds().catch(() => {}); });
+  window.addEventListener('online', checkDataUpdate);
   document.getElementById('playRain').addEventListener('click', toggleRainPlay);
   // Zeitstrahl am Querschnitt: Schieben wählt den Zeitpunkt, Abspielen animiert Querschnitt, Karte und 3D
   document.getElementById('timeSlider').addEventListener('input', (e) => { stopTimePlay(); setStep(+e.target.value); });
@@ -7608,7 +7713,7 @@ function init() {
   });
   setInterval(checkDataUpdate, DATA_CHECK_MS);
   // Zeit-Buttons mitführen: vergangene Stunden fallen weg, links bleibt die aktuellste Zeit
-  setInterval(() => { if (state.manifest) fillSteps(); updateStaleWarn(); loadLiveClouds().catch(() => {}); }, 5 * 60e3);
+  setInterval(() => { if (state.manifest) fillSteps(); updateStaleWarn(); }, 5 * 60e3);
   window.addEventListener('offline', updateStaleWarn);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkDataUpdate(); if (state.manifest) fillSteps(); } });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -7616,16 +7721,24 @@ function init() {
   }
   const forceData = new URLSearchParams(location.search).has('daten');
   if (forceData) history.replaceState(null, '', location.pathname);   // sonst fragt jedes Neuladen der Seite wieder
-  loadData(forceData)
-    .then(() => {
+  loadData(forceData, forceData)
+    .then((ok) => {
+      checkNet();
+      if (!ok) return;
       showTokens(tokenize(el.route.value));
+      state.net.radar = state.radarOn && !forceData;   // ohne Bilder nachfragen, sonst sähe es nach „kein Regen" aus
+      if (forceData) {   // Start nach „Wetter"
+        state.net.at = Date.now();
+        loadExtras();
+        setRadar(true);
+      }
       if (state.route) return;
       drawGafor();
       loadNavaids();
       setStatus('Neue Route: den Start auf der Karte antippen, dann das Ziel.');
     })
     // Beim Klick auf „Daten“: hochauflösendes Gelände für die aktuelle Strecke holen
-    .then(() => (forceData ? buildHires() : null))
+    .then(() => (forceData && state.manifest ? buildHires() : null))
     .catch((e) => setStatus(`Hochauflösendes Gelände: ${e.message}`, true));
 }
 
