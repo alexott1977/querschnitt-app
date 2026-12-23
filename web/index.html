@@ -185,6 +185,14 @@
     .helpbox li { margin: 3px 0; font-size: 13px; line-height: 1.45; }
     .helpbox .leg { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
     .helpbox .leg i { width: 26px; height: 13px; border-radius: 3px; flex: none; display: inline-block; }
+    .askbox { width: min(420px, calc(100vw - 32px)); padding: 18px; color: var(--text); background: #0f1830; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 50px rgba(0,0,0,.6); }
+    .askbox::backdrop { background: rgba(4,8,18,.6); }
+    .askbox p { margin: 0 0 14px; font-size: 15px; line-height: 1.45; }
+    .askbox .askbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .askbox button { flex: 1 1 140px; min-height: 48px; font-size: 15px; }
+    .askbox button small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
+    .askbox .askcancel { flex-basis: 100%; }
+    html.light .askbox { background: #fff; }
     .helpclose { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #9fb3d1; font-size: 24px; line-height: 1; cursor: pointer; padding: 2px 6px; }
     .helpclose:hover { color: #fff; }
     .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
@@ -619,6 +627,40 @@ window.addEventListener('error', (e) => {
 });
 window.addEventListener('unhandledrejection', (e) => setStatus(`Fehler: ${(e.reason && e.reason.message) || e.reason}`, true));
 
+// Abfrage mit eigenen Knöpfen. choices: [{ value, label, hint, primary }]; Ergebnis ist der gewählte value,
+// oder null bei Abbrechen, Esc und Tippen daneben.
+function askChoice(text, choices, cancelLabel) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'askbox';
+    const p = document.createElement('p');
+    p.textContent = text;
+    const row = document.createElement('div');
+    row.className = 'askbtns';
+    let answer = null;
+    const addBtn = (label, hint, value, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = label;
+      if (hint) { const h = document.createElement('small'); h.textContent = hint; b.appendChild(h); }
+      b.addEventListener('click', () => { answer = value; d.close(); });
+      row.appendChild(b);
+    };
+    for (const c of choices) addBtn(c.label, c.hint, c.value, c.primary ? 'primary' : '');
+    addBtn(cancelLabel || 'Abbrechen', '', null, 'askcancel');
+    d.append(p, row);
+    d.addEventListener('click', (e) => {
+      if (e.target !== d) return;
+      const r = d.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+    });
+    d.addEventListener('close', () => { d.remove(); resolve(answer); });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+}
+
 /* ---------- Speicher (IndexedDB) ---------- */
 let dbPromise = null;
 function openDb() {
@@ -637,6 +679,14 @@ async function kvGet(key) {
   return new Promise((resolve, reject) => {
     const r = db.transaction('kv').objectStore('kv').get(key);
     r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function kvKeys() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const r = db.transaction('kv').objectStore('kv').getAllKeys();
+    r.onsuccess = () => resolve(new Set(r.result));
     r.onerror = () => reject(r.error);
   });
 }
@@ -735,6 +785,7 @@ function terrainAt(lat, lon) {
 const HIRES_ZOOM = 14, HIRES_STEP_M = 25, HIRES_HALF_M = 15000, HIRES_TILE_PX = 512;
 // Speicherschlüssel je Kachel: mit Zoom, damit alte Kacheln anderer Stufen nicht gelesen werden
 function tileDbKey(key) { return `hires${HIRES_ZOOM}:${key}`; }
+const HIRES_TILE_MB = 0.11, HIRES_ASK_MB = 5; // gemessen auf EDMG–LIPB: im Mittel 110 KB je Kachel
 const HIRES_TILE_URL = 'https://tiles.mapterhorn.com';
 let HIRES = null; // {sig, nA, nX, data: Float32Array}, Zeile = Strecke (s), Spalte = Querversatz
 const hiresTileCache = new Map(); // Kachel-Schlüssel -> Höhen (Float32Array), begrenzt auf 40 Kacheln
@@ -826,6 +877,15 @@ async function buildHires() {
     }
   }
   const list = [...keys];
+  const stored = await kvKeys().catch(() => new Set());
+  const mb = list.filter((k) => !stored.has(tileDbKey(k))).length * HIRES_TILE_MB;
+  // Kacheln ohne Daten werden nie gespeichert; wegen weniger davon nicht bei jedem Neuladen fragen
+  if (mb >= HIRES_ASK_MB) {
+    const size = fmtInt(mb < 100 ? Math.round(mb) : Math.round(mb / 10) * 10);
+    const ok = await askChoice(`Hochauflösendes Gelände für diese Strecke laden? Das sind rund ${size} MB. Am besten im WLAN. Danach ist es gespeichert.`,
+      [{ value: 'laden', label: 'Laden', hint: `rund ${size} MB`, primary: true }], 'Nicht jetzt');
+    if (!ok) { setStatus('Hochauflösendes Gelände nicht geladen. Es gilt das normale Höhenmodell.'); return; }
+  }
   let next = 0, got = 0, missing = 0;
   setStatus(`Lade hochauflösendes Gelände: ${list.length} Kacheln …`);
   await Promise.all(Array.from({ length: 6 }, async () => {
@@ -2473,7 +2533,7 @@ function splitGafor(tokens) {
   if (at < 0) return { rest: tokens.slice(), seg: [], at: -1 };   // auch wenn die Strecke seither verändert wurde
   return { rest: [...tokens.slice(0, at), ...tokens.slice(at + seg.length)], seg, at };
 }
-function loadGaforRoute(r, append) {
+async function loadGaforRoute(r, append) {
   if (!r || !Array.isArray(r.coords) || r.coords.length < 2) return;
   const pts = r.coords, MAXN = 12;
   let chosen;
@@ -2496,9 +2556,15 @@ function loadGaforRoute(r, append) {
     const way = (from, to) => haversineKm(A.lat, A.lon, from[0], from[1]) + (Z ? haversineKm(to[0], to[1], Z.lat, Z.lon) : 0);
     if (way(q, p) < way(p, q)) toks.reverse();
   }
-  const prependAnswer = seg.length ? !window.confirm(
-    `Schon eine GAFOR-Route in der Strecke. „${r.name}“ dahinter anhängen (OK) oder davor voranstellen (Abbrechen)?`,
-  ) : false;
+  let where = null;
+  if (seg.length) {
+    where = await askChoice(`In der Strecke ist schon eine GAFOR-Route. Wo soll „${r.name}“ hin?`, [
+      { value: 'davor', label: 'Davor', hint: 'Richtung Start', primary: true },
+      { value: 'dahinter', label: 'Dahinter', hint: 'Richtung Ziel', primary: true },
+    ]);
+    if (!where) { setStatus('GAFOR-Route nicht eingefügt, die Strecke bleibt unverändert.'); return; }
+  }
+  const prependAnswer = where === 'davor';
   const newSeg = seg.length ? (prependAnswer ? toks.concat(seg) : seg.concat(toks)) : toks.slice();
   // Beim Zeichnen zählt die Reihenfolge der Tipps: direkt vor das Ziel. Sonst gleich nach dem Start.
   const pos = seg.length ? at : (state.drawMode && rest.length >= 2 ? rest.length - 1 : Math.min(1, rest.length));
@@ -2507,7 +2573,7 @@ function loadGaforRoute(r, append) {
   setTokens(out);
   state.gaforSegment = newSeg.slice();   // nach setTokens setzen, das sonst beim Neuaufbau zurückgesetzt wird
   setStatus(seg.length
-    ? `GAFOR-Route „${r.name}“ ${prependAnswer ? 'vorangestellt' : 'angehängt'} (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`
+    ? `GAFOR-Route „${r.name}“ ${prependAnswer ? 'davor' : 'dahinter'} eingefügt (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`
     : `GAFOR-Route „${r.name}“ ${rest.length >= 2 ? 'zwischen Start und Ziel eingefügt' : 'übernommen'} (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`);
 }
 
@@ -7220,6 +7286,7 @@ function init() {
     navigator.serviceWorker.register('sw.js').catch(() => { /* ohne Offline-Shell weiter nutzbar */ });
   }
   const forceData = new URLSearchParams(location.search).has('daten');
+  if (forceData) history.replaceState(null, '', location.pathname);   // sonst fragt jedes Neuladen der Seite wieder
   loadData(forceData)
     .then(() => runRoute())
     // Beim Klick auf „Daten“: hochauflösendes Gelände für die aktuelle Strecke holen
