@@ -488,7 +488,7 @@
     </div>
     <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
     <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
-    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
+    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die lila gestrichelte Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern."></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div id="status" role="status">Starte …</div>
@@ -2779,6 +2779,41 @@ function updateZoomInfo() {
   const v = viewNow();
   info.textContent = `Ausschnitt ${fmtNum(v.a * NM_PER_KM)}–${fmtNum(v.b * NM_PER_KM)} NM von ${fmtNum(state.route.length * NM_PER_KM)} NM`;
 }
+// Plan-Höhe lässt sich auch direkt im kleinen Höhenprofil der 3D-Sicht ziehen (gleiche lila
+// gestrichelte Linie wie im Querschnitt), ohne dafür zum Querschnitt wechseln zu müssen.
+let elevPlanRaf = 0;
+function initElevDrag() {
+  const c = document.getElementById('elev');
+  if (!c) return;
+  let dragging = false;
+  const nearPlan = (e) => {
+    const L = state.elevLayout;
+    if (!L || state.elevPlanY == null) return false;
+    const r = c.getBoundingClientRect();
+    return Math.abs((e.clientY - r.top) - state.elevPlanY) <= 14;
+  };
+  const setPlanFromY = (clientY) => {
+    const L = state.elevLayout;
+    if (!L || !L.H) return;
+    const r = c.getBoundingClientRect();
+    const y = clientY - r.top;
+    const m = (1 - (y - L.padT) / L.H) * topRealM();
+    const ft = clamp(Math.round((m * FT_PER_M) / 100) * 100, 0, Math.round(topRealM() * FT_PER_M));
+    el.alt.value = String(ft);
+    localStorage.setItem('querschnitt.alt', el.alt.value);
+    if (!elevPlanRaf) elevPlanRaf = requestAnimationFrame(() => { elevPlanRaf = 0; drawSection(); if (view3d.THREE) update3d(); });
+  };
+  c.addEventListener('pointerdown', (e) => {
+    if (!state.route || !nearPlan(e)) return;
+    dragging = true;
+    c.style.touchAction = 'none';   // nur während des Ziehens: sonst bleibt die Seite normal scrollbar
+    c.setPointerCapture(e.pointerId);
+  });
+  c.addEventListener('pointermove', (e) => { if (dragging) setPlanFromY(e.clientY); });
+  const end = () => { dragging = false; c.style.touchAction = ''; };
+  c.addEventListener('pointerup', end);
+  c.addEventListener('pointercancel', end);
+}
 function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
@@ -3642,6 +3677,8 @@ function drawElev(s) {
   const W = w - padL - padR, H = h - padT - padB;
   const X = (x) => padL + (x / total) * W;
   const Y = (m) => padT + H - (m / topRealM()) * H;
+  // Für das Ziehen der Plan-Höhe direkt in diesem Profil (siehe initElevDrag)
+  state.elevLayout = { padL, padT, H, W, w, h };
   // Ab hier nur innerhalb des Profils zeichnen (Gelände über der Obergrenze läuft oben aus dem Bild)
   ctx.save();
   ctx.beginPath();
@@ -3687,6 +3724,7 @@ function drawElev(s) {
   ctx.lineTo(padL + W, Y(planM));
   ctx.stroke();
   ctx.setLineDash([]);
+  state.elevPlanY = Y(planM);
   // Städte und Flugplätze am Profil: Name über dem Gelände, Überlappungen entfallen
   ctx.save();
   ctx.font = '600 10px system-ui, sans-serif';
@@ -6879,6 +6917,7 @@ function init() {
   }
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); if (view3d.THREE) update3d(); });
   initZoom();
+  initElevDrag();
   // Lufträume: standardmäßig an; Schalter merkt sich die Wahl
   state.asOn = localStorage.getItem('querschnitt.asOn') !== '0';
   const asCb = document.getElementById('asOn');
