@@ -209,14 +209,32 @@
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
     .asinfo { font-size: 13px; line-height: 1.5; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
-    .secpop { position: fixed; z-index: 9999; max-width: 310px; font-size: 13px; line-height: 1.45; color: var(--fg); background: rgba(16,24,46,.97); border: 1px solid var(--line); border-radius: 12px; padding: 10px 30px 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-    .secpop h5 { margin: 0 0 4px; font-size: 13px; }
-    .secpop .row { margin: 1px 0; }
-    .secpop .sub { color: #8aa0c0; margin: 7px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-    .secpop .asitem { margin: 2px 0; padding-left: 16px; position: relative; }
-    .secpop .asitem i { position: absolute; left: 0; top: 4px; width: 10px; height: 10px; border-radius: 3px; }
-    .secpop .pclose { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #8aa0c0; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
-    .secpop .pclose:hover { color: #fff; }
+    .secpop { --pbg: #10182e; --pmut: #a9b8d6; position: fixed; z-index: 9999; box-sizing: border-box; width: min(370px, calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; font-size: 13.5px; line-height: 1.4; color: #e7eefb; background: var(--pbg); border: 1px solid #3f5590; border-radius: 12px; padding: 0 12px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+    html.light .secpop { --pbg: #ffffff; --pmut: #4f6287; color: #13213d; border-color: #6f8fd0; }
+    .secpop h5 { position: sticky; top: 0; z-index: 1; margin: 0 -12px; padding: 9px 46px 7px 12px; font-size: 14px; background: var(--pbg); }
+    .secpop .row { display: block; margin: 2px 0; }
+    .secpop .sub { color: var(--pmut); margin: 9px 0 2px; font-size: 12px; font-weight: 700; }
+    .secpop .sum { margin: 2px 0 4px; padding: 6px 9px; border-radius: 8px; font-weight: 700; color: #fff; background: #2e7d32; }
+    .secpop .sum.l1 { color: #1a1200; background: #ffb300; }
+    .secpop .sum.l2 { background: #c62828; }
+    .secpop .dng, .secpop .asitem { position: relative; margin: 3px 0; padding-left: 19px; }
+    .secpop .dng i { position: absolute; left: 1px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: #43a047; }
+    .secpop .dng.l1 i { background: #ffb300; border-radius: 2px; }
+    .secpop .dng.l2 i { background: #e53935; border-radius: 2px; transform: rotate(45deg); }
+    .secpop .asitem i { position: absolute; left: 1px; top: 4px; width: 11px; height: 11px; border-radius: 3px; }
+    .secpop .asitem em { font-style: normal; font-weight: 700; }
+    .secpop .small, .secpop details { color: var(--pmut); font-size: 12px; }
+    .secpop details p { margin: 2px 0 4px; overflow-wrap: anywhere; }
+    .secpop .pbtn { min-height: 44px; margin-top: 4px; }
+    .secpop .pclose { position: absolute; top: 0; right: 2px; background: none; border: 0; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; min-width: 44px; min-height: 40px; }
+    body:not([data-view="map"]) .routeedit { display: none; }
+    .routeline { margin: 4px 4px 2px; font-size: 13px; color: var(--muted); }
+    .routeline b { color: var(--text); }
+    body[data-view="map"] .routeline, body.noroute .routeline { display: none; }
+    details.hint > summary { cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 700; color: var(--muted); }
+    details.hint > p { margin: 0 0 8px; }
+    details.hint > p[data-for] { display: none; }
+    body[data-view="map"] details.hint > p[data-for="map"], body[data-view="xs"] details.hint > p[data-for="xs"], body[data-view="3d"] details.hint > p[data-for="3d"] { display: block; }
     .laygroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
     .laygroup-h { flex-basis: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 2px; }
     .helpov { position: fixed; inset: 0; z-index: 10000; background: rgba(4,8,18,.6); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; }
@@ -376,7 +394,7 @@
     <ul>
       <li><b>Zoomen:</b> Mausrad oder zwei Finger – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Doppeltippen setzt zurück.</li>
       <li><b>Kurz antippen:</b> markiert die Stelle – als Punkt auf der Karte und (ohne laufende Synthetic Vision) auch in der 3D-Ansicht. Läuft die Synthetic Vision gerade mit GPS, bleibt deren Live-Anzeige unberührt; es erscheint nur der Punkt auf der Karte.</li>
-      <li><b>1 Sekunde drücken:</b> Popup mit Wetter (Sicht, Wolken, Niederschlag) und Lufträumen genau an dieser Stelle.</li>
+      <li><b>1 Sekunde drücken:</b> Fenster mit Gefahren, Wetter auf deiner Flughöhe, Lufträumen und Warnungen an dieser Stelle.</li>
       <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
       <li><b>Wetter-Symbole in der Säule:</b> ☔ Regen, ❄ Schnee, ⚡ Gewitter – zusätzlich zur Schraffur/den Punkten, auf einen Blick erkennbar.</li>
     </ul>
@@ -414,14 +432,15 @@
       <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
     </div>
   </div>
-  <div class="row">
+  <div class="row routeedit">
     <input id="route" type="text" placeholder="Start und Ziel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
     <button id="go" class="primary" type="button">Route</button>
     <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
     <input id="wpIn" class="wide" type="text" placeholder="Flugplatz suchen (Name/ICAO) oder 47.52N,11.20E" autocomplete="off" aria-label="Flugplatz suchen oder Wegpunkt hinzufügen" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="apSuggest">
   </div>
-  <div id="apSuggest" class="apsug" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
-  <div class="chips" id="chips"></div>
+  <div id="apSuggest" class="apsug routeedit" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
+  <div class="chips routeedit" id="chips"></div>
+  <p class="routeline" id="routeLine"></p>
 </header>
 
 <div class="viewtabs" id="viewTabs" role="group" aria-label="Ansicht">
@@ -515,7 +534,6 @@
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <button id="fsChart" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button>
     <div id="asInfo" class="asinfo" hidden></div>
-    <p class="elevinfo">Tipp: 1 Sekunde auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
@@ -540,14 +558,19 @@
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
     <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die lila gestrichelte Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern."></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="legs" id="legs" hidden></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
-  <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Live-Bewölkung (tief/mittel/hoch): ICON-D2 über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  <details class="hint">
+    <summary>Hinweis</summary>
+    <p data-for="map">Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.</p>
+    <p data-for="xs">1 Sekunde auf eine Stelle im Querschnitt drücken: Gefahren (Gewitter, Vereisung, Niederschlag, Windscherung, Wolken, Sicht), Wetter auf deiner Flughöhe, Lufträume und amtliche Warnungen. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo. Die Route änderst du unter „Karte“.</p>
+    <p data-for="3d">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Live-Bewölkung (tief/mittel/hoch): ICON-D2 über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+  </details>
 </main>
 
 <script src="vendor/leaflet/leaflet.js"></script>
@@ -1600,7 +1623,7 @@ function renderLegs() {
       const alts = alternatesAlong(r);
       return `<div class="legsug"><b>Ausweichplätze (≤ 15 km zur Strecke):</b> ${alts.length ? alts.slice(0, 12).map((a) => `${escHtml(a.code)} bei ${fmtNum(a.s * NM_PER_KM, 0)} NM`).join(' · ') : 'keine'}</div>`;
     })()
-    + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt das Wetter an dieser Stelle.</div>'
+    + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt Gefahren, Wetter und Lufträume an dieser Stelle.</div>'
     + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="msfsBtn">MSFS 2024 exportieren (.pln)</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button>';
   box.hidden = false;
   const sb = box.querySelector('#sugBtn');
@@ -1849,6 +1872,7 @@ function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
 }
 function renderChips() {
   el.chips.innerHTML = '';
+  document.getElementById('routeLine').innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> · Route ändern: unter „Karte“` : '';
   legsSoon();
   const list = state.route ? state.route.waypoints : state.tokens.map((t) => ({ code: tokenName(t), s: 0 }));
   list.forEach((wp, k) => {
@@ -3287,11 +3311,145 @@ function showAirspaceInfo(b) {
   box.hidden = false;
 }
 
-// Info-Popup beim 1-Sekunden-Druck auf den Querschnitt: Wetter (Sicht, Wolken, Niederschlag) und Lufträume an der Stelle
+// Fenster beim 1-Sekunden-Druck auf den Querschnitt: Gefahren, Wetter auf Flughöhe, Lufträume und amtliche Warnungen
+const SHEAR_KT1000 = KT_PER_MS * 0.3048;   // m/s je km → kt je 1.000 ft
+const ICE_TXT = ['keine', 'leicht', 'mäßig', 'stark', 'gefrierender Regen / große Tropfen (SLD)'];
+const ft100 = (m) => `${fmtInt(Math.round(m * FT_PER_M / 100) * 100)} ft`;
+// Modellwerte in Spalte j auf Höhe z (m MSL); null unter dem Gelände oder außerhalb des Höhenbereichs
+function wxPoint(sd, j, z) {
+  const i = Math.round(z / ALT_STEP_M);
+  if (!(z >= sd.terrain[j]) || i < 0 || i >= ROWS) return null;
+  const k = i * sd.N + j, hg = getHg(sd);
+  const at = (a) => (Number.isFinite(a[k]) ? a[k] : a[k + sd.N]);   // knapp über Grund: nächste Zeile darüber
+  const U = at(hg.U), V = at(hg.V), T = at(hg.T);
+  if (!Number.isFinite(U) || !Number.isFinite(V) || !Number.isFinite(T)) return null;
+  const th = toRad(state.route.samples[j].track);
+  const hang = valuesFor('hang', sd)[k], lift = valuesFor('lift', sd)[k];
+  const ice = valuesFor('icing', sd)[k] || 0, tc = T - 273.15;
+  const cloud = Math.max(0, ...cloudEnvelopes(sd, j).filter((e) => e.cov >= 0.1 && z >= e.base && z <= e.top).map((e) => e.cov));
+  return {
+    kt: Math.hypot(U, V) * KT_PER_MS, dir: (Math.atan2(-U, -V) * 180 / Math.PI + 360) % 360,
+    comp: (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS, tc, rh: at(hg.RH), cloud, ice,
+    frost: !ice && cloud > 0 && tc <= 0 && tc >= -20,   // Wolken bei 0 bis −20 °C: Vereisung möglich, auch wenn die Modellfeuchte knapp nicht reicht
+    shear: valuesFor('shear', sd)[k] * SHEAR_KT1000,
+    up: Number.isFinite(hang) ? hang : lift,
+  };
+}
+const degC = (t) => `${fmtInt(Math.round(t) + 0)} °C`;   // + 0: sonst „-0 °C“
+const windTxt = (p) => `${String(Math.round(p.dir / 10) * 10 || 360).padStart(3, '0')}°/${fmtInt(p.kt)} kt`;
+// Gefahren an der Stelle j für die Höhe z: lv 0 unauffällig, 1 Vorsicht, 2 gefährlich.
+// Grenzen: Sicht 1,5/5 km und 1.000 ft Abstand zu Wolken wie VFR-Minima (SERA.5001); Scherung ab 5 kt je 1.000 ft:
+// Turbulenz wahrscheinlich (FAA AC 00-30C, dort für Klarluft); Wind ab 30 kt in der Höhe: FAA AIM, Gebirgsflug.
+function dangersAt(sd, j, z, p, validMs) {
+  const out = [], add = (lv, name, text) => out.push({ lv, name, text });
+  const sm = state.route.samples, code = sd.wx ? sd.wx.code[j] : NaN, kind = wxKind(code);
+  const agl = (z - sd.terrain[j]) * FT_PER_M;
+  add(agl < 500 ? 2 : agl < 1000 ? 1 : 0, 'Gelände', agl < 0 ? `Flughöhe liegt ${fmtInt(-agl)} ft unter dem Gelände` : `${fmtInt(agl)} ft über Grund`);
+  if (sd.wx) {
+    let near = Infinity;
+    for (let k = 0; k < sd.N; k++) if (wxKind(sd.wx.code[k]) === 'gewitter') near = Math.min(near, Math.abs(sm[k].s - sm[j].s) * NM_PER_KM);
+    add(near < 1 ? 2 : near <= 20 ? 1 : 0, 'Gewitter', near < 1 ? 'ja, an dieser Stelle' : near <= 20 ? `${fmtInt(near)} NM entfernt auf der Strecke` : 'keines');
+  }
+  const env = cloudEnvelopes(sd, j).filter((e) => e.cov >= 0.1), inC = env.filter((e) => z >= e.base && z <= e.top);
+  // Vereisung: auf Flughöhe und die Zone darüber/darunter
+  const ice = valuesFor('icing', sd);
+  let lo = -1, hi = -1, worst = 0;
+  for (let i = 0; i < ROWS; i++) { const v = ice[i * sd.N + j]; if (v > 0) { if (lo < 0) lo = i; hi = i; worst = Math.max(worst, v); } }
+  const zone = lo < 0 ? '' : `${ft100(lo * ALT_STEP_M)} bis ${ft100(hi * ALT_STEP_M)}`;
+  const here = p ? p.ice : 0, frost = p && p.frost, close = lo >= 0 && z > lo * ALT_STEP_M - 305 && z < hi * ALT_STEP_M + 305;
+  add(here >= ICE_MOD ? 2 : here || frost || close ? 1 : 0, 'Vereisung',
+    frost ? `möglich, Wolken bei ${degC(p.tc)}${zone ? ` (Zone ${zone}, bis ${ICE_TXT[worst]})` : ''}` : here ? `${ICE_TXT[here]} auf Flughöhe (Zone ${zone})` : zone ? `keine auf Flughöhe, aber ${zone} (bis ${ICE_TXT[worst]})` : 'keine');
+  // Niederschlag
+  const rr = sd.rain ? sd.rain[j] : NaN, wet = Number.isFinite(rr) && rr > 0.05;
+  if (sd.wx || sd.rain) {
+    const fz = isFreezingPrecip(code), pk = ['regen', 'schnee', 'hagel'].includes(kind) ? WX_LABEL[kind] : kind === 'gewitter' ? 'Schauer' : '';
+    const amount = wet ? `${fmtNum(rr, 1)} mm/h` : '';
+    add(fz || kind === 'hagel' ? 2 : pk || wet ? 1 : 0, 'Niederschlag', fz ? `gefrierender Regen ${amount}` : pk ? `${pk} ${amount}` : wet ? amount : 'keiner');
+  }
+  if (sd.wx) {
+    const vis = sd.wx.vis[j], fog = kind === 'nebel' || kind === 'dunst' ? ` (${WX_LABEL[kind]})` : '';
+    add(vis < 1500 ? 2 : vis < 5000 ? 1 : 0, 'Sicht am Boden', `${vis >= VIS_CAP_M ? 'über 10 km' : `etwa ${fmtNum(vis / 1000, 1)} km`}${fog}, geschätzt`);
+  }
+  // Wolken auf Flughöhe
+  const cov = Math.max(0, ...inC.map((e) => e.cov)), nearC = env.some((e) => e.cov >= 0.3 && z > e.base - 305 && z < e.top + 305);
+  const bt = env.length ? `${ft100(Math.min(...env.map((e) => e.base)))}` : '';
+  add(cov >= 0.5 ? 2 : cov > 0 || nearC ? 1 : 0, 'Wolken',
+    cov > 0 ? `Flughöhe in der Wolkenschicht, ${fmtInt(cov * 100)} % bedeckt (Untergrenze ${bt})`
+      : nearC ? `weniger als 1.000 ft Abstand zur Wolkenschicht (Untergrenze ${bt})` : bt ? `Flughöhe frei (Untergrenze ${bt})` : 'keine');
+  if (p) {
+    if (Number.isFinite(p.shear)) add(p.shear >= 5 ? 1 : 0, 'Windscherung', `${fmtNum(p.shear, 1)} kt je 1.000 ft${p.shear >= 5 ? ', Turbulenz wahrscheinlich' : ''}`);
+    else add(1, 'Windscherung', 'so nah am Gelände im Modell nicht berechenbar');
+    if (p.kt >= 30) add(1, 'Starker Wind', `${windTxt(p)}, im Gebirge Turbulenz und Leewellen möglich`);
+    const fo = foehnFlags(sd)[j];
+    if (Number.isFinite(p.up) || fo) {
+      const v = Number.isFinite(p.up) ? `${p.up < 0 ? 'Abwind' : 'Aufwind'} ${fmtNum(Math.abs(p.up), 1)} m/s (${fmtInt(Math.abs(p.up) * 196.85)} ft/min)` : '';
+      add(fo || Math.abs(p.up) >= 2 ? 1 : 0, 'Auf- und Abwinde', Math.abs(p.up) < 0.2 && !fo ? 'kaum' : [v, fo ? 'Föhn-Verdacht' : ''].filter(Boolean).join(', '));
+    }
+  }
+  const sun = sunEvents(new Date(validMs), sm[j].lat, sm[j].lon).civil;
+  if (sun && sun.rise && (validMs < +sun.rise || validMs > +sun.set)) add(1, 'Dunkelheit', 'zu dieser Zeit ist es Nacht');
+  return out.sort((a, b) => b.lv - a.lv);
+}
+// Lufträume an der Stelle j: zuerst die auf Flughöhe, dann nach Abstand
+function airspacesAt(sd, j, z) {
+  const seen = new Set(), list = [];
+  for (const { a, idx } of asRouteHits()) {
+    if (!idx.includes(j)) continue;
+    const g = sd.terrain[j], lo = a.lo.agl ? g + a.lo.m : a.lo.m, hi = a.hi.agl ? g + a.hi.m : a.hi.m;
+    const key = `${a.name}|${fmtAsLimit(a.loRaw)}|${fmtAsLimit(a.hiRaw)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({ a, d: z < lo ? lo - z : z > hi ? hi - z : 0 });
+  }
+  return list.sort((x, y) => Math.abs(x.d) - Math.abs(y.d));
+}
+// SIGMET und DWD-Warnungen für die Route; geladen mit „Wetter laden" oder auf Knopfdruck im Fenster
+async function loadWarnings() {
+  const route = state.route;
+  if (!route) return;
+  const [sig, dwd] = await Promise.all([loadSigmets(true), loadDwdWarnings()]);
+  if (state.route === route) state.warn = { route, sig, dwd };
+}
+// „VALID 231700/232000" (Tag, Stunde, Minute in UTC) → Beginn und Ende in ms, bezogen auf den Zeitpunkt ref
+function sigmetTimes(raw, ref) {
+  const m = /VALID (\d{2})(\d{2})(\d{2})\/(\d{2})(\d{2})(\d{2})/.exec(raw || '');
+  if (!m) return null;
+  const r = new Date(ref);
+  const t = (d, h, mi) => [-1, 0, 1].map((o) => Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + o, +d, +h, +mi))
+    .reduce((x, y) => (Math.abs(y - ref) < Math.abs(x - ref) ? y : x));
+  return [t(m[1], m[2], m[3]), t(m[4], m[5], m[6])];
+}
+function warningsHtml(s, validMs) {
+  const w = state.warn;
+  if (!w || w.route !== state.route) return null;
+  const hm2 = (t) => new Date(t).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const out = [];
+  const pt = (w.dwd.points || []).reduce((b, p) => (!b || Math.abs(p.s - s) < Math.abs(b.s - s) ? p : b), null);
+  if (w.dwd.offline || w.dwd.error || !pt || pt.state === 'fehler') out.push('<div class="row">DWD-Warnungen: nicht erreichbar</div>');
+  else if (pt.state === 'ausland') out.push('<div class="row">DWD-Warnungen: gibt es nur für Deutschland</div>');
+  else {
+    const list = w.dwd.warnings.filter((x) => x.ss.has(pt.s) && !(Date.parse(x.expires) < validMs));
+    for (const x of list) {
+      const later = Date.parse(x.onset) > validMs;
+      out.push(`<div class="dng l${later || x.sev === 'minor' ? 1 : 2}"><i></i><b>${escHtml(x.event || 'Warnung')}</b> (DWD) ${later ? `ab ${hm2(x.onset)}` : 'gilt zu dieser Zeit'}, bis ${hm2(x.expires)}</div>`);
+    }
+    if (!list.length) out.push('<div class="row">DWD-Warnungen: keine</div>');
+  }
+  if (!w.sig || !Array.isArray(w.sig.sigmets) || w.sig.error) out.push('<div class="row">SIGMET: nicht verfügbar</div>');
+  else {
+    const list = w.sig.sigmets.map((x) => ({ x, t: sigmetTimes(x.raw, validMs) })).filter(({ t }) => !t || t[1] >= validMs);
+    if (list.length) {
+      out.push(`<details><summary>${list.length} SIGMET in Mitteleuropa: ${escHtml([...new Set(list.map(({ x }) => `${x.hazard || 'SIGMET'} (${x.fir || '?'})`))].join(', '))}</summary>`
+        + list.map(({ x }) => `<p>${escHtml(x.raw || '')}</p>`).join('') + '</details><div class="small">Ob deine Strecke betroffen ist, steht im SIGMET-Text.</div>');
+    } else out.push('<div class="row">SIGMET: keine für diese Zeit</div>');
+    out.push(`<div class="small">SIGMET-Stand ${escHtml(w.sig.fetched || '?')}</div>`);
+  }
+  return out.join('');
+}
 let secPopEl = null;
 function hideSectionPop() {
   if (secPopEl) { secPopEl.remove(); secPopEl = null; }
-  if (secPopEl === null && hideSectionPop._doc) { document.removeEventListener('pointerdown', hideSectionPop._doc, true); hideSectionPop._doc = null; }
+  if (hideSectionPop._doc) { document.removeEventListener('pointerdown', hideSectionPop._doc, true); hideSectionPop._doc = null; }
 }
 function showSectionInfo(px, py, clientX, clientY) {
   hideSectionPop();
@@ -3303,78 +3461,69 @@ function showSectionInfo(px, py, clientX, clientY) {
   let j = 0, best = Infinity;
   samples.forEach((p, k) => { const d = Math.abs(p.s - s); if (d < best) { best = d; j = k; } });
   const sd = stepData(state.stepIdx);
-  const terr = sd.terrain[j];
+  const planFt = Number(el.alt.value), z = planFt > 0 ? planFt / FT_PER_M : mClick;
+  const validMs = Date.parse(state.manifest.run_iso) + sd.step * 3600e3;
+  const p = wxPoint(sd, j, z), dng = dangersAt(sd, j, z, p, validMs);
   const box = document.createElement('div');
   box.className = 'secpop';
-  const h = document.createElement('h5');
-  h.textContent = `Bei ${fmtNum(s * NM_PER_KM, 1)} NM · ${flLabel(mClick * FT_PER_M)} (${fmtInt(mClick * FT_PER_M)} ft)`;
-  box.appendChild(h);
-  const row = (html) => { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = html; box.appendChild(d); };
-  const sub = (t) => { const d = document.createElement('div'); d.className = 'sub'; d.textContent = t; box.appendChild(d); };
-  row(mClick > terr
-    ? `Gelände ${fmtInt(terr * FT_PER_M)} ft · ${fmtInt((mClick - terr) * FT_PER_M)} ft über Grund`
-    : `Gelände ${fmtInt(terr * FT_PER_M)} ft · <span style="color:#ff5252">unter dem Gelände</span>`);
-  // Wetter an der Stelle
-  sub('Wetter an dieser Stelle (Modell, Schätzung)');
-  if (sd.wx) {
-    const vis = sd.wx.vis[j], vc = visColor(vis);
-    const visTxt = vis >= VIS_CAP_M ? 'über 10 km' : `${fmtNum(vis / 1000, 1)} km`;
-    row(`Sicht: <b style="color:${vc || '#d9f5d0'}">${visTxt}</b>`);
-    const k = wxKind(sd.wx.code[j]);
-    row(`Erscheinung: ${k ? WX_LABEL[k] : 'kein Niederschlag/Nebel'}`);
-  }
-  if (sd.rain) {
-    const rr = sd.rain[j];
-    row(`Niederschlag: ${Number.isFinite(rr) && rr > 0.05 ? `${fmtNum(rr, 1)} mm/h` : 'keiner'}`);
-  }
-  if (sd.layers) {
-    const f = (x) => (Number.isFinite(x) ? `${Math.round(x)} %` : 'k. A.');
-    const lv = (sd.cloudSrc && sd.cloudSrc.live) ? ' · ICON-D2 live' : '';
-    row(`Bewölkung — tief ${f(sd.layers.low && sd.layers.low[j])} · mittel ${f(sd.layers.mid && sd.layers.mid[j])} · hoch ${f(sd.layers.high && sd.layers.high[j])}${lv}`);
-  }
-  if (sd.soar && sd.soar.base && Number.isFinite(sd.soar.base[j]) && sd.soar.base[j] > 0) {
-    const topTxt = (sd.soar.top && Number.isFinite(sd.soar.top[j]) && sd.soar.top[j] > 0) ? ` · Obergrenze ~${fmtInt(sd.soar.top[j] * FT_PER_M)} ft` : '';
-    row(`Wolkenbasis ~${fmtInt(sd.soar.base[j] * FT_PER_M)} ft${topTxt}`);
-  }
-  if (sd.zero && Number.isFinite(sd.zero[j])) row(`0-Grad-Grenze ~${fmtInt(sd.zero[j] * FT_PER_M)} ft`);
-  // Lufträume an dieser Stelle (Treffer gegen die gezeichneten Bänder)
-  sub('Lufträume an dieser Stelle');
-  const seen = new Set(), hits = (state.asBands || []).filter((b) => pointInRing(px, py, b.poly));
-  if (!hits.length) {
-    row('keiner an dieser Stelle');
-  } else {
-    hits.forEach((b) => {
-      const a = b.a;
-      if (seen.has(a.name)) return;
-      seen.add(a.name);
-      const col = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
-      const d = document.createElement('div'); d.className = 'asitem';
-      const ic = document.createElement('i'); ic.style.background = `rgb(${col.join(',')})`;
-      const nm = document.createElement('b'); nm.textContent = a.name;
-      const cls = a.cls === 7 ? 'gesperrt/beschränkt' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
-      const meta = document.createElement('div');
-      meta.textContent = `${cls} · ${fmtAsLimit(a.loRaw)}–${fmtAsLimit(a.hiRaw)}${a.freq ? ` · ${a.freq} MHz` : ''}`;
-      d.append(ic, nm, meta);
-      box.appendChild(d);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Wetter und Lufträume an dieser Stelle');
+  const time = new Date(validMs).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const max = dng[0].lv, n = dng.filter((d) => d.lv).length;
+  const pct = (a) => (a && Number.isFinite(a[j]) ? `${Math.round(a[j])} %` : 'k. A.');
+  const zero = sd.zero && Number.isFinite(sd.zero[j]) ? sd.zero[j] : freezingLevelM(sd, j);
+  const short = (q) => `Wind ${windTxt(q)} · ${degC(q.tc)} · ${q.cloud ? 'in Wolken · ' : ''}Vereisung ${q.frost ? 'möglich' : ICE_TXT[q.ice]}${Number.isFinite(q.shear) ? ` · Scherung ${fmtNum(q.shear, 1)} kt je 1.000 ft` : ''}`;
+  const click = Math.abs(mClick - z) * FT_PER_M >= 500 ? wxPoint(sd, j, mClick) : null;
+  box.innerHTML = `<h5>${escHtml(time)}${Math.abs(validMs - Date.now()) <= 30 * 60e3 ? ' (jetzt)' : ''} · bei ${fmtNum(s * NM_PER_KM, 1)} NM · Flughöhe ${fmtInt(z * FT_PER_M)} ft<button class="pclose" type="button" aria-label="Schließen">×</button></h5>`
+    + `<div class="sum l${max}">${max === 2 ? '⚠ Gefahr auf dieser Höhe' : max ? `Vorsicht: ${n} ${n === 1 ? 'Punkt' : 'Punkte'}` : 'Im Modell nichts Auffälliges'}</div>`
+    + dng.map((d) => `<div class="dng l${d.lv}"><i></i><b>${d.name}:</b> ${d.text}</div>`).join('')
+    + '<div class="sub">Wetter auf Flughöhe</div>'
+    + (p ? `<div class="row">Wind ${windTxt(p)} (${p.comp >= 0 ? 'Rückenwind' : 'Gegenwind'} ${fmtInt(Math.abs(p.comp))} kt)</div><div class="row">Temperatur ${degC(p.tc)} · Luftfeuchte ${fmtInt(p.rh)} %</div>`
+      : '<div class="row">Für diese Höhe gibt es hier keine Modellwerte.</div>')
+    + (Number.isFinite(zero) ? `<div class="row">0-Grad-Grenze ${ft100(zero)}</div>` : '')
+    + (sd.layers ? `<div class="row">Bewölkung tief ${pct(sd.layers.low)} · mittel ${pct(sd.layers.mid)} · hoch ${pct(sd.layers.high)}</div>` : '')
+    + (click ? `<div class="sub">Dort, wo du gedrückt hast: ${ft100(mClick)}</div><div class="row">${short(click)}</div>` : '')
+    + '<div class="sub">Lufträume an dieser Stelle</div><div class="aslist">Wird geladen …</div>'
+    + '<div class="sub">Amtliche Warnungen</div><div class="warns"></div>'
+    + '<div class="small" style="margin-top:8px">Modellwerte und Schätzungen, nur zur Vorplanung. Maßgeblich sind DWD, AIP und NOTAM.</div>';
+  box.querySelector('.pclose').addEventListener('click', hideSectionPop);
+  const place = () => {
+    const bw = box.offsetWidth, bh = box.offsetHeight;
+    let left = clientX + 12, top = clientY + 12;
+    if (left + bw > window.innerWidth - 8) left = clientX - bw - 12;
+    if (top + bh > window.innerHeight - 8) top = window.innerHeight - bh - 8;
+    box.style.left = `${clamp(left, 8, Math.max(8, window.innerWidth - bw - 8))}px`;
+    box.style.top = `${Math.max(8, top)}px`;
+  };
+  const fillAs = () => {
+    const list = airspacesAt(sd, j, z), show = list.slice(0, 8);
+    box.querySelector('.aslist').innerHTML = show.map(({ a, d }) => {
+      const cls = a.cls === 7 ? 'gesperrt/beschränkt' : a.cls === 8 ? 'ohne ICAO-Klasse' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
+      const where = d === 0 ? '<em>⚠ auf Flughöhe</em>' : `${fmtInt(Math.abs(d) * FT_PER_M)} ft ${d > 0 ? 'über' : 'unter'} dir`;
+      return `<div class="asitem"><i style="background:rgb(${(AS_CLASS_COL[a.cls] || AS_DEFAULT_COL).join(',')})"></i><b>${escHtml(a.name)}</b> ${where}<div>${escHtml(cls)} · ${escHtml(fmtAsLimit(a.loRaw))} bis ${escHtml(fmtAsLimit(a.hiRaw))}${a.freq ? ` · ${escHtml(String(a.freq))} MHz` : ''}</div></div>`;
+    }).join('') + (list.length > show.length ? `<div class="small">und ${list.length - show.length} weitere, weiter entfernt in der Höhe</div>` : '') || '<div class="row">keine</div>';
+  };
+  const fillWarn = () => {
+    const w = box.querySelector('.warns'), html = warningsHtml(s, validMs);
+    if (html !== null) { w.innerHTML = html; return; }
+    w.innerHTML = '<button type="button" class="pbtn">DWD-Warnungen und SIGMET laden</button>';
+    w.firstChild.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Lädt …';
+      await loadWarnings();
+      if (secPopEl === box) { fillWarn(); place(); }
     });
-  }
-  const note = document.createElement('div');
-  note.className = 'row'; note.style.cssText = 'margin-top:7px;color:#8aa0c0;font-size:11px';
-  note.textContent = 'Nur zur Vorplanung – offizielle Quellen (DWD/AIP/NOTAM) maßgeblich.';
-  box.appendChild(note);
-  const cl = document.createElement('button');
-  cl.className = 'pclose'; cl.type = 'button'; cl.textContent = '×'; cl.setAttribute('aria-label', 'Schließen');
-  cl.addEventListener('click', hideSectionPop);
-  box.appendChild(cl);
+  };
+  fillWarn();
   document.body.appendChild(box);
   secPopEl = box;
-  const bw = box.offsetWidth, bh = box.offsetHeight;
-  let left = clientX + 12, top = clientY + 12;
-  if (left + bw > window.innerWidth - 8) left = clientX - bw - 12;
-  if (top + bh > window.innerHeight - 8) top = clientY - bh - 12;
-  box.style.left = `${Math.max(8, left)}px`;
-  box.style.top = `${Math.max(8, top)}px`;
-  // Klick außerhalb schließt das Popup
+  if (state.airspacesAll) fillAs();
+  place();
+  if (!state.airspacesAll) {
+    ensureAirspaces().then(() => { if (secPopEl === box) { fillAs(); place(); } },
+      () => { box.querySelector('.aslist').textContent = 'Die Luftraumdaten konnten nicht geladen werden.'; });
+  }
+  // Klick außerhalb schließt das Fenster
   hideSectionPop._doc = (ev) => { if (secPopEl && !secPopEl.contains(ev.target)) hideSectionPop(); };
   setTimeout(() => { if (secPopEl) document.addEventListener('pointerdown', hideSectionPop._doc, true); }, 0);
 }
@@ -7615,7 +7764,9 @@ function hasAppTabs() {
   try { return window.parent !== window && !!window.parent.document.getElementById('xs-subnav'); } catch (e) { return false; }
 }
 function setActiveView(name) {
-  document.getElementById('viewTabs').hidden = name === '3d' && hasAppTabs();   // mehr Platz für die 3D-Sicht
+  document.getElementById('viewTabs').hidden = hasAppTabs();   // die LSVGZ-App hat dieselbe Leiste schon oben
+  document.body.dataset.view = name;   // Route ändern und Hinweise hängen davon ab
+  hideSectionPop();
   // Verlässt man die 3D-Ansicht, lohnt es nicht, unsichtbar weiterzurendern: „Abspielen" anhalten.
   if (name !== '3d' && view3d.playing) stopFlyPlay();
   localStorage.setItem('querschnitt.view', name);
@@ -7722,7 +7873,7 @@ function loadExtras() {
   setWxScope(netScope());
   n.tex = netScope();   // gilt auch für die 3D-Landkarte, die erst beim Öffnen der 3D-Sicht lädt
   showWx();
-  const jobs = [loadLiveClouds(true), loadNavaids(true)];
+  const jobs = [loadLiveClouds(true), loadNavaids(true), loadWarnings()];
   if (view3d.terrainTexOn && view3d.terrainMesh) jobs.push(applyTerrainTexture(true));
   return Promise.allSettled(jobs);
 }
@@ -7834,11 +7985,11 @@ function routeIcaos() {
 }
 
 let _sigCache = null;
-async function loadSigmets() {
-  if (_sigCache !== null) return _sigCache;
+async function loadSigmets(fresh) {
+  if (_sigCache && !fresh) return _sigCache;
   try {
     const v = (state.manifest && state.manifest.run) ? encodeURIComponent(state.manifest.run) : Date.now();
-    const r = await fetch('./data/sigmet.json?v=' + v, { cache: 'no-store' });
+    const r = await fetch(DATA_BASE + 'sigmet.json?v=' + v, { cache: 'no-store' });
     _sigCache = r.ok ? await r.json() : false;
   } catch (e) { _sigCache = false; }
   return _sigCache;
@@ -7853,26 +8004,28 @@ async function loadDwdWarnings() {
   const total = state.route.length;
   const stepKm = Math.max(40, total / 5);
   const pts = [];
-  for (let s = 0; s <= total + 1e-6; s += stepKm) pts.push(latLonAt(Math.min(total, s)));
-  if (pts.length === 0) pts.push(latLonAt(0));
+  for (let s = 0; s <= total + 1e-6; s += stepKm) pts.push({ ...latLonAt(Math.min(total, s)), s: Math.min(total, s) });
+  if (pts.length === 0) pts.push({ ...latLonAt(0), s: 0 });
   try {
     const results = await Promise.all(pts.map((p) =>
       fetch(`https://api.brightsky.dev/alerts?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`, { cache: 'no-store' })
-        .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((r) => (r.ok ? r.json() : r.status === 404 ? { ausland: true } : null)).catch(() => null)   // 404: Ort außerhalb Deutschlands
     ));
     const seen = new Map();
-    for (const j of results) {
+    const points = results.map((j, k) => ({ s: pts[k].s, state: !j ? 'fehler' : j.ausland ? 'ausland' : 'ok' }));
+    for (const [k, j] of results.entries()) {
       if (!j || !Array.isArray(j.alerts)) continue;
       const area = j.location ? (j.location.name || j.location.district || '') : '';
       for (const a of j.alerts) {
         const key = a.alert_id || `${a.event_de}|${a.onset}|${a.headline_de}`;
-        if (!seen.has(key)) seen.set(key, { sev: a.severity, event: a.event_de || a.event_en, head: a.headline_de || a.headline_en, instr: a.instruction_de || '', onset: a.onset, expires: a.expires, areas: new Set() });
+        if (!seen.has(key)) seen.set(key, { sev: a.severity, event: a.event_de || a.event_en, head: a.headline_de || a.headline_en, instr: a.instruction_de || '', onset: a.onset, expires: a.expires, areas: new Set(), ss: new Set() });
+        seen.get(key).ss.add(pts[k].s);
         if (area) seen.get(key).areas.add(area);
       }
     }
     const order = { extreme: 0, severe: 1, moderate: 2, minor: 3 };
     const warnings = [...seen.values()].sort((a, b) => (order[a.sev] ?? 9) - (order[b.sev] ?? 9));
-    return { warnings };
+    return { warnings, points };
   } catch (e) {
     return { warnings: [], error: e.message };
   }
