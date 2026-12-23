@@ -56,6 +56,11 @@
     .chip small { color: var(--muted); }
     .chipx { margin-left: 2px; width: 20px; height: 20px; line-height: 1; padding: 0; border-radius: 999px; border: 1px solid #5a74b4; background: #33406b; color: #fff; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     #chips { max-height: 190px; overflow-y: auto; }   /* lange GAFOR-Routen sollen die Karte nicht verdrängen */
+    .routedone { position: absolute; z-index: 1100; right: 8px; top: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid #fff; background: #1b7a35; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+    .routedone:disabled { opacity: 1; background: #2b4a7a; }
+    .askbox input[type=text] { text-transform: none; width: 100%; min-height: 46px; margin: 0 0 12px; font-size: 16px; }
+    .askbox .askerr { color: #d32f2f; font-weight: 600; }
+    .askbox a { color: inherit; font-weight: 700; }
     .netbar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9990; max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #14203d; color: #fff; border: 1px solid #5a74b4; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px; }
     .netbar[hidden] { display: none; }
     .netbar span { flex: 1 1 100%; }
@@ -218,6 +223,7 @@
     .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
     .gaforleg[hidden] { display: none; }
     .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #ffffff; font-weight: 700; }
+    html.light .gaforleg .gl { color: #13213d; }
     .gaforleg .gl i { width: 16px; height: 8px; border-radius: 2px; display: inline-block; }
     .gaforleg small { font-weight: 400; color: var(--muted); }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
@@ -279,7 +285,7 @@
     .legs button { margin-top: 6px; }
     .legs .legsug { margin-top: 6px; }
       /* Hellmodus (von der LSVGZ-App gesetzt): dunkle Flächen und helle Schrift umstellen */
-    html.light button:not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab):not(.vtab),
+    html.light button:not(.routedone):not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab):not(.vtab),
     html.light .chipbtn, html.light input[type=text], html.light input[type=number], html.light input[type=password], html.light select,
     html.light .row label:has(> input[type=checkbox]) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .vtab:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
@@ -340,7 +346,7 @@
       <li>Jeder Wegpunkt <b>behält seinen Namen</b>, auch wenn andere gelöscht oder verschoben werden.</li>
       <li><b>Route auf Karte zeichnen</b> beginnt eine neue Route: erster Punkt Start, zweiter Ziel, jeder weitere kommt vor das Ziel. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
       <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
-      <li><b>Online-Daten</b> lädt die App nur, wenn du <b>Wetter</b> antippst. Fehlt danach etwas, z. B. für eine neue Strecke, fragt sie „Nachladen: Ja / Nein“. Bei Nein gilt weiter der geladene Stand. Nur die Hintergrundkarte lädt immer.</li>
+      <li><b>Wetter laden:</b> Solange du an der Route arbeitest, lädt und fragt die App nichts. Ist die Route fertig, tippe auf <b>Route fertig</b>, dann lädt das Wetter dafür. <b>Wetter</b> oben lädt alles neu. Ist das Wetter älter als 2 Stunden, fragt die App nach. Nur die Hintergrundkarte lädt immer.</li>
       <li>Auf die freie <b>Karte</b> tippen (mit Route, ohne Zeichnen): Stelle im Querschnitt markieren.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
@@ -412,7 +418,7 @@
   <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden>💾 SkyDemon speichern</button>
   <input id="sdFile" type="file" aria-label="SkyDemon-Datei wählen" hidden>
 </div>
-<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
+<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone" type="button" title="Route ist fertig: Wetter dafür laden" hidden>✓ Route fertig</button></div>
 <p class="maphint" id="mapHint"></p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
@@ -604,7 +610,7 @@ const state = {
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
   sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
-  net: { on: false, scope: null, at: 0, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
+  net: { on: false, scope: null, dirty: false, loading: false, reached: false, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
   gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
   tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
@@ -1020,6 +1026,7 @@ async function refreshPack(net = false, force = false) {
     throw new Error('Auf diesem Gerät sind noch keine Daten. Bitte „Wetter“ antippen.');
   }
   const remote = await fetchRemoteManifest();
+  state.net.reached = !!remote;
   const sameBuild = local && remote && local.manifest.generated === remote.generated && local.manifest.format === remote.format;
   if (remote && (force || !sameBuild)) {
     setStatus('Lade Datenpaket …');
@@ -1034,7 +1041,7 @@ async function refreshPack(net = false, force = false) {
     await kvSet('pack', entry);
     return entry;
   }
-  if (local && sameBuild) { local.fetchedAt = Date.now(); await kvSet('pack', local).catch(() => {}); }   // geprüft: ist der neueste Stand
+  if (sameBuild) localStorage.setItem('querschnitt.checked', JSON.stringify({ build: local.manifest.generated, at: Date.now() }));   // geprüft: ist der neueste Stand
   if (local) return local;
   throw new Error('Keine Daten vorhanden. Bitte einmal mit Internetverbindung öffnen.');
 }
@@ -1054,7 +1061,9 @@ function usePack(entry) {
   const prevMs = state.manifest && state.manifest.steps_h[state.stepIdx] != null
     ? Date.parse(state.manifest.run_iso) + state.manifest.steps_h[state.stepIdx] * 3600e3 : null;
   state.manifest = entry.manifest;
-  state.fetchedAt = entry.fetchedAt || null;
+  let checked = null;
+  try { checked = JSON.parse(localStorage.getItem('querschnitt.checked')); } catch (e) { /* unbrauchbar */ }
+  state.fetchedAt = Math.max(entry.fetchedAt || 0, checked && checked.build === entry.manifest.generated ? checked.at : 0) || null;
   updateDataBtn();
   if (prevMs != null) state.stepIdx = nearestStepIdx(entry.manifest, prevMs);
   else state.stepIdx = Math.min(state.stepIdx, entry.manifest.steps_h.length - 1);
@@ -1319,6 +1328,7 @@ function setTokens(tokens) {
   if (prev.join(' ') !== tokens.join(' ')) {
     state.drawHist.push({ tokens: prev, seg: state.gaforSegment });
     if (state.drawHist.length > 50) state.drawHist.shift();
+    state.net.dirty = true;   // geändert: „Route fertig" anbieten
   }
   // Wächst die Wegpunktliste über der Karte, bleibt die Karte trotzdem unter dem Finger stehen
   const y = el.mapEl.getBoundingClientRect().top;
@@ -1338,11 +1348,13 @@ function updateRouteUi() {
   document.getElementById('drawUndo').hidden = !state.drawHist.length;
   document.getElementById('routeReverse').hidden = n < 2;
   document.getElementById('sdSave').hidden = !state.route;
-  document.getElementById('mapHint').textContent = state.drawMode
-    ? 'Zeichnen aktiv: Erster Punkt = Start, zweiter = Ziel, weitere kommen dazwischen. Flugplätze, IFR-Wegpunkte und GAFOR-Routen lassen sich direkt antippen.'
-    : n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
-      : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
-        : 'Linie ziehen: Wegpunkt einfügen. Wegpunkt ziehen: verschieben, antippen: Menü. Flugplatz, IFR-Punkt oder GAFOR antippen: in die Route aufnehmen.';
+  const net = state.net, open = !!state.route && net.dirty && net.scope !== netScope();
+  document.getElementById('routeDone').hidden = !state.route || !(net.loading || open);
+  document.getElementById('drawBtn').textContent = !state.drawMode ? '✏ Route auf Karte zeichnen' : state.route ? '✓ Route fertig' : '✕ Abbrechen';
+  document.getElementById('mapHint').textContent = n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
+    : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
+      : (open ? 'Mit „Route fertig“ lädt das Wetter für diese Strecke. ' : '')
+        + (state.drawMode ? 'Weitere Punkte antippen: Sie kommen vor das Ziel.' : 'Linie ziehen: Wegpunkt einfügen. Wegpunkt ziehen: verschieben, antippen: Menü.');
 }
 function showTokens(tokens) {
   state.tokens = tokens;
@@ -2547,31 +2559,84 @@ function navRouteHits() {
 }
 
 // Funkfeuer je Land einmal laden (mit dem openAIP-Schlüssel), dann auf der Karte zeigen
-function navNeed() {
-  const key = localStorage.getItem('querschnitt.oaKey');
-  const box = state.drawMode || !state.route ? navMapBox() : routeBox();
-  return key && box ? countriesFor(box).filter((c) => !(state.navCountry || {})[c]) : [];
-}
+// Lädt alle Länder des Datenbereichs auf einmal; sie bleiben gespeichert, damit beim Planen nichts nachlädt.
+// Rückgabe: 'ok', 'abgelehnt' (Schlüssel falsch: openAIP antwortet dann 401, 403 oder 404) oder 'fehler'.
 async function loadNavaids(net = false) {
   if (!state.navCountry) state.navCountry = (await kvGet('navaids').catch(() => null)) || {};
   const key = localStorage.getItem('querschnitt.oaKey');
-  const need = net ? navNeed() : [];
-  for (const c of need) {
+  let result = 'ok';
+  const need = net && key ? Object.keys(AS_COUNTRY_BOX).filter((c) => !state.navCountry[c]) : [];
+  await Promise.all(need.map(async (c) => {
     try {
       const r = await fetch(`https://api.core.openaip.net/api/navaids?limit=1000&country=${c}&apiKey=${encodeURIComponent(key)}`);
+      if ([401, 403, 404].includes(r.status)) { result = 'abgelehnt'; return; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
       state.navCountry[c] = (d.items || []).map(parseNav).filter(Boolean);
     } catch (e) {
+      if (result === 'ok') result = 'fehler';
       console.warn('Funkfeuer nicht geladen', c, e.message);
-      return;
     }
-  }
+  }));
   if (need.length) await kvSet('navaids', state.navCountry).catch(() => {});   // bleibt für den nächsten Start erhalten
   state.navAll = Object.values(state.navCountry).flat();
   state.navHits = null;
   drawNavaids();
   drawSection();
+  return result;
+}
+
+/* ---------- openAIP-Schlüssel erfragen ----------
+   In der installierten App bei jedem Start, solange keiner da ist, sonst einmal je Gerät. */
+function appInstalled() {
+  return [window, window.top].some((w) => {
+    try { return w.navigator.standalone === true || w.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; }
+  });
+}
+function oaKeyWanted() {
+  const ask = localStorage.getItem('querschnitt.oaAsk');
+  if (localStorage.getItem('querschnitt.oaKey') || ask === 'nie' || sessionStorage.getItem('querschnitt.oaAsked')) return false;
+  return appInstalled() || ask !== 'spaeter';
+}
+function askOaKey() {
+  if (document.getElementById('oaAsk')) return;
+  sessionStorage.setItem('querschnitt.oaAsked', '1');   // „Wetter" lädt die Seite neu, dann nicht gleich wieder fragen
+  const d = document.createElement('dialog');
+  d.id = 'oaAsk';
+  d.className = 'askbox';
+  d.innerHTML = `<p><b>openAIP-Schlüssel eintragen</b></p>
+    <p>Damit zeigt die App IFR-Wegpunkte (VOR, NDB) und die Luftfahrtkarte. So bekommst du ihn: auf <a href="https://www.openaip.net" target="_blank" rel="noopener">openaip.net</a> anmelden, im Profil „API Clients“ öffnen und einen neuen Client anlegen.</p>
+    <input type="text" placeholder="openAIP-Schlüssel" aria-label="openAIP-Schlüssel" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p class="askerr" role="alert" hidden></p>
+    <div class="askbtns"><button type="button" class="primary">Speichern</button><button type="button">Später</button><button type="button" class="askcancel">Nicht mehr fragen</button></div>`;
+  const inp = d.querySelector('input'), err = d.querySelector('.askerr'), [save, later, never] = d.querySelectorAll('button');
+  const fail = (t) => { err.textContent = t; err.hidden = false; inp.focus(); };
+  const submit = async () => {
+    const k = inp.value.trim();
+    if (!k) { fail('Bitte den Schlüssel einfügen oder „Später“ wählen.'); return; }
+    save.disabled = true;
+    save.textContent = 'Prüfe …';
+    localStorage.setItem('querschnitt.oaKey', k);
+    const r = await loadNavaids(true);
+    save.disabled = false;
+    save.textContent = 'Speichern';
+    if (r === 'abgelehnt') { localStorage.removeItem('querschnitt.oaKey'); fail('openAIP hat diesen Schlüssel abgelehnt. Bitte noch einmal prüfen.'); return; }
+    el.oaKey.value = k;
+    d.close();
+    el.base.value = 'openaip';
+    setBase('openaip');
+    setStatus(r === 'ok' ? 'openAIP-Schlüssel gespeichert. IFR-Wegpunkte und Luftfahrtkarte sind aktiv.' : 'openAIP-Schlüssel gespeichert, aber openAIP ist gerade nicht erreichbar. IFR-Wegpunkte laden mit „Wetter“.', r !== 'ok');
+  };
+  save.addEventListener('click', submit);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  later.addEventListener('click', () => d.close());
+  never.addEventListener('click', () => { localStorage.setItem('querschnitt.oaAsk', 'nie'); d.close(); });
+  d.addEventListener('close', () => {
+    if (!localStorage.getItem('querschnitt.oaAsk')) localStorage.setItem('querschnitt.oaAsk', 'spaeter');
+    d.remove();
+  });
+  document.body.appendChild(d);
+  d.showModal();
 }
 
 // Beim Zeichnen zählt der Kartenausschnitt, denn eine Route gibt es da noch nicht. Weit herausgezoomt
@@ -3781,7 +3846,12 @@ async function applyTerrainTexture(net = false) {
   if (v.terrainTex && v.terrainTexKey === key) { showTerrainTex(true); return; }   // schon gebaut
   // Für dieselbe Strecke und im Flug (GPS) genügt das einmal gegebene Ja
   const n = state.net;
-  if (!net && n.tex !== netScope() && !(v.flight && n.tex !== null)) { showTerrainTex(!!v.terrainTex); checkNet(); return; }
+  if (!net && n.tex !== netScope() && !(v.flight && n.tex !== null)) {
+    showTerrainTex(!!v.terrainTex);
+    if (n.dirty) setStatus('Die 3D-Landkarte lädt, sobald du auf der Karte „Route fertig“ antippst.');
+    checkNet();
+    return;
+  }
   if (!navigator.onLine) { setStatus('Kartentextur fürs Gelände braucht Internet.', true); return; }
   setStatus('Lade Kartenkacheln fürs Gelände …');
   const pos = mesh.geometry.attributes.position.array;
@@ -6283,7 +6353,6 @@ function setDrawMode(on) {
   state.drawMode = on;
   const b = document.getElementById('drawBtn');
   b.classList.toggle('on', on);
-  b.textContent = on ? '✓ Fertig' : '✏ Route auf Karte zeichnen';
   document.getElementById('drawClear').hidden = !on;
   if (on) {
     state.drawPrev = { tokens: state.tokens, seg: state.gaforSegment };
@@ -7028,26 +7097,29 @@ function checkDataUpdate() {
 }
 
 /* ---------- Online-Daten nur auf Wunsch ----------
-   Ohne „Wetter" arbeitet die App mit dem gespeicherten Stand. Fehlt danach etwas (neue Strecke, ältere Daten,
-   3D-Landkarte, Höhenmodell), fragt eine Leiste „Nachladen: Ja / Nein". Ins Netz gehen die Lader nur mit
-   net = true, und das übergeben nur loadOnline() und der Start nach „Wetter". Ausgenommen: die Hintergrundkarte. */
-const NET_OLD_MS = 30 * 60e3;
+   Das Wetter lädt mit „Wetter" oder, wenn die Route steht, mit „Route fertig". Beim Bearbeiten der Route fragt
+   die App nicht. Eine Leiste „Ja / Nein" erscheint nur bei veraltetem Wetter oder wenn eine Ansicht ohne weitere
+   Daten leer bliebe (erster Start, 3D-Landkarte, Höhenmodell, Radar). Ins Netz gehen die Lader nur mit net = true,
+   und das übergeben nur loadOnline() und der Start nach „Wetter". Ausgenommen: die Hintergrundkarte. */
+const RADAR_OLD_MS = 30 * 60e3;
 const PACK_MB = 26, DEM_MB = 32, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/*.gz, höchstens 80 Kacheln zu 45 KB
 const netScope = () => (state.route ? state.tokens.join(' ') : '');
 const show3d = () => !document.getElementById('view3dSection').hidden;
 function netMissing() {
   const n = state.net, list = [];
-  if (!navigator.onLine || n.busy) return null;
+  if (!navigator.onLine || n.busy || state.drawMode) return null;
   if (!state.manifest) list.push({ why: 'leer', key: 1, text: `Auf diesem Gerät sind noch keine Flugplätze und kein Wetter gespeichert. Jetzt nachladen? Rund ${PACK_MB} MB.` });
   else {
-    if (n.on && state.route && !state.drawMode && n.scope !== netScope()) list.push({ why: 'route', key: netScope(), text: 'Neue Strecke. Aktuelle Daten dafür nachladen?' });
-    if (state.route && show3d() && view3d.terrainTexOn && view3d.terrainMesh && !view3d.terrainTex) list.push({ why: '3d', key: netScope(), text: `Landkarte für die 3D-Sicht nachladen? Höchstens ${TEX_MB} MB.` });
+    // Ist die Route noch in Arbeit, holt „Route fertig" die 3D-Landkarte mit
+    if (state.route && !n.dirty && show3d() && view3d.terrainTexOn && view3d.terrainMesh && !view3d.terrainTex) list.push({ why: '3d', key: 1, text: `Landkarte für die 3D-Sicht nachladen? Höchstens ${TEX_MB} MB.` });
     if (n.dem) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });
-    if (n.radar && state.radarOn) list.push({ why: 'radar', key: 1, text: 'Aktuelle Radarbilder nachladen?' });
-    const need = n.on && !state.route ? navNeed() : [];
-    if (need.length) list.push({ why: 'funk', key: need.join(), text: 'IFR-Wegpunkte für diesen Kartenausschnitt nachladen?' });
-    const age = Date.now() - n.at;
-    if (n.on && age > NET_OLD_MS) list.push({ why: 'alt', key: Math.floor(age / NET_OLD_MS), text: `Die Online-Daten sind ${Math.round(age / 60e3)} min alt. Neuen Stand nachladen? Bis ${PACK_MB} MB.` });
+    if (state.radarOn) {
+      const R = radarState(), old = (R.obs || []).length ? Date.now() - R.fetchedAt : 0;
+      if (n.radar) list.push({ why: 'radar', key: 1, text: 'Aktuelle Radarbilder laden?' });
+      else if (old > RADAR_OLD_MS) list.push({ why: 'radar', key: Math.floor(old / RADAR_OLD_MS) + 1, text: `Die Radarbilder sind ${Math.round(old / 60e3)} min alt. Neu laden?` });
+    }
+    const age = Date.now() - (state.fetchedAt || 0);
+    if (age > DATA_FRESH_MS) list.push({ why: 'alt', key: Math.floor(age / DATA_FRESH_MS), text: `Das Wetter ist veraltet${state.fetchedAt ? `, geladen vor ${Math.round(age / 3600e3)} h` : ''}. Neu laden? Bis ${PACK_MB} MB.` });
   }
   return list.find((x) => n.no[x.why] !== x.key) || null;
 }
@@ -7076,9 +7148,37 @@ function loadExtras() {
   const n = state.net;
   n.on = true;
   n.scope = netScope();
+  n.dirty = false;
+  n.tex = netScope();   // gilt auch für die 3D-Landkarte, die erst beim Öffnen der 3D-Sicht lädt
+  updateRouteUi();
   const jobs = [loadLiveClouds(true), loadNavaids(true)];
-  if (view3d.terrainTexOn && show3d()) { n.tex = netScope(); if (view3d.terrainMesh) jobs.push(applyTerrainTexture(true)); }
+  if (view3d.terrainTexOn && view3d.terrainMesh) jobs.push(applyTerrainTexture(true));
   return Promise.allSettled(jobs);
+}
+// „Route fertig": Zeichnen beenden und das Wetter für die Strecke holen
+async function finishRoute() {
+  const n = state.net, b = document.getElementById('routeDone');
+  if (n.busy) return;
+  if (state.drawMode) setDrawMode(false);
+  if (!state.route) return;
+  if (!navigator.onLine) {
+    n.dirty = false;
+    updateRouteUi();
+    askChoice('Route fertig. Kein Internet: Es gilt weiter das gespeicherte Wetter.', [], 'OK');
+    return;
+  }
+  n.loading = true;
+  b.disabled = true;
+  b.textContent = 'Lade Wetter …';
+  updateRouteUi();
+  const ok = await loadOnline('fertig');
+  if (ok) { b.textContent = '✓ Wetter geladen'; await new Promise((r) => setTimeout(r, 1500)); }
+  else { n.dirty = true; n.scope = null; }   // Knopf bleibt für einen neuen Versuch
+  n.loading = false;
+  b.disabled = false;
+  b.textContent = '✓ Route fertig';
+  updateRouteUi();
+  if (!ok) askChoice('Das Wetter konnte nicht geladen werden. Es gilt weiter der gespeicherte Stand.', [], 'OK');
 }
 async function loadOnline(why) {
   const n = state.net;
@@ -7087,21 +7187,20 @@ async function loadOnline(why) {
   try {
     if (why === 'dem') { n.dem = false; demPromise = null; await ensureDem(true); }
     else if (why === 'radar') { n.radar = false; await setRadar(true); }
-    else if (why === '3d') { n.tex = netScope(); await applyTerrainTexture(true); }
-    else if (why === 'funk') await loadNavaids(true);
+    else if (why === '3d') { n.no['3d'] = 1; n.tex = netScope(); await applyTerrainTexture(true); }   // einmal fragen, danach lädt „Route fertig"
     else {
-      if (why !== 'route') {
-        state.noFit = true;
-        try { if (!await loadData(true)) return; } finally { state.noFit = false; }
-        n.at = Date.now();
-        if (!state.route) showTokens(tokenize(el.route.value));
-        drawGafor();
-        if (state.radarOn) await setRadar(true);
-      }
+      state.noFit = true;
+      try { if (!await loadData(true)) return false; } finally { state.noFit = false; }
+      if (!state.route) showTokens(tokenize(el.route.value));
+      drawGafor();
+      if (state.radarOn) { n.radar = false; await setRadar(true); }
       await loadExtras();
+      return n.reached;
     }
+    return true;
   } catch (e) {
     setStatus(`Nachladen fehlgeschlagen: ${e.message}`, true);
+    return false;
   } finally {
     n.busy = false;
     checkNet();
@@ -7135,7 +7234,7 @@ async function loadData(net = false, force = false) {
     updateGridRes();
     const gen = new Date(state.manifest.generated).toLocaleString('de-DE');
     const online = navigator.onLine ? '' : ' · offline';
-    const loaded = entry.fetchedAt ? ` · zuletzt aktualisiert ${new Date(entry.fetchedAt).toLocaleString('de-DE')}` : '';
+    const loaded = state.fetchedAt ? ` · zuletzt aktualisiert ${new Date(state.fetchedAt).toLocaleString('de-DE')}` : '';
     const stamp = document.getElementById('dataStamp');
     if (stamp) stamp.textContent = `Stand Lauf ${state.manifest.run}${loaded.replace(' · zuletzt aktualisiert', ' · geladen')}`;
     setStatus(`Datenstand: Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}${online}`);
@@ -7418,7 +7517,9 @@ function init() {
   helpOv.addEventListener('click', (e) => { if (e.target === helpOv) showHelp(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpOv.hidden) showHelp(false); });
   // Route auf der Karte zeichnen
-  document.getElementById('drawBtn').addEventListener('click', () => setDrawMode(!state.drawMode));
+  document.getElementById('drawBtn').addEventListener('click', () => { if (state.drawMode && state.route) finishRoute(); else setDrawMode(!state.drawMode); });
+  document.getElementById('routeDone').addEventListener('click', (e) => { e.stopPropagation(); finishRoute(); });
+  L.DomEvent.disableClickPropagation(document.getElementById('routeDone'));
   document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
   document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
   document.getElementById('routeReverse').addEventListener('click', reverseRoute);
@@ -7657,6 +7758,7 @@ function init() {
     el.base.value = 'openaip';
     setBase('openaip');
     setStatus('OpenAIP-Schlüssel gespeichert. Die Luftfahrtkarte ist aktiv.');
+    loadNavaids(true).then((r) => { if (r === 'abgelehnt') setStatus('openAIP hat diesen Schlüssel abgelehnt. Bitte noch einmal prüfen.', true); });
     loadAirspaces();
   };
   el.oaSave.addEventListener('click', saveOaKey);
@@ -7701,6 +7803,10 @@ function init() {
     raf = requestAnimationFrame(() => drawSection());
   }).observe(el.chart);
   window.addEventListener('online', checkDataUpdate);
+  // Frisch installiert: gleich nach dem Schlüssel fragen (eingebettet meldet das die Haupt-App)
+  for (const w of new Set([window, window.top])) {
+    try { w.addEventListener('appinstalled', () => { if (!localStorage.getItem('querschnitt.oaKey')) askOaKey(); }); } catch (e) { /* fremde Seite */ }
+  }
   document.getElementById('playRain').addEventListener('click', toggleRainPlay);
   // Zeitstrahl am Querschnitt: Schieben wählt den Zeitpunkt, Abspielen animiert Querschnitt, Karte und 3D
   document.getElementById('timeSlider').addEventListener('input', (e) => { stopTimePlay(); setStep(+e.target.value); });
@@ -7726,11 +7832,11 @@ function init() {
   loadData(forceData, forceData)
     .then((ok) => {
       checkNet();
+      if (oaKeyWanted()) askOaKey();
       if (!ok) return;
       showTokens(tokenize(el.route.value));
       state.net.radar = state.radarOn && !forceData;   // ohne Bilder nachfragen, sonst sähe es nach „kein Regen" aus
       if (forceData) {   // Start nach „Wetter"
-        state.net.at = Date.now();
         loadExtras();
         setRadar(true);
       }
