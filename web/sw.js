@@ -1,8 +1,8 @@
 /* Service Worker: App-Huelle offline verfuegbar machen.
  * Wetterdaten (/data/) werden NICHT hier gecacht, sondern von index.html in IndexedDB gespeichert.
  */
-const CACHE = 'querschnitt-shell-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css'];
+const CACHE = 'querschnitt-shell-v3';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './ofm/freq.json', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

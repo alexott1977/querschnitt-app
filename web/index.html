@@ -60,6 +60,16 @@
     .routedone:disabled { opacity: 1; background: #2b4a7a; }
     .askbox input[type=text] { text-transform: none; width: 100%; min-height: 46px; margin: 0 0 12px; font-size: 16px; }
     .askbox .askerr { color: #d32f2f; font-weight: 600; }
+    .askbox .askhint { font-size: 13px; opacity: .85; }
+    .askbox label { display: block; font-size: 13px; }
+    .netbar.pickbar { z-index: 9991; font-size: 15px; align-items: stretch; }
+    #map path.leaflet-interactive:focus { outline: none; }   /* sonst Rahmen um die ganze Strecke nach dem Antippen */
+    .pickbar.oben { bottom: auto; top: calc(8px + env(safe-area-inset-top)); }
+    .pickbar button { flex: 1 1 28%; min-height: 50px; padding: 4px 8px; font-size: 15px; line-height: 1.2; }
+    .pickbar button small { display: block; font-size: 12px; font-weight: 400; opacity: .85; }
+    .pickbar .pickhead button { flex: 0 0 auto; min-width: 46px; min-height: 44px; }
+    .pickbar .pickhead { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+    .pickbar .pickhead span { flex: 1 1 auto; }
     .askbox a { color: inherit; font-weight: 700; }
     .netbar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9990; max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #14203d; color: #fff; border: 1px solid #5a74b4; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px; }
     .netbar[hidden] { display: none; }
@@ -91,6 +101,7 @@
     #refresh.data-fresh { background: linear-gradient(#2a9d50, #1f7a3d); border-color: #4cc26e; color: #fff; }
     #refresh.data-stale { background: linear-gradient(#c23b3b, #9c2b2b); border-color: #e06666; color: #fff; }
     #map { height: 38vh; min-height: 240px; width: 100%; background: #0b1020; }
+    @media (max-width: 700px) { #map { height: 52vh; min-height: 300px; } }   /* mehr Platz für den Finger */
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
@@ -123,7 +134,7 @@
     #map .fsbtn { bottom: 26px; z-index: 1000; }   /* über der Attribution */
     .fsview { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; height: 100dvh !important; margin: 0 !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; z-index: 9000 !important; background: #070d1c; }
     body.fs-active { overflow: hidden; }
-    .chartwrap.fsview .minileg, .chartwrap.fsview .elevinfo { display: none; }
+    .chartwrap.fsview .elevinfo { display: none; }
     .chartwrap.fsview #chart, .chartwrap.fsview .windfx { border: 0; border-radius: 0; }
     .v3hud { position: absolute; inset: 0; pointer-events: none; display: none; }
     .v3hud.on { display: block; }
@@ -175,8 +186,11 @@
     .legendtab { position: absolute; top: 44%; right: 0; transform: translateY(-50%); writing-mode: vertical-rl; text-orientation: mixed; font-size: 12px; font-weight: 600; padding: 12px 6px; background: rgba(16,24,46,.92); border: 1px solid var(--line); border-right: 0; border-radius: 10px 0 0 10px; color: var(--text); box-shadow: -2px 0 8px rgba(0,0,0,.35); z-index: 7; }
     .legendtab[aria-expanded=true] { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     .legend { margin: 8px 0 0; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 16px; }
-    .chartwrap > .legend { position: absolute; top: 8px; right: 8px; bottom: 8px; width: min(300px, 82%); margin: 0; z-index: 6; display: block; overflow-y: auto; box-shadow: -6px 0 20px rgba(0,0,0,.45); backdrop-filter: blur(3px); }
-    .chartwrap > .legend h3 { position: sticky; top: -10px; background: rgba(16,24,46,.98); margin: -10px -12px 6px; padding: 10px 12px 6px; }
+    .chartwrap > .legend, #map > .legend { position: absolute; top: 8px; right: 8px; bottom: 8px; width: min(300px, 82%); margin: 0; z-index: 6; display: block; overflow-y: auto; box-shadow: -6px 0 20px rgba(0,0,0,.45); backdrop-filter: blur(3px); }
+    .chartwrap > .legend, #map > .legend { padding-right: 38px; }   /* Platz für die Lasche */
+    #map > .legend { z-index: 1101; right: 0; cursor: auto; } #map > .legendtab { z-index: 1102; }
+    .legend[hidden] { display: none !important; }
+    .chartwrap > .legend h3, #map > .legend h3 { position: sticky; top: -10px; background: rgba(16,24,46,.98); margin: -10px -38px 6px -12px; padding: 10px 12px 6px; }
     .legend h3 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 13px; }
     .lrow { display: flex; gap: 8px; align-items: center; margin: 5px 0; color: #d4def0; }
     .sw { display: inline-flex; gap: 2px; min-width: 40px; align-items: center; }
@@ -220,26 +234,11 @@
     html.light .askbox { background: #fff; }
     .helpclose { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: #9fb3d1; font-size: 24px; line-height: 1; cursor: pointer; padding: 2px 6px; }
     .helpclose:hover { color: #fff; }
-    .gaforleg { margin: -2px 0 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-    .gaforleg[hidden] { display: none; }
-    .gaforleg .gl { display: inline-flex; align-items: center; gap: 4px; color: #ffffff; font-weight: 700; }
-    html.light .gaforleg .gl { color: #13213d; }
-    .gaforleg .gl i { width: 16px; height: 8px; border-radius: 2px; display: inline-block; }
-    .gaforleg small { font-weight: 400; color: var(--muted); }
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
     .sw .rdot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; border: 2px solid #111; }
-    /* Kurz-Legende: immer sichtbar unter dem Querschnitt; nutzt dieselben Symbole wie die volle Legende */
-    .minileg { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: center; font-size: 11px; color: var(--muted); margin: 2px 0 6px; }
-    .minileg .mi { display: inline-flex; align-items: center; gap: 4px; }
-    .minileg .sw { min-width: 0; }
-    .minileg .sw i { width: 20px; }
-    .minileg .sw .terr { width: 20px; height: 10px; }
-    .minileg .sw .plan { width: 20px; }
-    .minileg .sw .dashed { width: 20px; }
-    .minileg .sw .cloudsw { width: 20px; height: 11px; }
     .lblock { grid-column: 1 / -1; margin: 6px 0; color: #d4def0; }
     .lblock small { color: var(--muted); display: block; margin-top: 4px; }
     table.fcat { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 12px; }
@@ -255,6 +254,7 @@
        Flächen, damit man nicht erst durch alle scrollen muss. Reiner CSS-/hidden-Umschalter, die Karte
        und die 3D-Szene bleiben dabei bestehen (kein Neuaufbau), daher ist der Wechsel sofort da. */
     .viewtabs { display: flex; gap: 6px; padding: 8px 10px 0; }
+    .viewtabs[hidden] { display: none; }
     .vtab { flex: 1 1 0; padding: 7px 6px; font-size: 12.5px; font-weight: 600; text-align: center; border-radius: 10px; }
     .vtab.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #status { font-size: 12px; color: #9fe3b0; margin: 6px 2px; min-height: 1.2em; }
@@ -264,7 +264,20 @@
     .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #ffeb3b; border: 3px solid #111; box-shadow: 0 0 0 4px rgba(255,235,59,.25); position: relative; }
     .me-dot.h::before { content: ""; position: absolute; left: 4px; top: -12px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 10px solid #ffeb3b; }
     .wp-label { background: rgba(7,13,28,.85); color: #fff; border: 1px solid #e040fb; border-radius: 6px; font-weight: 800; font-size: 12px; padding: 1px 5px; box-shadow: none; }
+    .simhelp { width: min(94vw, 540px); max-height: 88vh; max-height: 88dvh; overflow: auto; }
+    .simhelp ol { margin: 8px 0; padding-left: 22px; } .simhelp ul { margin: 4px 0; padding-left: 18px; } .simhelp li { margin: 5px 0; line-height: 1.4; }
+    .simstate { font-weight: 700; padding: 8px 10px; border-radius: 8px; border: 1px solid currentColor; }
+    .simstate.ok { color: #2e9e4f; }
+    .simhelp .askbtns { position: sticky; bottom: 0; }
     .wp-label::before { display: none; }
+    .aswarn { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 10050; max-width: 560px; margin: 0 auto; display: grid; gap: 6px; }
+    .aswarn > div { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: #b71c1c; color: #fff; border: 2px solid #fff; box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 15px; line-height: 1.35; }
+    .aswarn > div.drin { background: #7a3b00; }
+    .aswarn p { margin: 0; flex: 1 1 auto; } .aswarn b { font-size: 18px; } .aswarn .asfq { font-size: 17px; font-weight: 800; }
+    .aswarn button { flex: 0 0 auto; min-width: 46px; min-height: 46px; padding: 0; font-size: 18px; background: rgba(0,0,0,.25); color: #fff; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; }
+    .wp-label .fq { font-weight: 600; font-size: 11px; }
+    .ap-freq { background: rgba(7,13,28,.82); color: #fff; border: 1px solid #7f9cc9; border-radius: 5px; padding: 1px 4px; font: 600 11px/13px system-ui, sans-serif; white-space: nowrap; box-sizing: border-box; }
+    .ap-freq b { font-weight: 800; display: block; }
     .wp-handle-wrap { background: none; border: 0; }
     .wp-handle { width: 44px; height: 44px; border-radius: 50%; background: rgba(224,64,251,.35); border: 2px solid #e040fb; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: grab; }
     .wp-handle::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #e040fb; border: 2px solid #fff; }
@@ -290,7 +303,7 @@
     html.light .row label:has(> input[type=checkbox]) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .vtab:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .apsug, html.light .suggest, html.light .asinfo, html.light .legend, html.light #info, html.light .helpbox { background: rgba(255,255,255,0.96); border-color: #c7d3ea; color: #13213d; }
-    html.light .chartwrap > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
+    html.light .chartwrap > .legend h3, html.light #map > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
     html.light .apsug button { color: #13213d; border-bottom-color: #d5deef; background: transparent; }
     html.light .apsug button.sel, html.light .apsug button:hover { background: #e6eefb; }
     html.light .lrow, html.light .lblock, html.light .timectl #timeInfo, html.light details.settings summary { color: #13213d; }
@@ -340,14 +353,18 @@
     <h4>Route &amp; Karte</h4>
     <ul>
       <li>Route: ICAO-Codes oder Koordinaten (durch Leerzeichen getrennt, Koordinaten z. B. „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
+      <li><b>Luftraumwarnung:</b> Mit „GPS an“ oder Simulation warnt die App rund <b>2 Minuten</b> vor dem Einflug mit Ton, Name, Klasse und Frequenz. Gerechnet wird geradeaus mit deinem Kurs, deiner Fahrt und Steigrate. Gewarnt wird vor Luftraum A bis D, Kontrollzonen, RMZ, TMZ sowie Sperr- und Beschränkungsgebieten. Auf dem Handy muss die App dafür sichtbar sein. Die Höhe ist die GPS-Höhe, ob ein Gebiet gerade aktiv ist, weiß die App nicht.</li>
+      <li><b>Platzfrequenzen:</b> An den Flugplätzen steht die Frequenz vom <b>Tower</b> (TWR), ohne Tower die von Info oder Radio. Beim Hineinzoomen erscheinen mehr Plätze. Quelle: open flightmaps, vor dem Flug mit der AIP vergleichen.</li>
       <li><b>Neue Route:</b> Ohne Route einfach auf die Karte tippen: zuerst der <b>Start</b> (rot), dann das <b>Ziel</b> (gelb). Flugplätze, IFR-Wegpunkte (VOR/NDB) und GAFOR-Routen lassen sich direkt antippen.</li>
       <li><b>Wegpunkt einfügen:</b> die <b>Routenlinie</b> anfassen und dorthin ziehen, wo der Wegpunkt hin soll. In der Nähe von Flugplätzen und Funkfeuern rastet er ein.</li>
       <li><b>Wegpunkt verschieben:</b> auf der Karte am Griff ziehen. Die <b>Reihenfolge</b> änderst du in der Liste oben: am Griff ⠿ ziehen. Antippen öffnet ein Menü mit Früher, Später und Löschen.</li>
       <li>Jeder Wegpunkt <b>behält seinen Namen</b>, auch wenn andere gelöscht oder verschoben werden.</li>
-      <li><b>Route auf Karte zeichnen</b> beginnt eine neue Route: erster Punkt Start, zweiter Ziel, jeder weitere kommt vor das Ziel. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
-      <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
+      <li><b>Weiterer Punkt:</b> Karte, Flugplatz oder GAFOR-Strecke antippen, dann in der Leiste wählen: <b>Anhängen</b> (neues Ziel), <b>Einfügen</b> (in die passende Etappe) oder <b>Neue Route</b>.</li>
+      <li><b>Neue Route</b> über der Karte beginnt von vorn, „Abbrechen“ holt die alte zurück. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
+      <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine und fragt nach Name und Speicherort. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
+      <li><b>MSFS 2024:</b> „MSFS 2024 exportieren“ neben dem GPX-Export schreibt die Route mit der Plan-Höhe als <code>.pln</code>-Datei. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei laden.</li>
       <li><b>Wetter laden:</b> Solange du an der Route arbeitest, lädt und fragt die App nichts. Ist die Route fertig, tippe auf <b>Route fertig</b>, dann lädt das Wetter dafür. <b>Wetter</b> oben lädt alles neu. Ist das Wetter älter als 2 Stunden, fragt die App nach. Nur die Hintergrundkarte lädt immer.</li>
-      <li>Auf die freie <b>Karte</b> tippen (mit Route, ohne Zeichnen): Stelle im Querschnitt markieren.</li>
+      <li>Ein Tipp auf die freie <b>Karte</b> markiert die Stelle auch im Querschnitt.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
     <h4>Querschnitt</h4>
@@ -363,7 +380,7 @@
       <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (die Strecke sowie ein Umkreis von 30 km um die aktuelle GPS-Position, die laufend nachgeführt wird), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs oder beim Abweichen von der Strecke. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
       <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
-      <li><b>Simulation (fs2ff):</b> speist Synthetic Vision statt mit echtem GPS mit der simulierten Position aus Microsoft Flight Simulator (MSFS). Browser können kein UDP empfangen, <a href="https://github.com/astenlund/fs2ff" target="_blank" rel="noopener">fs2ff</a> sendet die Daten aber nur per UDP – deshalb läuft auf dem Simulator-Rechner zusätzlich die kleine <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python, Quelltext zum Einsehen). Ablauf: fs2ff wie gewohnt mit MSFS verbinden → <code>python fs2ff-bridge.py</code> auf demselben Rechner starten (bleibt offen) → hier „Simulation" einschalten. Schließt sich mit „GPS an" gegenseitig aus. Höhe, Kurs und Fahrt kommen aus MSFS; Quer-/Längsneigung wie vom Simulator gemeldet, keine Kalibrierung nötig. Nicht mit echtem Fluggerät-GPS geprüft (keine MSFS-Umgebung bei der Umsetzung verfügbar) – Vorzeichen von Quer-/Längsneigung bei Bedarf in <code>onSimAtt()</code> im Quelltext prüfen/anpassen.</li>
+      <li><b>Simulation (fs2ff):</b> zeigt in der Synthetic Vision statt des echten GPS die Position aus dem Microsoft Flight Simulator (MSFS 2024). Beim Anhaken öffnet sich eine Anleitung mit allen Schritten. Nötig sind auf demselben PC <a href="https://github.com/jeffdamp-wave/fs2ff/releases" target="_blank" rel="noopener">fs2ff</a> ab Version 1.8.5 und die kleine Brücke <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python), weil Browser die Daten von fs2ff nicht direkt empfangen können. „GPS an“ und Simulation schließen sich gegenseitig aus. Mit einem laufenden MSFS noch nicht getestet.</li>
     </ul>
     <h4>Niederschlags-Symbole (3D, Schätzung)</h4>
     <div class="leg"><i style="background:#4aa3ff"></i> Regen</div>
@@ -410,7 +427,7 @@
 
 <div id="viewMap" class="qview">
 <div class="row" id="drawRow">
-  <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
+  <button id="drawBtn" type="button" title="Beginnt von vorn. Mit „Abbrechen“ kommt die alte Route zurück.">✚ Neue Route</button>
   <button id="drawUndo" type="button" hidden>↶ Rückgängig</button>
   <button id="routeReverse" type="button" title="Start und Ziel tauschen, z. B. für den Rückflug" hidden>⇄ Umkehren</button>
   <button id="drawClear" type="button" hidden>Leeren</button>
@@ -418,9 +435,8 @@
   <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden>💾 SkyDemon speichern</button>
   <input id="sdFile" type="file" aria-label="SkyDemon-Datei wählen" hidden>
 </div>
-<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone" type="button" title="Route ist fertig: Wetter dafür laden" hidden>✓ Route fertig</button></div>
+<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone" type="button" title="Route ist fertig: Wetter dafür laden" hidden>✓ Route fertig</button><button id="mapLegendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="mapLegend">Legende ‹</button><div id="mapLegend" class="legend" hidden></div><div id="pickBar" class="netbar pickbar" role="group" aria-label="Angetippten Punkt übernehmen" hidden></div></div>
 <p class="maphint" id="mapHint"></p>
-<div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
   <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
@@ -445,6 +461,7 @@
   <div class="laygroup">
     <span class="laygroup-h">Karten-Ebenen</span>
     <label><input id="asOn" type="checkbox"> Lufträume</label>
+    <label title="Mit GPS oder Simulation: Name, Klasse und Frequenz des nächsten Luftraums auf deinem Kurs"><input id="asWarnOn" type="checkbox"> Luftraumwarnung 2 min vorher</label>
     <label><input id="navOn" type="checkbox"> IFR-Navaids (VOR/NDB, braucht openAIP-Schlüssel)</label>
     <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
     <label><input id="wcOn" type="checkbox"> Webcams</label>
@@ -493,17 +510,6 @@
     <button id="fsChart" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button>
     <div id="asInfo" class="asinfo" hidden></div>
     <p class="elevinfo">Tipp: 1 Sekunde auf eine Stelle im Querschnitt drücken → Wetter dort (Sicht, Wolken, Niederschlag) und Lufträume. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo.</p>
-    <div id="miniLegend" class="minileg" aria-label="Kurz-Legende (volle Legende über den Knopf rechts)">
-      <span class="mi"><span class="sw"><i class="terr"></i></span>Gelände</span>
-      <span class="mi"><span class="sw"><i class="plan"></i></span>Flugweg</span>
-      <span class="mi"><span class="sw"><i class="cloudsw"></i></span>Wolken</span>
-      <span class="mi"><span class="sw"><i class="dashed"></i></span>Wolkenbasis</span>
-      <span class="mi"><span class="sw"><i style="display:inline-block;height:0;border-top:2px solid #e62828"></i></span>0 °C</span>
-      <span class="mi"><span class="sw"><i class="wxsw" style="background:rgba(110,180,255,0.9)"></i></span>Regen</span>
-      <span class="mi"><span class="sw"><i class="wxsw" style="background:#f5f9ff"></i></span>Schnee</span>
-      <span class="mi"><span class="sw"><i class="wxsw" style="background:#ffd600"></i></span>Gewitter</span>
-      <span class="mi">Details → „Legende"</span>
-    </div>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
@@ -519,7 +525,7 @@
       <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
       <label class="flytog"><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
-      <label class="flytog"><input id="flySim" type="checkbox" title="Simulierte GPS-Position aus Microsoft Flight Simulator (MSFS) über fs2ff und die fs2ff-Bruecke auf diesem Rechner"> Simulation (fs2ff)</label>
+      <label class="flytog"><input id="flySim" type="checkbox" title="Position aus dem Microsoft Flight Simulator (MSFS 2024) über fs2ff. Beim Anhaken erscheint die Anleitung."> Simulation (fs2ff)</label>
       <button id="tiltCal" type="button" title="Gerät ruhig in Flughaltung halten und tippen – setzt Quer- und Längsneigung auf Null" hidden>Horizont 0</button>
       <label class="flytog" title="Nur zur Planung, solange weder GPS noch Simulation läuft – sonst kommt die Fahrt aus GPS/Simulator">TAS <input id="flyTas" type="number" min="30" max="250" step="5" style="width:52px"> kt</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
@@ -1350,13 +1356,14 @@ function updateRouteUi() {
   document.getElementById('sdSave').hidden = !state.route;
   const net = state.net, open = !!state.route && net.dirty && net.scope !== netScope();
   document.getElementById('routeDone').hidden = !state.route || !(net.loading || open);
-  document.getElementById('drawBtn').textContent = !state.drawMode ? '✏ Route auf Karte zeichnen' : state.route ? '✓ Route fertig' : '✕ Abbrechen';
+  document.getElementById('drawBtn').textContent = !state.drawMode ? '✚ Neue Route' : state.route ? '✓ Route fertig' : '✕ Abbrechen';
   document.getElementById('mapHint').textContent = n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
     : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
       : (open ? 'Mit „Route fertig“ lädt das Wetter für diese Strecke. ' : '')
-        + (state.drawMode ? 'Weitere Punkte antippen: Sie kommen vor das Ziel.' : 'Linie ziehen: Wegpunkt einfügen. Wegpunkt ziehen: verschieben, antippen: Menü.');
+        + 'Karte oder GAFOR-Strecke antippen: anhängen oder einfügen. Linie ziehen: Wegpunkt einfügen. Wegpunkt ziehen: verschieben, antippen: Menü.';
 }
 function showTokens(tokens) {
+  hidePick();
   state.tokens = tokens;
   el.route.value = tokens.join(' ');
   if (tokens.length >= 2) { runRoute(); return; }
@@ -1524,7 +1531,7 @@ function renderLegs() {
       return `<div class="legsug"><b>Ausweichplätze (≤ 15 km zur Strecke):</b> ${alts.length ? alts.slice(0, 12).map((a) => `${escHtml(a.code)} bei ${fmtNum(a.s * NM_PER_KM, 0)} NM`).join(' · ') : 'keine'}</div>`;
     })()
     + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt das Wetter an dieser Stelle.</div>'
-    + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button>';
+    + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="msfsBtn">MSFS 2024 exportieren (.pln)</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button>';
   box.hidden = false;
   const sb = box.querySelector('#sugBtn');
   if (sb) sb.addEventListener('click', () => {
@@ -1534,6 +1541,7 @@ function renderLegs() {
     drawSection();
   });
   box.querySelector('#gpxBtn').addEventListener('click', exportGpx);
+  box.querySelector('#msfsBtn').addEventListener('click', exportMsfs);
   box.querySelector('#sdBtn').addEventListener('click', exportFlightplan);
 }
 // Route als GPX (route) herunterladen, damit sie im Navigationsgerät oder in Planungs-Apps landet
@@ -1655,12 +1663,103 @@ function flightplanXml(r, ft) {
     ...(hints.size ? ['  <WaypointNameHints>', ...[...hints].map(([pos, name]) => `    <Hint Location="${esc(pos)}" Name="${esc(name)}" />`), '  </WaypointNameHints>'] : []),
     '</DivelementsFlightPlanner>', ''].join('\r\n');
 }
+// Name und Speicherort wählen. Welche Wege es gibt, bestimmt der Browser: Speichern-Dialog des Systems (Chrome, Edge),
+// Teilen-Menü auf Handys („In Dateien sichern" oder direkt an SkyDemon), sonst der Ordner Downloads.
+const planFt = () => Math.round(Number(el.alt.value)) || 2000;
 function exportFlightplan() {
   const r = state.route; if (!r) return;
-  const ft = Math.round(Number(el.alt.value)) || 2000;
-  const name = `${r.waypoints[0].code} - ${r.waypoints[r.waypoints.length - 1].code}`.replace(/[^\wÄÖÜäöüß .-]/g, '');
-  downloadText(`${name}.flightplan`, 'application/octet-stream', flightplanXml(r, ft));   // neutraler Typ, sonst hängen manche Handys .xml an
-  setStatus(`Gespeichert: ${name}.flightplan. In SkyDemon öffnen.`);
+  saveRouteFile({ title: 'Als SkyDemon-Datei speichern', EXT: '.flightplan', desc: 'SkyDemon-Flugplan', xml: flightplanXml(r, planFt()), share: 'direkt an SkyDemon geben', then: 'In SkyDemon öffnen.' });
+}
+/* ---------- Microsoft Flight Simulator 2024 (.pln) ---------- */
+// Aufbau nach der SDK-Seite „EFB Flight Plan XML (PLN File) Properties“. Start und Ziel sind Flugplätze mit ICAO-Code,
+// alle Punkte dazwischen eigene Wegpunkte mit Position und Plan-Höhe: so stimmt der Weg auch dort, wo der Simulator
+// einen Platz oder ein Funkfeuer nicht kennt. Kennungen: höchstens 8 Zeichen, jede nur einmal.
+function msfsPlanXml(r, ft) {
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const dms = (v, pos, neg) => {
+    const c = Math.round(Math.abs(v) * 360000);
+    return `${v < 0 ? neg : pos}${Math.floor(c / 360000)}° ${Math.floor(c / 6000) % 60}' ${((c % 6000) / 100).toFixed(2)}"`;
+  };
+  const w = r.waypoints, last = w.length - 1, alt = `${ft < 0 ? '-' : '+'}${Math.abs(ft).toFixed(2).padStart(9, '0')}`;
+  const icao = (k) => (/^[A-Z]{4}$/.test(r.tokens[k]) && state.airports.has(r.tokens[k]) ? r.tokens[k] : '');
+  const dep = icao(0), dest = icao(last), used = new Set([dep, dest]);
+  const ident = (name, k) => {
+    const base = name.replace(/ß/g, 'ss').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 7) || `WP${k}`;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = base.slice(0, 7 - String(n).length) + n;
+    used.add(id);
+    return id;
+  };
+  const from = dep || w[0].code, to = dest || w[last].code;
+  const lines = w.map((p, k) => {
+    if ((k === 0 && dep) || (k === last && dest)) return '';
+    const id = ident(p.code, k);
+    return `        <ATCWaypoint id="${id}">
+            <ATCWaypointType>User</ATCWaypointType>
+            <WorldPosition>${dms(p.lat, 'N', 'S')},${dms(p.lon, 'E', 'W')},${alt}</WorldPosition>
+            <ICAO>
+                <ICAOIdent>${id}</ICAOIdent>
+            </ICAO>
+        </ATCWaypoint>`;
+  }).filter(Boolean);
+  return ['<?xml version="1.0" encoding="UTF-8"?>', '<SimBase.Document>', '    <FlightPlan.FlightPlan>',
+    ...(dep ? [`        <DepartureID>${dep}</DepartureID>`] : []), ...(dest ? [`        <DestinationID>${dest}</DestinationID>`] : []),
+    `        <Title>${esc(from)} - ${esc(to)}</Title>`, `        <Descr>${esc(from)} - ${esc(to)}, ${ft} ft</Descr>`,
+    '        <FPType>VFR</FPType>', `        <CruisingAlt>${ft.toFixed(3)}</CruisingAlt>`,
+    '        <AppVersion>', '            <AppVersionMajor>12</AppVersionMajor>', '        </AppVersion>',
+    ...lines, '    </FlightPlan.FlightPlan>', '</SimBase.Document>', ''].join('\n').replace(/\n/g, '\r\n');
+}
+function exportMsfs() {
+  const r = state.route; if (!r) return;
+  saveRouteFile({ title: 'Flugplan für MSFS 2024 speichern', EXT: '.pln', desc: 'MSFS-2024-Flugplan', xml: msfsPlanXml(r, planFt()), share: 'an den PC schicken',
+    note: `Mit Plan-Höhe ${fmtInt(planFt())} ft. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei dort laden.`, then: 'In MSFS 2024 im EFB-Flugplaner laden.' });
+}
+function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
+  const r = state.route; if (!r || document.getElementById('sdDlg')) return;
+  const TYPE = 'application/octet-stream';   // neutraler Typ, sonst hängen manche Handys .xml an
+  const clean = (t) => (t.toLowerCase().endsWith(EXT) ? t.slice(0, -EXT.length) : t).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').slice(0, 80).replace(/^[. ]+|[. ]+$/g, '');
+  const canPick = typeof window.showSaveFilePicker === 'function';
+  let canShare = false;
+  try { canShare = !canPick && COARSE && !!navigator.canShare && navigator.canShare({ files: [new File([xml], `Route${EXT}`, { type: TYPE })] }); } catch (e) { /* kein Teilen */ }
+  const d = document.createElement('dialog');
+  d.id = 'sdDlg';
+  d.className = 'askbox';
+  d.innerHTML = `<p><b>${title}</b></p>${note ? `<p>${note}</p>` : ''}
+    <label>Name<input type="text" aria-label="Dateiname" autocomplete="off" spellcheck="false" maxlength="80"></label>
+    <p class="askhint">${canPick ? '„Ort wählen“ öffnet den Speichern-Dialog deines Geräts.'
+    : canShare ? '„Ort wählen“ öffnet das Teilen-Menü: dort in Dateien sichern oder ' + share + '.'
+      : 'Dieser Browser lässt keine Ortswahl zu. Die Datei kommt in den Ordner Downloads.'}</p>
+    <p class="askerr" role="alert" hidden></p>
+    <div class="askbtns">${canPick || canShare ? '<button type="button" class="primary" data-a="ort">Ort wählen …</button>' : ''}<button type="button" data-a="down"${canPick || canShare ? '' : ' class="primary"'}>In Downloads speichern</button><button type="button" class="askcancel" data-a="zu">Abbrechen</button></div>`;
+  const inp = d.querySelector('input'), err = d.querySelector('.askerr');
+  inp.value = clean(`${r.waypoints[0].code} - ${r.waypoints[r.waypoints.length - 1].code}`);
+  const fail = (t) => { err.textContent = t; err.hidden = false; };
+  const done = (name) => { d.close(); setStatus(`Gespeichert: ${name}. ${then}`); };
+  const save = async (how) => {
+    const name = clean(inp.value) + EXT;
+    if (name === EXT) { fail('Bitte einen Namen eingeben.'); inp.focus(); return; }
+    err.hidden = true;
+    if (how === 'down') { downloadText(name, TYPE, xml); done(`${name} im Ordner Downloads`); return; }
+    try {
+      if (canPick) {
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: desc, accept: { [TYPE]: [EXT] } }] });
+        const w = await h.createWritable();
+        await w.write(xml);
+        await w.close();
+        done(h.name || name);
+      } else { await navigator.share({ files: [new File([xml], name, { type: TYPE })] }); done(name); }
+    } catch (e) {
+      if (e.name !== 'AbortError') fail('Das lässt dein Gerät hier nicht zu. Bitte „In Downloads speichern“ nehmen.');   // AbortError: selbst abgebrochen
+    }
+  };
+  d.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'zu') d.close(); else save(a.dataset.a);
+  });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(canPick || canShare ? 'ort' : 'down'); } });
+  d.addEventListener('close', () => d.remove());
+  document.body.appendChild(d);
+  d.showModal();
 }
 function renderChips() {
   el.chips.innerHTML = '';
@@ -1772,7 +1871,7 @@ function addWaypointFromInput() {
     setStatus(`„${tok}“ ist kein bekannter Flugplatz. Koordinaten schreiben, z. B. 47.52N,11.20E.`, true);
     return;
   }
-  addRoutePoint(tok);
+  pickPoint(tok);
   el.wpIn.value = '';
   hideApSuggest();
 }
@@ -2646,7 +2745,7 @@ function navMapBox() {
   const b = state.map.getBounds();
   return [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()];
 }
-// Funkfeuer auf der Karte (Kreis mit Kennung und Frequenz). Antippen nimmt es in die Route auf.
+// Funkfeuer auf der Karte (Kreis mit Kennung). Antippen nimmt es in die Route auf.
 function drawNavaids() {
   if (!state.map) return;
   if (!state.navLayer) state.navLayer = L.layerGroup().addTo(state.map);
@@ -2660,11 +2759,11 @@ function drawNavaids() {
   state.navShown = list;
   for (const n of list) {
     L.circleMarker([n.lat, n.lon], { renderer: state.pointRenderer, radius: 5, color: '#00e5ff', weight: 2, fillColor: '#070d1c', fillOpacity: 1, interactive: false })
-      .bindTooltip(`${escHtml(n.ident)}${n.freq ? ' · ' + n.freq : ''}`, { permanent: true, direction: 'right', className: 'wp-label', offset: [8, 0] })
+      .bindTooltip(escHtml(n.ident), { permanent: true, direction: 'right', className: 'wp-label', offset: [8, 0] })
       .addTo(state.navLayer);
     // Unsichtbare größere Fläche darüber: mit dem Finger leichter zu treffen
     L.circleMarker([n.lat, n.lon], { renderer: state.pointRenderer, radius: 14, stroke: false, fillOpacity: 0, bubblingMouseEvents: false })
-      .on('click', () => addRoutePoint(navToken(n)))
+      .on('click', () => pickPoint(navToken(n)))
       .addTo(state.navLayer);
   }
 }
@@ -2763,16 +2862,23 @@ function gaforRateRoute(r, stepIdxArg) {
   if (!any) return null;
   return { cat: gaforCategory(minVis, minCeil), visKm: minVis, ceilFt: minCeil };
 }
+// Legende der Karte: rechts als Lasche, standardmäßig zugeklappt. GAFOR-Farben nur, solange Einstufungen gezeichnet sind.
 function updateGaforLegend(show) {
-  const box = document.getElementById('gaforLegend');
-  if (!box) return;
-  box.hidden = !show;
-  if (show && !box.dataset.filled) {
-    box.innerHTML = 'GAFOR-Einstufung (Schätzung aus ICON-D2): '
-      + ['O', 'D', 'M', 'X'].map((c) => `<span class="gl"><i style="background:${GAFOR_CAT_COL[c]}"></i>${c}</span>`).join(' ')
-      + ' <small>— O offen · D/M eingeschränkt · X geschlossen · kein amtlicher GAFOR</small>';
-    box.dataset.filled = '1';
-  }
+  state.gaforLeg = show;
+  const box = document.getElementById('mapLegend');
+  if (box && !box.hidden) renderMapLegend();
+}
+function renderMapLegend() {
+  const dot = (fill, edge, r = 6) => `<svg width="44" height="18" viewBox="0 0 44 18"><circle cx="22" cy="9" r="${r}" fill="${fill}" stroke="${edge}" stroke-width="2"/></svg>`;
+  const line = (col) => `<svg width="44" height="18" viewBox="0 0 44 18"><path d="M3 9H41" stroke="${col}" stroke-width="5" stroke-linecap="round"/></svg>`;
+  const row = (sw, label) => `<div class="lrow"><span class="sw">${sw}</span><span>${label}</span></div>`;
+  document.getElementById('mapLegend').innerHTML = '<h3>Legende</h3>'
+    + row(dot('#c62828', '#fff'), 'Start') + row(dot('#ffd600', '#fff'), 'Ziel') + row(dot('#e040fb', '#fff'), 'Wegpunkt') + row(line('#e040fb'), 'Route')
+    + row(dot('#ff8f00', '#fff'), 'Flugplatz bis 15 km neben der Route') + row(dot('#2b3a57', '#a9bcd9', 4), 'Flugplatz')
+    + row('<span class="ap-freq"><b>EDJA</b>TWR …</span>', 'Platzfrequenz: Tower (TWR), sonst Info, Radio oder Flugplatz (AD)')
+    + (state.navOn !== false && state.navAll ? row(dot('#070d1c', '#00e5ff', 5), 'Funkfeuer (VOR, NDB)') : '')
+    + (state.gaforLeg ? '<div class="lrow"><b>GAFOR-Einstufung, Schätzung aus ICON-D2 (kein amtlicher GAFOR)</b></div>'
+      + ['O', 'D', 'M', 'X'].map((c) => row(line(GAFOR_CAT_COL[c]), `<b>${c}</b> ${GAFOR_CAT_NAME[c]}`)).join('') : '');
 }
 
 // Kategorie der nächsten Stunden entlang der Route (ab der aktuellen Zeitstufe)
@@ -2826,22 +2932,20 @@ function drawGafor() {
       // Sichtbare Linie (nicht klickbar) + breite unsichtbare Klickfläche darüber: leichter zu treffen.
       L.polyline(r.coords, { color: col, weight: 3.5, opacity: 0.9, dashArray: dash, interactive: false })
         .addTo(state.gaforLayer);
-      const popupHtml = gaforPopup(r, info, canRate ? gaforHourly(r) : null) + `<div style="margin-top:6px"><button type="button" class="gaforadd">➜ An meine Route anhängen</button></div>`;
+      const popupHtml = gaforPopup(r, info, canRate ? gaforHourly(r) : null) + `<div style="margin-top:6px"><button type="button" class="gaforadd">➜ In die Route übernehmen</button></div>`;
       const hit = L.polyline(r.coords, { color: '#000', weight: 22, opacity: 0, interactive: true })
         .bindTooltip(`GAFOR ${escHtml(r.name)}${cat ? ' · ' + cat : ''}`, { sticky: true, className: 'wp-label' })
-        .bindPopup(popupHtml)
         .addTo(state.gaforLayer);
-      // Antippen hängt die GAFOR-Route sofort als Wegpunkte an (kein Ersetzen, nur Anhängen); das Popup
-      // zeigt zusätzlich die Einstufung und bleibt als Bestätigung offen.
+      const openInfo = (latlng) => {
+        const pop = L.popup().setLatLng(latlng).setContent(popupHtml).openOn(state.map);
+        const bAdd = pop.getElement() && pop.getElement().querySelector('.gaforadd');
+        if (bAdd) bAdd.addEventListener('click', () => { state.map.closePopup(); pickGafor(r, latlng, openInfo); }, { once: true });
+      };
       // Liegt ein Flugplatz oder Funkfeuer unter der breiten Klickfläche, ist der gemeint.
       hit.on('click', (e) => {
-        const near = routeTargetNear(e.latlng);
-        if (near) { state.map.closePopup(); addRoutePoint(near.tok); } else loadGaforRoute(r, true);
-      });
-      hit.on('popupopen', (ev) => {
-        const el2 = ev.popup.getElement();
-        const bAdd = el2 && el2.querySelector('.gaforadd');
-        if (bAdd) bAdd.addEventListener('click', () => loadGaforRoute(r, true), { once: true });
+        L.DomEvent.stopPropagation(e);
+        const near = tapTarget(e.latlng);
+        if (near) pickPoint(near.tok); else pickGafor(r, e.latlng, openInfo);
       });
     }
   }
@@ -2851,68 +2955,72 @@ function drawGafor() {
         .bindTooltip(escHtml(w.name), { direction: 'top' })
         .bindPopup(`<b>${escHtml(w.name)}</b><br>${w.route ? `Nähe Route ${escHtml(w.route)}` : `Platz ${escHtml(w.place || '')}`}<br><a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer">Webcam bei der Quelle öffnen</a><br><small>Nur ein Link. Das Bild kommt von der Quelle.</small>`)
         // Beim Anlegen einer Route ist der Flugplatz daneben gemeint, nicht die Webcam
-        .on('click', (e) => { const near = state.route ? null : routeTargetNear(e.latlng); if (near) { state.map.closePopup(); addRoutePoint(near.tok); } })
+        .on('click', (e) => { const near = state.route ? null : tapTarget(e.latlng); if (near) { state.map.closePopup(); pickPoint(near.tok); } })
         .addTo(state.wcLayer);
     }
   }
 }
 
-// Eine GAFOR-Route aus dem Popup übernehmen. Dichte Linien werden auf höchstens 12 Wegpunkte
-// ausgedünnt. Sie wird zwischen den bestehenden Start- und Zielpunkt eingefügt (die Route bleibt
-// also bei demselben Start und Ziel); manuelle Zwischenpunkte bleiben erhalten, zwischen dem
-// GAFOR-Abschnitt und dem Ziel. Ist schon eine GAFOR-Route eingefügt, fragt eine zweite, ob sie
-// dahinter angehängt oder davor vorangestellt werden soll.
 function splitGafor(tokens) {
   const seg = state.gaforSegment || [];
   const at = seg.length ? tokens.findIndex((t, i) => seg.every((g, j) => tokens[i + j] === g)) : -1;
   if (at < 0) return { rest: tokens.slice(), seg: [], at: -1 };   // auch wenn die Strecke seither verändert wurde
   return { rest: [...tokens.slice(0, at), ...tokens.slice(at + seg.length)], seg, at };
 }
-async function loadGaforRoute(r, append) {
+// Dichte Linien werden auf höchstens 12 Wegpunkte ausgedünnt
+function gaforTokens(r) {
+  const p = r.coords, N = Math.min(12, p.length);
+  return Array.from({ length: N }, (_, k) => p[Math.round((k * (p.length - 1)) / (N - 1))]).map((c) => coordToken(c[0], c[1]));
+}
+const tokKm = (a, b) => { const p = latLonOfToken(a), q = latLonOfToken(b); return p && q ? haversineKm(p.lat, p.lon, q.lat, q.lon) : 0; };
+// Etappe und Flugrichtung mit dem kleinsten Umweg, für eine GAFOR-Strecke oder einen einzelnen Punkt
+function bestLeg(toks, rest) {
+  let best = { k: 0, rev: false, km: Infinity };
+  for (let k = 0; k < rest.length - 1; k++) {
+    for (const rev of [false, true]) {
+      const a = toks[rev ? toks.length - 1 : 0], z = toks[rev ? 0 : toks.length - 1];
+      const km = tokKm(rest[k], a) + tokKm(z, rest[k + 1]) - tokKm(rest[k], rest[k + 1]);
+      if (km < best.km) best = { k, rev, km };
+    }
+  }
+  return best;
+}
+// how: 'neu' = nur diese Strecke, 'anhaengen' = hinter das Ziel, 'einfuegen' = in die Etappe mit dem kleinsten Umweg.
+// Gibt es schon eine GAFOR-Strecke in der Route, fragt das Einfügen, ob die zweite davor oder dahinter soll.
+async function loadGaforRoute(r, how) {
   if (!r || !Array.isArray(r.coords) || r.coords.length < 2) return;
-  const pts = r.coords, MAXN = 12;
-  let chosen;
-  if (pts.length <= MAXN) chosen = pts;
-  else { chosen = []; for (let k = 0; k < MAXN; k++) chosen.push(pts[Math.round(k * (pts.length - 1) / (MAXN - 1))]); }
-  const toks = chosen.map((c) => coordToken(c[0], c[1]));
-  if (state.map && state.map.closePopup) state.map.closePopup();
-  const nameGafor = () => toks.forEach((t, i) => { ptNames[t] = `${cleanName(r.name.split(/\s/)[0])}-${i + 1}`; });
-  if (!append) {
-    nameGafor();
-    state.gaforSegment = toks.slice();
-    setTokens(toks);
-    setStatus(`GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
-    return;
-  }
-  const { rest, seg, at } = splitGafor(state.tokens);
-  // Flugrichtung: das Ende, das näher am Start liegt, zuerst
-  const A = rest.length ? latLonOfToken(rest[0]) : null;
-  const Z = rest.length > 1 ? latLonOfToken(rest[rest.length - 1]) : null;
-  if (A) {
-    const p = chosen[0], q = chosen[chosen.length - 1];
-    const way = (from, to) => haversineKm(A.lat, A.lon, from[0], from[1]) + (Z ? haversineKm(to[0], to[1], Z.lat, Z.lon) : 0);
-    if (way(q, p) < way(p, q)) toks.reverse();
-  }
-  nameGafor();
-  let where = null;
-  if (seg.length) {
-    where = await askChoice(`In der Strecke ist schon eine GAFOR-Route. Wo soll „${r.name}“ hin?`, [
+  const toks = gaforTokens(r), all = state.tokens.slice(), { rest, seg, at } = splitGafor(all);
+  if (how === 'einfuegen' && rest.length < 2 && !seg.length) how = 'anhaengen';
+  if (!all.length) how = 'neu';
+  let out, newSeg = toks, text;
+  if (how === 'neu') { out = toks; text = 'als neue Route übernommen'; }
+  else if (how === 'anhaengen') {
+    const last = all[all.length - 1];
+    if (tokKm(last, toks[toks.length - 1]) < tokKm(last, toks[0])) toks.reverse();
+    out = [...all, ...toks];
+    if (seg.length && at + seg.length === all.length) newSeg = [...seg, ...toks];
+    text = 'angehängt';
+  } else if (seg.length) {
+    const where = await askChoice(`In der Strecke ist schon eine GAFOR-Route. Wo soll „${r.name}“ hin?`, [
       { value: 'davor', label: 'Davor', hint: 'Richtung Start', primary: true },
       { value: 'dahinter', label: 'Dahinter', hint: 'Richtung Ziel', primary: true },
     ]);
     if (!where) { setStatus('GAFOR-Route nicht eingefügt, die Strecke bleibt unverändert.'); return; }
+    const pre = where === 'davor', A = pre ? all[at - 1] : seg[seg.length - 1], Z = pre ? seg[0] : all[at + seg.length];
+    const way = (f, l) => (A ? tokKm(A, f) : 0) + (Z ? tokKm(l, Z) : 0);
+    if (way(toks[toks.length - 1], toks[0]) < way(toks[0], toks[toks.length - 1])) toks.reverse();
+    newSeg = pre ? [...toks, ...seg] : [...seg, ...toks];
+    out = [...all.slice(0, at), ...newSeg, ...all.slice(at + seg.length)];
+    text = `${where} eingefügt`;
+  } else {
+    const { k, rev } = bestLeg(toks, rest);
+    if (rev) toks.reverse();
+    out = [...rest.slice(0, k + 1), ...toks, ...rest.slice(k + 1)];
+    text = `zwischen ${tokenName(rest[k])} und ${tokenName(rest[k + 1])} eingefügt`;
   }
-  const prependAnswer = where === 'davor';
-  const newSeg = seg.length ? (prependAnswer ? toks.concat(seg) : seg.concat(toks)) : toks.slice();
-  // Beim Zeichnen zählt die Reihenfolge der Tipps: direkt vor das Ziel. Sonst gleich nach dem Start.
-  const pos = seg.length ? at : (state.drawMode && rest.length >= 2 ? rest.length - 1 : Math.min(1, rest.length));
-  let out = [...rest.slice(0, pos), ...newSeg, ...rest.slice(pos)];
-  out = out.filter((t, i) => i === 0 || t !== out[i - 1]);   // doppelte Übergangspunkte entfernen
-  setTokens(out);
-  state.gaforSegment = newSeg.slice();   // nach setTokens setzen, das sonst beim Neuaufbau zurückgesetzt wird
-  setStatus(seg.length
-    ? `GAFOR-Route „${r.name}“ ${prependAnswer ? 'davor' : 'dahinter'} eingefügt (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`
-    : `GAFOR-Route „${r.name}“ ${rest.length >= 2 ? 'zwischen Start und Ziel eingefügt' : 'übernommen'} (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`);
+  toks.forEach((t, i) => { ptNames[t] = `${cleanName(r.name.split(/\s/)[0])}-${i + 1}`; });
+  editRoute(out, newSeg);
+  setStatus(`GAFOR-Route „${r.name}“ ${text} (${state.tokens.length} Punkte gesamt). Kein amtlicher GAFOR.`);
 }
 
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
@@ -3530,7 +3638,8 @@ function buildLabels() {
 // Flugplatz-Beschriftung: ICAO (oder Name) und – falls vorhanden – die wichtigste Frequenz
 function apLabelText(a) {
   const code = /^[A-Z]{4}$/.test(a.code) ? a.code : (a.name || a.code);
-  return (a.freqs && a.freqs.length) ? `${code} · ${a.freqs[0]}` : code;
+  const f = apFreqText(a.code, 1);
+  return f ? `${code} · ${f}` : code;
 }
 
 // Kartenklick-Position in der 3D-Ansicht: Säule vom Gelände bis zur Plan-Höhe, Bodenscheibe,
@@ -4099,7 +4208,9 @@ function update3d(opts = {}) {
   const altTxt = flying ? `${fmtInt(flyKm * 1000 * FT_PER_M)} ft GPS` : (v.flight ? 'keine GPS-Höhe' : flLabel(flyKm * 1000 * FT_PER_M));
   const showAgl = Number.isFinite(aglFt) && (flying || !v.flight);
   const offKm = useGps ? projectToRouteS(state.pos.lat, state.pos.lon).offKm : 0;
-  if (v.over || offKm > 3) ensureDem();
+  const far = v.over || offKm > 3;   // nur hier wird nach dem Höhenmodell gefragt, nicht beim Verschieben der Karte
+  if (far) ensureDem();
+  if (far !== v.far) { v.far = far; checkNet(); }
   const offTxt = offKm > 1 ? ` · ${fmtNum(offKm * NM_PER_KM)} NM neben Route` : '';
   document.getElementById('flyInfo').textContent = `${fmtNum(s * NM_PER_KM)} NM · ${altTxt}${showAgl ? ` · ${fmtInt(aglFt)} ft über Gelände` : ''}${offTxt}${useGps ? (flying ? ' · Flugmodus' : ' · GPS') : ''}`;
 }
@@ -5768,7 +5879,7 @@ function renderLegend(sd) {
     rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
   }
   if (state.navOn !== false && state.navAll) {
-    rows.push(row('<i class="navdot"></i>', 'IFR-Wegpunkte: Funkfeuer (VOR, NDB) nahe der Route, Kennung und Frequenz. Dreieck im Querschnitt'));
+    rows.push(row('<i class="navdot"></i>', 'IFR-Wegpunkte: Funkfeuer (VOR, NDB) nahe der Route. Auf der Karte mit Kennung, im Querschnitt als Dreieck mit Frequenz'));
   }
   if (sd.wx && state.wxOn !== false) {
     rows.push(row('<i class="wxsw" style="background:rgba(200,210,220,0.5)"></i>', 'Nebel: graue Schicht am Boden, rund 300 m hoch (aus dem Wettercode des Modells)'));
@@ -5892,12 +6003,17 @@ function initMap() {
     el.mapEl.textContent = 'Karte nicht geladen (Leaflet fehlt). Wetterquerschnitt und Daten funktionieren trotzdem.';
     return;
   }
+  // Ein Finger wackelt beim Tippen ein paar Pixel. Leaflet hält schon 3 für Verschieben und verschluckt den Tipp.
+  if (COARSE) L.Draggable.mergeOptions({ clickTolerance: 12 });
   state.map = L.map(el.mapEl, { zoomControl: true, attributionControl: true }).setView([47.9, 10.7], 8);
   try { const v = JSON.parse(localStorage.getItem('querschnitt.mapView')); if (v) state.map.setView([v[0], v[1]], v[2]); } catch (e) { /* kein brauchbarer Ausschnitt gemerkt */ }
   state.canvasRenderer = L.canvas({ padding: 0.3 });
   // Routenlinie über den breiten GAFOR-Klickflächen, Funkfeuer und Webcams wiederum über der Linie
   state.map.createPane('routeLine').style.zIndex = 410;
   state.map.createPane('points').style.zIndex = 420;
+  const freqPane = state.map.createPane('freq');
+  freqPane.style.zIndex = 415;
+  freqPane.style.pointerEvents = 'none';
   state.lineRenderer = L.svg({ pane: 'routeLine', padding: 0.3 });
   state.pointRenderer = L.svg({ pane: 'points', padding: 0.3 });
   state.airLayer = L.layerGroup().addTo(state.map);
@@ -5905,6 +6021,7 @@ function initMap() {
   state.gpsLayer = L.layerGroup().addTo(state.map);
   state.map.on('zoomend', drawAirports);
   // Karte über die Strecke hinaus verschoben: Höhenmodell nachladen
+  state.map.on('moveend', drawFreqLabels);
   state.map.on('moveend', () => {
     const c0 = state.map.getCenter();
     localStorage.setItem('querschnitt.mapView', JSON.stringify([+c0.lat.toFixed(4), +c0.lng.toFixed(4), state.map.getZoom()]));
@@ -5916,12 +6033,9 @@ function initMap() {
   state.map.on('click', (e) => {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
-    if (state.drawMode || !state.route) {
-      const near = routeTargetNear(e.latlng);
-      if (near) addRoutePoint(near.tok); else addRoutePoint(coordToken(e.latlng.lat, e.latlng.lng));
-      return;
-    }
-    markCrossSection(e.latlng.lat, e.latlng.lng);
+    const near = tapTarget(e.latlng);
+    if (!near && state.route && !state.drawMode) markCrossSection(e.latlng.lat, e.latlng.lng);   // zeigt die Stelle auch im Querschnitt
+    pickPoint(near ? near.tok : coordToken(e.latlng.lat, e.latlng.lng));
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
 }
@@ -6205,6 +6319,86 @@ function setBase(key, initial = false) {
   }
 }
 
+/* ---------- Flugplatzfrequenzen (open flightmaps, web/ofm/freq.json): Tower, sonst Info oder Radio ---------- */
+let apFreqDoc = null;
+async function loadApFreq() {
+  const r = await fetch('ofm/freq.json', { cache: 'no-cache' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  apFreqDoc = (await r.json()).freq;
+  if (!state.map) return;
+  state.routeLayer.eachLayer((m) => { if (m.wpCode) { m.wpFull = undefined; m.setTooltipContent(wpLabel(m.wpCode)); } });
+  drawAirports();
+}
+function apFreqText(code, max = 2) {
+  const f = apFreqDoc && apFreqDoc[code];
+  if (f) return `${f[0]} ${f.slice(1, 1 + max).join(' / ')}`;
+  // Länder ohne open-flightmaps-Daten: nur der Tower aus dem Datenpaket. Die übrigen Angaben dort sind oft
+  // Fluginformationsdienste (Langen Information), keine Platzfrequenzen.
+  const a = state.airports.get(code);
+  if (!a || !a.freqs || /^(ED|ET|LO|LS|LI)/.test(code)) return '';
+  const mhz = a.freqs.map((q) => (/^TWR ([\d.]+)$/.exec(q) || [])[1]).find((v) => v >= 118 && v < 137);
+  return mhz ? `TWR ${Number(mhz).toFixed(3)}` : '';
+}
+function wpLabel(code) {
+  const f = apFreqText(code);
+  return escHtml(code) + (f ? `<br><span class="fq">${f}</span>` : '');
+}
+function airTip(a) {
+  const f = apFreqText(a.code, 4);
+  return escHtml(`${a.code}${a.name ? ' · ' + a.name : ''}${f ? ' · ' + f : ''}`);
+}
+// Schilder mit Platzfrequenz: zuerst Plätze nahe der Route, dann Plätze mit Tower, ab Zoom 9 alle.
+// Was ein anderes Schild oder einen Wegpunkt verdecken würde, bleibt weg und kommt beim Hineinzoomen.
+const FREQ_MAX = 60;
+let freqCtx = null;
+function drawFreqLabels() {
+  const map = state.map;
+  if (!map) return;
+  if (!state.freqLayer) state.freqLayer = L.layerGroup().addTo(map);
+  state.freqLayer.clearLayers();
+  if (!freqCtx) { freqCtx = document.createElement('canvas').getContext('2d'); freqCtx.font = '800 11px system-ui, sans-serif'; }
+  const wide = (...t) => Math.ceil(Math.max(...t.map((x) => freqCtx.measureText(x).width))) + 12;
+  const z = map.getZoom(), size = map.getSize(), boxes = [], wps = new Set(), H = 30;
+  const free = (x0, y0, x1, y1) => !boxes.some((b) => x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]);
+  state.routeLayer.eachLayer((m) => {
+    if (!m.wpCode) return;
+    const p = map.latLngToContainerPoint(m.getLatLng());
+    let half = wide(m.wpCode + ' ', apFreqText(m.wpCode)) / 2 + 2, up = 52;
+    const full = free(p.x - half, p.y - up, p.x + half, p.y - 14);   // Platz neben dem Nachbarn? Sonst nur der Name
+    if (!full) { half = wide(m.wpCode + ' ') / 2 + 2; up = 38; }
+    if (m.wpFull !== full) { m.wpFull = full; m.setTooltipContent(full ? wpLabel(m.wpCode) : escHtml(m.wpCode)); }
+    wps.add(m.wpCode);
+    boxes.push([p.x - half, p.y - up, p.x + half, p.y + 14]);
+  });
+  const mr = map.getContainer().getBoundingClientRect();
+  for (const c of map.getContainer().querySelectorAll('.leaflet-control, .routedone, .fsbtn, .legendtab')) {
+    const q = c.getBoundingClientRect();
+    if (q.width) boxes.push([q.left - mr.left, q.top - mr.top, q.right - mr.left, q.bottom - mr.top]);
+  }
+  const near = state.airNear || new Set(), list = [];
+  for (const a of state.airShown || []) {
+    if (wps.has(a.code)) continue;
+    const p = map.latLngToContainerPoint([a.lat, a.lon]);
+    if (p.x < 0 || p.y < 0 || p.x > size.x || p.y > size.y) continue;
+    if (near.has(a)) boxes.push([p.x - 6, p.y - 6, p.x + 6, p.y + 6]);
+    const text = apFreqText(a.code);
+    if (!text) continue;
+    const rank = near.has(a) ? 0 : text.startsWith('TWR') ? 1 : 2;
+    if (rank === 0 || z >= (rank === 1 ? 7 : 9)) list.push({ a, p, text, rank });
+  }
+  list.sort((x, y) => x.rank - y.rank);
+  let n = 0;
+  for (const { a, p, text } of list) {
+    const w = wide(a.code, text);
+    const at = [[p.x + 9, p.y - H / 2], [p.x - 9 - w, p.y - H / 2], [p.x - w / 2, p.y + 9], [p.x - w / 2, p.y - 9 - H]].find(([x, y]) => x >= 0 && x + w <= size.x && free(x, y, x + w, y + H));
+    if (!at) continue;
+    boxes.push([at[0] - 2, at[1] - 2, at[0] + w + 2, at[1] + H + 2]);
+    L.marker([a.lat, a.lon], { pane: 'freq', interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'ap-freq', html: `<b>${escHtml(a.code)}</b>${text}`, iconSize: [w, H], iconAnchor: [p.x - at[0], p.y - at[1]] }) }).addTo(state.freqLayer);
+    if (++n >= FREQ_MAX) break;
+  }
+}
+
 // Abstand eines Flugplatzes zur aktuellen Route (km). Reduzierte Streckenpunkte und Bounding-Box
 // werden je Route einmal gebildet und zwischengespeichert, damit das Neuzeichnen schnell bleibt.
 const APT_NEAR_KM = 15;   // „in der Nähe der Route": mögliche Ausweich-/Zwischenplätze
@@ -6239,7 +6433,7 @@ function drawAirports() {
     L.circleMarker([a.lat, a.lon], {
       renderer: state.canvasRenderer, radius: 3, weight: 1, color: '#a9bcd9', fillColor: '#2b3a57', fillOpacity: 0.9,
       bubblingMouseEvents: false,
-    }).bindTooltip(`${a.code}${a.name ? ' · ' + a.name : ''}`)
+    }).bindTooltip(airTip(a))
       .on('click', () => addAirport(a.code))
       .addTo(state.airLayer);
   }
@@ -6248,10 +6442,12 @@ function drawAirports() {
     L.circleMarker([a.lat, a.lon], {
       renderer: state.canvasRenderer, radius: 6, weight: 2, color: '#ffffff', fillColor: '#ff8f00', fillOpacity: 0.95,
       bubblingMouseEvents: false,
-    }).bindTooltip(`${a.code}${a.name ? ' · ' + a.name : ''} · nahe der Route`)
+    }).bindTooltip(`${airTip(a)} · nahe der Route`)
       .on('click', () => addAirport(a.code))
       .addTo(state.airLayer);
   }
+  state.airNear = new Set(near);
+  drawFreqLabels();
 }
 
 // Position eines Tokens (ICAO oder Koordinate), falls bekannt – für die Einfügestelle in der Route.
@@ -6273,7 +6469,7 @@ function insertTokenAt(tok, lat, lon) {
     return [...existing.slice(0, -1), tok, existing[existing.length - 1]];
   }
   const tokens = existing.slice();
-  tokens.splice(legAt(lat, lon) + 1, 0, tok);
+  tokens.splice(bestLeg([tok], tokens).k + 1, 0, tok);
   return tokens;
 }
 function inData(ll, name) {
@@ -6300,7 +6496,78 @@ function addRoutePoint(tok) {
     : before === 1 ? `Ziel gesetzt: ${name}. ${state.drawMode ? 'Weitere Punkte kommen dazwischen.' : 'Linie ziehen fügt Wegpunkte ein.'}`
       : `${name} zwischen Start und Ziel eingefügt.`);
 }
-function addAirport(code) { addRoutePoint(code); }
+function addAirport(code) { pickPoint(code); }
+
+/* ---------- Angetippter Punkt oder GAFOR-Strecke: anhängen, einfügen oder neue Route ----------
+   Start und Ziel setzt ein Tipp direkt. Danach fragt eine Leiste am Bildschirmrand, was mit dem Punkt geschehen soll.
+   Ein Tipp woanders hin wählt einfach den neuen Punkt. */
+const COARSE = !!window.matchMedia && window.matchMedia('(any-pointer: coarse)').matches;
+function hidePick() {
+  const bar = document.getElementById('pickBar');
+  if (bar) bar.hidden = true;
+  if (state.pickLayer) { state.pickLayer.remove(); state.pickLayer = null; }
+}
+function showPick(title, latlng, layer, buttons) {
+  hidePick();
+  const bar = document.getElementById('pickBar');
+  bar.innerHTML = '';
+  const head = document.createElement('div'), t = document.createElement('span'), x = document.createElement('button');
+  head.className = 'pickhead';
+  t.textContent = title;
+  x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Schließen');
+  x.addEventListener('click', hidePick);
+  head.append(t, x);
+  bar.append(head);
+  for (const o of buttons) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (o.primary) b.className = 'primary';
+    b.textContent = o.label;
+    if (o.hint) { const h = document.createElement('small'); h.textContent = o.hint; b.appendChild(h); }
+    b.addEventListener('click', () => { hidePick(); o.run(); });
+    if (o.head) x.before(b); else bar.append(b);
+  }
+  state.pickLayer = layer.addTo(state.map);
+  // Am Finger bleibt das Namensschild sonst quer über der Karte stehen, der Name steht schon in der Leiste
+  if (COARSE) state.map.eachLayer((l) => { if (l instanceof L.Tooltip && !l.options.permanent) l.remove(); });
+  bar.hidden = false;
+  // Liegt der Punkt unten am Bildschirm, kommt die Leiste nach oben, damit er sichtbar bleibt
+  const y = el.mapEl.getBoundingClientRect().top + state.map.latLngToContainerPoint(latlng).y;
+  bar.classList.toggle('oben', y > window.innerHeight - bar.offsetHeight - 30);
+}
+function pickPoint(tok) {
+  const ll = latLonOfToken(tok), pt = parseToken(tok).kind === 'pt';
+  if (!inData(ll, pt ? 'Dieser Punkt' : tok)) return;
+  // Start und Ziel ohne Rückfrage. Ist die Karte nicht zu sehen (Suchfeld in einer anderen Ansicht), an die passende Stelle.
+  if (!state.map || !state.route || splitGafor(state.tokens).rest.length < 2 || !el.mapEl.offsetWidth) { hidePick(); addRoutePoint(tok); return; }
+  const t = state.tokens, n = t.length, { k } = bestLeg([tok], t), ap = state.airports.get(tok);
+  if (COARSE && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();   // Tastatur weg
+  const name = !pt ? `${tok}${ap && ap.name ? ` · ${ap.name}` : ''}` : ptNames[tok] || 'Neuer Wegpunkt';
+  const buttons = [];
+  if (tok !== t[n - 1]) buttons.push({ label: 'Anhängen', hint: 'neues Ziel', primary: true, run: () => {
+    const { seg } = splitGafor(t);
+    editRoute([...t, tok], seg);
+    setStatus(`${tokenName(tok)} angehängt, das ist jetzt das Ziel.`);
+  } });
+  if (tok !== t[k] && tok !== t[k + 1]) buttons.push({ label: 'Einfügen', hint: `${tokenName(t[k])} – ${tokenName(t[k + 1])}`, primary: true, run: () => insertTokenOnLeg(k, tok) });
+  buttons.push({ label: 'Neue Route', hint: 'Start hier', run: () => { editRoute([tok], []); setStatus(`Neue Route ab ${tokenName(tok)}. Jetzt das Ziel antippen.`); } });
+  showPick(name, [ll.lat, ll.lon], L.circleMarker([ll.lat, ll.lon], { renderer: state.pointRenderer, radius: 13, weight: 4, color: '#e040fb', fillColor: '#fff', fillOpacity: 0.35, interactive: false }), buttons);
+}
+function pickGafor(r, latlng, openInfo) {
+  const { rest, seg } = splitGafor(state.tokens), buttons = [];
+  if (state.route) {
+    const { k } = bestLeg(gaforTokens(r), rest);
+    buttons.push({ label: 'Anhängen', hint: 'hinter das Ziel', primary: true, run: () => loadGaforRoute(r, 'anhaengen') },
+      { label: 'Einfügen', hint: seg.length ? 'davor / dahinter' : `${tokenName(rest[k])} – ${tokenName(rest[k + 1])}`, primary: true, run: () => loadGaforRoute(r, 'einfuegen') },
+      { label: 'Neue Route', hint: 'nur diese Strecke', run: () => loadGaforRoute(r, 'neu') });
+  } else {
+    const tok = coordToken(latlng.lat, latlng.lng);
+    buttons.push({ label: 'Übernehmen', hint: rest.length ? `ab ${tokenName(rest[0])}` : 'ganze Strecke', primary: true, run: () => loadGaforRoute(r, rest.length ? 'anhaengen' : 'neu') },
+      { label: 'Nur dieser Punkt', hint: rest.length ? 'als Ziel' : 'als Start', run: () => addRoutePoint(tok) });
+  }
+  buttons.push({ label: 'Info', head: true, run: () => openInfo(latlng) });
+  showPick(`GAFOR ${r.name}`, latlng, L.polyline(r.coords, { renderer: state.lineRenderer, color: '#e040fb', weight: 8, opacity: 0.55, interactive: false }), buttons);
+}
 // Funkfeuer stehen als Koordinate in der Route, die Kennung ist ihr Name.
 function navToken(n) {
   const tok = coordToken(n.lat, n.lon);
@@ -6308,10 +6575,11 @@ function navToken(n) {
   return tok;
 }
 // Gezeichneter Flugplatz oder Funkfeuer nahe am Tipp: die Punkte selbst sind mit dem Finger kaum zu treffen.
-const TAP_PX = 16;
-function routeTargetNear(latlng) {
+const TAP_PX = 16, FINGER_PX = 22;   // beim Ziehen, beim Antippen mit dem Finger
+const tapTarget = (latlng) => routeTargetNear(latlng, COARSE ? FINGER_PX : TAP_PX);
+function routeTargetNear(latlng, px = TAP_PX) {
   const p = state.map.latLngToContainerPoint(latlng);
-  let best = null, bd = TAP_PX;
+  let best = null, bd = px;
   const test = (o, make) => {
     const d = p.distanceTo(state.map.latLngToContainerPoint([o.lat, o.lon]));
     if (d <= bd) { bd = d; best = make; }
@@ -6360,7 +6628,9 @@ function setDrawMode(on) {
     updateRouteUi();
     drawGafor();
     loadNavaids();
-    setStatus('Zeichnen aktiv: tippe den Start auf die Karte.');
+    const m = el.mapEl.getBoundingClientRect();
+    if (m.top < 0 || m.bottom > window.innerHeight) el.mapEl.scrollIntoView({ block: 'center' });
+    setStatus('Neue Route: tippe den Start auf die Karte.');
     return;
   }
   const prev = state.drawPrev;
@@ -6368,7 +6638,7 @@ function setDrawMode(on) {
   if (!state.route && prev && prev.tokens.length >= 2) {
     setTokens(prev.tokens);
     state.gaforSegment = prev.seg;
-    setStatus('Keine neue Route gezeichnet – die vorherige bleibt.');
+    setStatus('Abgebrochen, die vorherige Route ist wieder da.');
   } else drawNavaids();
   drawGafor();
   updateRouteUi();
@@ -6432,13 +6702,15 @@ function drawRouteOnMap() {
     const endCls = k === 0 ? ' wp-start' : (k === state.route.waypoints.length - 1 ? ' wp-end' : '');
     const icon = L.divIcon({ className: 'wp-handle-wrap', html: `<div class="wp-handle${endCls}"></div>`, iconSize: [44, 44], iconAnchor: [22, 22] });
     const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, zIndexOffset: 1000, title: `${wp.code}: ziehen zum Verschieben, antippen für Menü` })
-      .bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
+      .bindTooltip(wpLabel(wp.code), { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
+    m.wpCode = wp.code;
     m.on('click', () => waypointMenu(k));
     m.on('drag', () => {
       const ll = m.getLatLng(), w = state.route.waypoints;
       const near = routeTargetNear(ll);
-      m.setTooltipContent(near ? near.name : wp.code);
+      m.wpFull = undefined;
+      m.setTooltipContent(near ? escHtml(near.name) : wpLabel(wp.code));
       showBand([w[k - 1], ll, w[k + 1]].filter(Boolean).map((p) => (p === ll ? ll : [p.lat, p.lon])));
     });
     m.on('dragend', () => { hideBand(); moveWaypoint(k, m.getLatLng()); });
@@ -6465,7 +6737,9 @@ function legAt(lat, lon) {
 function insertOnLeg(k, latlng) {
   const near = routeTargetNear(latlng);
   if (!near && !inData({ lat: latlng.lat, lon: latlng.lng }, 'Dieser Punkt')) return;
-  const tok = near ? near.tok : coordToken(latlng.lat, latlng.lng);
+  insertTokenOnLeg(k, near ? near.tok : coordToken(latlng.lat, latlng.lng));
+}
+function insertTokenOnLeg(k, tok) {
   const t = state.tokens.slice();
   const { seg, at } = splitGafor(t);
   const inSeg = at >= 0 && k + 1 > at && k + 1 < at + seg.length;
@@ -6498,7 +6772,137 @@ function showBand(pts) {
 }
 function hideBand() { if (state.band) { state.band.remove(); state.band = null; } }
 
+/* ---------- Luftraumwarnung: 2 Minuten vor dem Einflug, mit GPS oder Simulation ----------
+   Aus Position, Kurs, Fahrt und Steigrate wird der Weg der nächsten 2 Minuten geradeaus gerechnet. Gewarnt wird vor
+   Lufträumen A bis D und Kontrollzonen, RMZ, TMZ, Beschränkungs- und Gefahrengebieten sowie Sprungzonen, nicht
+   vor E und G, Segelflug- und Naturschutzgebieten. */
+const ASW_S = 120, ASW_STEP = 5, ASW_MIN_MPS = 12, ASW_TOL_M = 30;   // Vorlauf s, Schritt s, ab rund 23 kt, 100 ft Spielraum in der Höhe
+const asw = { list: new Map(), at: 0, alt: null, vs: 0, load: null, audio: null };
+function asWarnable(a) {
+  if (a.warn === undefined) {
+    a.warn = a.cls <= 3 || a.type === 'CTR' || a.type === 'RMZ' || /^(RMZ|TMZ|CTR|TSA|TRA|PJE)\b/.test(a.name)
+      || (a.cls === 7 && /^(ED|ET|LO|LS|LI|LF|LJ|LK|LZ|LH|LD|EB|EH|EL|EP)[ -]?[RPD][ -]?\d/.test(a.name));
+  }
+  return a.warn;
+}
+function asInside(a, lat, lon, alt) {
+  const b = a.bbox;
+  if (lat < b[0] || lat > b[1] || lon < b[2] || lon > b[3] || !pointInRing(lon, lat, a.ring)) return false;
+  if (!Number.isFinite(alt)) return a.lo.m < 3000;   // ohne GPS-Höhe: alles, was unter rund 10.000 ft beginnt
+  let g = 0;
+  if ((a.lo.agl && a.lo.m > 0) || a.hi.agl) { try { g = terrainAt(lat, lon) || 0; } catch (e) { g = 0; } }
+  const lo = a.lo.agl ? (a.lo.m > 0 ? g + a.lo.m : -Infinity) : a.lo.m;
+  return alt >= lo - ASW_TOL_M && alt <= (a.hi.agl ? g : 0) + a.hi.m + ASW_TOL_M;
+}
+// Frequenz des Luftraums; fehlt sie bei Kontrollzone oder RMZ, die des Flugplatzes darin
+function asFreqText(a) {
+  if (a.freq) return `${a.freq} MHz`;
+  if (a.type === 'CTR' || a.type === 'RMZ') {
+    for (const p of state.airList || []) {
+      if (p.lat < a.bbox[0] || p.lat > a.bbox[1] || p.lon < a.bbox[2] || p.lon > a.bbox[3]) continue;
+      const f = apFreqText(p.code);
+      if (f && (a.type === 'RMZ' || f.startsWith('TWR')) && pointInRing(p.lon, p.lat, a.ring)) return `${f} MHz (${p.code})`;
+    }
+  }
+  return '';
+}
+function asKind(a) {
+  if (a.type === 'RMZ' || /^RMZ/.test(a.name)) return 'Funkpflicht (RMZ)';
+  if (/^TMZ/.test(a.name)) return 'Transponderpflicht (TMZ)';
+  if (/^PJE/.test(a.name)) return 'Fallschirmsprunggebiet';
+  if (/^(TRA|TSA)/.test(a.name)) return 'zeitweise reserviert';
+  return a.cls === 7 ? 'gesperrt/beschränkt' : `Klasse ${AS_CLASS_NAME[a.cls]}`;
+}
+function aswBeep() {
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  const A = asw.audio; if (!A) return;
+  for (const t of [0, 0.35]) {
+    const o = A.createOscillator(), g = A.createGain();
+    o.frequency.value = 880; g.gain.value = 0.25;
+    o.connect(g).connect(A.destination); o.start(A.currentTime + t); o.stop(A.currentTime + t + 0.22);
+  }
+}
+// Beim Einschalten von GPS oder Simulation (Antippen): Ton freigeben und Luftraumdaten bereitlegen
+function aswArm() {
+  try { asw.audio = asw.audio || new (window.AudioContext || window.webkitAudioContext)(); asw.audio.resume(); } catch (e) { /* ohne Ton */ }
+  if (!state.airspacesAll && !asw.load) {
+    asw.load = loadOfmAirspace().then((d) => { if (!state.airspacesAll) state.airspacesAll = ofmToAirspaces(d); })
+      .catch((e) => setStatus(`Luftraumwarnung nicht möglich: Luftraumdaten fehlen (${e.message}).`, true)).finally(() => { asw.load = null; });
+  }
+}
+function checkAirspaceAhead() {
+  const p = state.pos, live = state.gpsWatch !== null || state.sim.on;
+  if (!p || !live || state.asWarnOn === false) { asw.list.clear(); asw.alt = null; asw.vs = 0; showAirspaceWarn(); return; }
+  const now = Date.now(), dt = (now - asw.at) / 1000;
+  if (dt < 0.9) return;
+  asw.at = now;
+  if (Number.isFinite(p.alt)) {
+    if (asw.alt !== null && dt < 10) asw.vs += (clamp((p.alt - asw.alt) / dt, -25, 25) - asw.vs) * Math.min(1, dt / 5);   // Steigrate, geglättet
+    else asw.vs = 0;
+    asw.alt = p.alt;
+  }
+  if (!state.airspacesAll) return;
+  const spd = p.speed, moving = Number.isFinite(spd) && spd >= ASW_MIN_MPS && Number.isFinite(p.heading);
+  const vs = Math.abs(asw.vs) < 0.5 ? 0 : asw.vs, h = (p.heading || 0) * Math.PI / 180;
+  const at = (t) => {
+    const lat = p.lat + (spd * t * Math.cos(h)) / 111195;
+    return [lat, p.lon + (spd * t * Math.sin(h)) / (111195 * Math.cos(p.lat * Math.PI / 180)), Number.isFinite(p.alt) ? p.alt + vs * t : NaN];
+  };
+  const end = moving ? at(ASW_S) : [p.lat, p.lon];
+  const y0 = Math.min(p.lat, end[0]), y1 = Math.max(p.lat, end[0]), x0 = Math.min(p.lon, end[1]), x1 = Math.max(p.lon, end[1]);
+  const inside = new Set(), ahead = new Map();
+  for (const a of state.airspacesAll) {
+    const b = a.bbox;
+    if (b[1] < y0 || b[0] > y1 || b[3] < x0 || b[2] > x1 || !asWarnable(a)) continue;
+    if (asInside(a, p.lat, p.lon, p.alt)) { inside.add(a.name); continue; }
+    if (!moving) continue;
+    for (let t = ASW_STEP; t <= ASW_S; t += ASW_STEP) {
+      if (!asInside(a, ...at(t))) continue;
+      const old = ahead.get(a.name);
+      if (!old || t < old.t) ahead.set(a.name, { a, t });
+      break;
+    }
+  }
+  let fresh = false;
+  for (const [name, { a, t }] of ahead) {
+    if (inside.has(name)) continue;   // anderer Teil desselben Luftraums
+    const w = asw.list.get(name);
+    if (!w) { asw.list.set(name, { a, eta: now + t * 1000, seen: now, first: now }); fresh = true; }
+    else if (!w.drin) { w.a = a; w.eta = now + t * 1000; w.seen = now; }
+    else if (now - w.seen > 60e3) { asw.list.set(name, { a, eta: now + t * 1000, seen: now, first: now }); fresh = true; }
+  }
+  for (const [name, w] of asw.list) {
+    if (inside.has(name)) {
+      if (!w.drin) { w.drin = now; if (!w.off) fresh = true; }
+      w.seen = now;
+    } else if (now - w.seen > (w.drin || w.off ? 60e3 : 8e3)) asw.list.delete(name);   // abgedreht oder längst durch
+  }
+  if (fresh) aswBeep();
+  showAirspaceWarn();
+}
+function showAirspaceWarn() {
+  let box = document.getElementById('asWarn');
+  const now = Date.now();
+  const list = [...asw.list].filter(([, w]) => !w.off && !(w.drin && now - w.drin > 20e3)).sort((x, y) => (x[1].drin ? 0 : x[1].eta) - (y[1].drin ? 0 : y[1].eta)).slice(0, 3);
+  if (!list.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'asWarn'; box.className = 'aswarn'; box.setAttribute('role', 'alert'); document.body.appendChild(box); }
+  const key = list.map(([n, w]) => n + (w.drin ? '+' : '')).join('|');
+  const when = (w) => { const s = Math.max(0, Math.round((w.eta - now) / 1000)); return w.drin ? 'Eingeflogen' : `⚠ Luftraum in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`; };
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.replaceChildren(...list.map(([name, w]) => {
+      const d = document.createElement('div'), f = asFreqText(w.a);
+      if (w.drin) d.className = 'drin';
+      d.innerHTML = `<p><span class="aswhen"></span><br><b>${escHtml(name)}</b> · ${escHtml(asKind(w.a))}<br><span class="asfq">${f ? `Frequenz ${escHtml(f)}` : 'Frequenz nicht in den Daten'}</span><br>${escHtml(fmtAsLimit(w.a.loRaw))} bis ${escHtml(fmtAsLimit(w.a.hiRaw))}${Number.isFinite(state.pos.alt) ? '' : ' · ohne GPS-Höhe geprüft'}</p><button type="button" aria-label="Warnung schließen">✕</button>`;
+      d.querySelector('button').addEventListener('click', () => { w.off = true; showAirspaceWarn(); });
+      return d;
+    }));
+  }
+  box.querySelectorAll('.aswhen').forEach((e, k) => { e.textContent = when(list[k][1]); });
+}
+
 function drawGpsOnMap() {
+  checkAirspaceAhead();
   if (!state.map) return;
   state.gpsLayer.clearLayers();
   if (!state.pos) return;
@@ -6817,6 +7221,8 @@ function setFlightMode(on) {
 const FS2FF_BRIDGE_URL = 'http://localhost:49003/events';
 function onSimGps(d) {
   if (!Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
+  if (!state.sim.gotAt) setStatus('Simulation: verbunden, Position kommt aus MSFS.');
+  state.sim.gotAt = Date.now();
   // fs2ff/SimConnect liefert die Höhe bereits als Meereshöhe (kein WGS84-Ellipsoid wie beim
   // Geräte-GPS) – anders als bei onFix() keine Geoid-Umrechnung nötig.
   state.pos = { lat: d.lat, lon: d.lon, alt: d.alt_m, acc: 3, heading: d.track_deg, speed: d.gs_mps, ts: Date.now() };
@@ -6838,17 +7244,62 @@ function onSimAtt(d) {
   state.tilt.active = true;
   if (view3d.THREE && view3d.sv) update3d({ light: true });
 }
+// Anleitung beim Einschalten der Simulation. Die Einstellungen sind am Quelltext von fs2ff 1.8.6 geprüft
+// (github.com/jeffdamp-wave/fs2ff): „Use GDL90 Protocol“ ist dort voreingestellt, die Brücke versteht aber nur
+// das X-Plane-Format auf Port 49002. Das ursprüngliche fs2ff verbindet sich mit MSFS 2024 nicht mehr.
+function showSimHelp() {
+  if (document.getElementById('simHelp')) return;
+  const d = document.createElement('dialog');
+  d.id = 'simHelp';
+  d.className = 'askbox simhelp';
+  d.innerHTML = `<p><b>Mit dem Flugsimulator MSFS 2024 verbinden</b></p>
+    <p>Alles läuft auf demselben PC: Simulator, fs2ff, Brücke und diese Seite.</p>
+    <ol>
+      <li><b>MSFS 2024</b> starten und einen Flug laden.</li>
+      <li><b>fs2ff</b> starten (<a href="https://github.com/jeffdamp-wave/fs2ff/releases" target="_blank" rel="noopener">Download</a>). Für MSFS 2024 brauchst du Version 1.8.5 oder neuer, das alte fs2ff 0.1.14 verbindet sich nicht mehr.</li>
+      <li>In fs2ff rechts auf <b>SETTINGS</b> klicken und einmalig einstellen:
+        <ul>
+          <li><b>DEVICE IP</b>: <code>127.0.0.1</code></li>
+          <li><b>Position</b> und <b>Attitude</b>: Haken an</li>
+          <li><b>Use GDL90 Protocol</b>: Haken <b>aus</b></li>
+        </ul></li>
+      <li>In fs2ff auf <b>Connect</b> klicken, bis dort „CONNECTED“ steht.</li>
+      <li><b>Brücke</b> starten: <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> herunterladen und doppelt anklicken (braucht <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3</a>). Das schwarze Fenster offen lassen.</li>
+    </ol>
+    <p>Fragt der Browser nach Zugriff auf das lokale Netzwerk oder auf Geräte, bitte zulassen.</p>
+    <p class="simstate" role="status"></p>
+    <div class="askbtns"><button type="button" class="primary">Schließen</button></div>`;
+  const out = d.querySelector('.simstate');
+  const show = () => {
+    const m = state.sim;
+    const [cls, t] = Date.now() - (m.gotAt || 0) < 5000 ? ['ok', 'Verbunden: Position kommt aus dem Simulator.']
+      : m.es && m.es.readyState === 1 ? ['wait', 'Brücke gefunden, es kommen noch keine Daten von fs2ff (Schritte 1 bis 4 prüfen).']
+      : ['wait', 'Noch keine Brücke gefunden (Schritt 5).'];
+    out.className = `simstate ${cls}`;
+    if (out.textContent !== t) out.textContent = t;
+  };
+  const timer = setInterval(show, 1000);
+  d.querySelector('button').addEventListener('click', () => d.close());
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });   // Klick neben das Fenster
+  d.addEventListener('close', () => { clearInterval(timer); d.remove(); });
+  document.body.appendChild(d);
+  show();
+  d.showModal();
+  d.scrollTop = 0;
+}
 function setSimMode(on) {
   const cb = document.getElementById('flySim');
   if (on) {
     if (state.gpsWatch !== null) toggleGps();   // echtes GPS und Simulation schließen sich aus
     if (!window.EventSource) { setStatus('Dieser Browser unterstützt Server-Sent Events nicht.', true); if (cb) cb.checked = false; return; }
+    aswArm();
     const es = new EventSource(FS2FF_BRIDGE_URL);
     es.addEventListener('gps', (e) => { try { onSimGps(JSON.parse(e.data)); } catch (err) {} });
     es.addEventListener('att', (e) => { try { onSimAtt(JSON.parse(e.data)); } catch (err) {} });
-    es.onerror = () => setStatus('Simulation: keine Verbindung zur fs2ff-Bruecke auf diesem Rechner (fs2ff-bridge.py starten – siehe Hilfe).', true);
+    es.onerror = () => setStatus('Simulation: keine Verbindung zur Brücke auf diesem PC. Bitte fs2ff-bridge.py starten.', true);
     state.sim.es = es;
     state.sim.on = true;
+    state.sim.gotAt = 0;
     setFlightMode(true);
     if (view3d.terrainMesh && !view3d.terrainTexOn) {
       view3d.terrainTexOn = true;
@@ -6861,7 +7312,8 @@ function setSimMode(on) {
       const sv = document.getElementById('view3d');
       if (sv) sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-    setStatus('Simulation: verbinde mit der fs2ff-Bruecke … warte auf Daten aus MSFS.');
+    setStatus('Simulation: verbinde mit der Brücke … warte auf Daten aus MSFS.');
+    showSimHelp();
   } else {
     if (state.sim.es) { state.sim.es.close(); state.sim.es = null; }
     state.sim.on = false;
@@ -6889,6 +7341,7 @@ function toggleGps() {
   }
   if (!navigator.geolocation) { setStatus('Dieser Browser hat keine Standortfunktion.', true); return; }
   if (state.sim.on) { document.getElementById('flySim').checked = false; setSimMode(false); }   // echtes GPS und Simulation schließen sich aus
+  aswArm();
   el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
   setFlightMode(true);
@@ -7058,7 +7511,12 @@ const VIEW_TABS = [
   { name: 'xs', btn: 'vtXs', pane: 'viewXs' },
   { name: '3d', btn: 'vt3d', pane: 'view3dSection' },
 ];
+// Die LSVGZ-App hat über dieser Seite dieselben drei Knöpfe. Allein geöffnet gibt es sie nur hier.
+function hasAppTabs() {
+  try { return window.parent !== window && !!window.parent.document.getElementById('xs-subnav'); } catch (e) { return false; }
+}
 function setActiveView(name) {
+  document.getElementById('viewTabs').hidden = name === '3d' && hasAppTabs();   // mehr Platz für die 3D-Sicht
   // Verlässt man die 3D-Ansicht, lohnt es nicht, unsichtbar weiterzurendern: „Abspielen" anhalten.
   if (name !== '3d' && view3d.playing) stopFlyPlay();
   localStorage.setItem('querschnitt.view', name);
@@ -7112,7 +7570,7 @@ function netMissing() {
   else {
     // Ist die Route noch in Arbeit, holt „Route fertig" die 3D-Landkarte mit
     if (state.route && !n.dirty && show3d() && view3d.terrainTexOn && view3d.terrainMesh && !view3d.terrainTex) list.push({ why: '3d', key: 1, text: `Landkarte für die 3D-Sicht nachladen? Höchstens ${TEX_MB} MB.` });
-    if (n.dem) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });
+    if (n.dem && !n.dirty && show3d() && view3d.far) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });
     if (state.radarOn) {
       const R = radarState(), old = (R.obs || []).length ? Date.now() - R.fetchedAt : 0;
       if (n.radar) list.push({ why: 'radar', key: 1, text: 'Aktuelle Radarbilder laden?' });
@@ -7520,6 +7978,8 @@ function init() {
   document.getElementById('drawBtn').addEventListener('click', () => { if (state.drawMode && state.route) finishRoute(); else setDrawMode(!state.drawMode); });
   document.getElementById('routeDone').addEventListener('click', (e) => { e.stopPropagation(); finishRoute(); });
   L.DomEvent.disableClickPropagation(document.getElementById('routeDone'));
+  L.DomEvent.disableClickPropagation(document.getElementById('pickBar'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePick(); });
   document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
   document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
   document.getElementById('routeReverse').addEventListener('click', reverseRoute);
@@ -7573,6 +8033,10 @@ function init() {
     if (state.asOn) loadAirspaces(); else drawSection();
     if (view3d.THREE) update3d();
   });
+  const aswCb = document.getElementById('asWarnOn');
+  state.asWarnOn = localStorage.getItem('querschnitt.asWarn') !== '0';
+  aswCb.checked = state.asWarnOn;
+  aswCb.addEventListener('change', () => { state.asWarnOn = aswCb.checked; localStorage.setItem('querschnitt.asWarn', state.asWarnOn ? '1' : '0'); checkAirspaceAhead(); });
   // Schalter in der 3D-Ansicht: Lufträume (gleicher Wert wie oben) und Wolken (nur 3D)
   const flyAs = document.getElementById('flyAs'), flyCloud = document.getElementById('flyCloud');
   flyAs.checked = state.asOn;
@@ -7652,6 +8116,7 @@ function init() {
   wcCb.checked = state.wcOn;
   gaforCb.addEventListener('change', () => { state.gaforOn = gaforCb.checked; localStorage.setItem('querschnitt.gaforOn', state.gaforOn ? '1' : '0'); drawGafor(); });
   wcCb.addEventListener('change', () => { state.wcOn = wcCb.checked; localStorage.setItem('querschnitt.wcOn', state.wcOn ? '1' : '0'); drawGafor(); });
+  loadApFreq().catch((e) => console.warn('Platzfrequenzen nicht geladen:', e.message));
   loadGafor().then(drawGafor).catch((e) => console.warn('GAFOR nicht geladen:', e.message));
   // 3D-Ansicht: Abspielen, Übersicht, Schieber
   const flyPos = document.getElementById('flyPos');
@@ -7680,7 +8145,7 @@ function init() {
       const total = state.route.length;
       const dt = Math.min(0.1, (ts - view3d.last) / 1000);
       view3d.last = ts;
-      view3d.s = Math.min(total, view3d.s + (dt * total) / 40); // ganze Strecke in 40 s
+      view3d.s = Math.min(total, view3d.s + (dt * total) / 80); // ganze Strecke in 80 s
       if (view3d.s >= total) { stopFlyPlay(); return; }
       // Beim Abspielen den teuren 2D-Querschnitt nur jeden 6. Frame mitzeichnen – 3D bleibt flüssig,
       // der Haupt-Thread frei, damit „Pause" sofort greift.
@@ -7768,14 +8233,18 @@ function init() {
   // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
   const settingsEl = document.querySelector('details.settings');
   if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
-  // Legende als ausklappbare Lasche am rechten Rand (standardmäßig eingeklappt)
-  el.legendBtn.addEventListener('click', () => {
-    const open = el.legend.hidden;
-    el.legend.hidden = !open;
-    el.legendBtn.setAttribute('aria-expanded', String(open));
-    el.legendBtn.textContent = open ? 'Legende ›' : 'Legende ‹';
-    if (open && state.route) renderLegend(stepData(state.stepIdx));
+  // Legenden als ausklappbare Lasche am rechten Rand (standardmäßig eingeklappt)
+  const legendTab = (btn, box, fill) => btn.addEventListener('click', () => {
+    const open = box.hidden;
+    box.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Legende ›' : 'Legende ‹';
+    if (open) fill();
   });
+  legendTab(el.legendBtn, el.legend, () => { if (state.route) renderLegend(stepData(state.stepIdx)); });
+  const mapLegend = document.getElementById('mapLegend'), mapLegendBtn = document.getElementById('mapLegendBtn');
+  legendTab(mapLegendBtn, mapLegend, renderMapLegend);
+  for (const n of [mapLegend, mapLegendBtn]) { L.DomEvent.disableClickPropagation(n); L.DomEvent.disableScrollPropagation(n); }
   el.gps.addEventListener('click', toggleGps);
   // „Daten“: die ganze Seite neu laden. Zwischenspeicher der App (Service Worker, Caches) werden geleert,
   // das Wetterpaket bleibt lokal erhalten und wird danach neu geprüft.
