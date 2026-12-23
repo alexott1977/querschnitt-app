@@ -124,6 +124,8 @@
     .cloudsrc { font-size: 12px; color: #8aa0c0; white-space: nowrap; }
     .posdot { background: none; border: 0; }
     .posdot-in { width: 16px; height: 16px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; box-sizing: border-box; cursor: grab; }
+    .pickdot { background: none; border: 0; pointer-events: none; }
+    .pickdot-in { width: 14px; height: 14px; border-radius: 50%; background: rgba(224,64,251,0.25); border: 2px solid #e040fb; box-sizing: border-box; }
     .suggest { margin: 6px 0; padding: 8px 10px; font-size: 13px; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 10px; }
     .suggest button { margin-top: 6px; }
     .wxout h4 { margin: 10px 0 4px; font-size: 13px; }
@@ -215,6 +217,13 @@
     .steps button { flex: 0 0 auto; text-align: center; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.2; }
     .steps button span { display: block; color: var(--muted); font-size: 11px; }
     .steps button.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    /* Ansicht umschalten: Karte / Cross-Section / 3D-Sicht – zeigt immer nur eine der drei großen
+       Flächen, damit man nicht erst durch alle scrollen muss. Reiner CSS-/hidden-Umschalter, die Karte
+       und die 3D-Szene bleiben dabei bestehen (kein Neuaufbau), daher ist der Wechsel sofort da. */
+    .viewtabs { display: flex; gap: 6px; padding: 8px 10px 0; }
+    .vtab { flex: 1 1 0; padding: 7px 6px; font-size: 12.5px; font-weight: 600; text-align: center; border-radius: 10px; }
+    .vtab.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
+    #pickStart.on, #pickEnd.on { background: linear-gradient(#3b5fa8, #26447e); border-color: #7aa8ff; }
     #status { font-size: 12px; color: #9fe3b0; margin: 6px 2px; min-height: 1.2em; }
     #status.error { color: #ff8a80; }
     #info { font-size: 13px; color: #c7d3ea; background: rgba(16,24,46,.9); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; white-space: pre-line; line-height: 1.6; }
@@ -238,9 +247,11 @@
     .legs button { margin-top: 6px; }
     .legs .legsug { margin-top: 6px; }
       /* Hellmodus (von der LSVGZ-App gesetzt): dunkle Flächen und helle Schrift umstellen */
-    html.light button:not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab),
+    html.light button:not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab):not(.vtab):not(#pickStart):not(#pickEnd),
     html.light .chipbtn, html.light input[type=text], html.light input[type=number], html.light input[type=password], html.light select,
     html.light .row label:has(> input[type=checkbox]) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
+    html.light .vtab:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
+    html.light #pickStart:not(.on), html.light #pickEnd:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .apsug, html.light .suggest, html.light .asinfo, html.light .legend, html.light #info, html.light .helpbox { background: rgba(255,255,255,0.96); border-color: #c7d3ea; color: #13213d; }
     html.light .chartwrap > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
     html.light .apsug button { color: #13213d; border-bottom-color: #d5deef; background: transparent; }
@@ -289,6 +300,7 @@
     <h4>Route &amp; Karte</h4>
     <ul>
       <li>Route: ICAO-Codes oder Koordinaten (z. B. „EDMG LIPB" oder „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
+      <li><b>Start auf Karte / Ziel auf Karte:</b> den Knopf antippen, dann einmal auf die Karte tippen – setzt nur den Start- bzw. den Endpunkt der Route, der Rest bleibt erhalten.</li>
       <li><b>Route auf Karte zeichnen:</b> den Knopf antippen, dann nacheinander auf die Karte tippen – jeder Tipp hängt einen Wegpunkt an, Flugplätze lassen sich direkt antippen. „Letzter Punkt" macht rückgängig, „Leeren" beginnt neu, „Fertig" beendet.</li>
       <li>Auf die <b>Routenlinie</b> tippen: Wegpunkt einfügen. Auf die <b>Karte</b> tippen (ohne Zeichnen): Stelle im Querschnitt markieren. Die Griffe lassen sich ziehen.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
@@ -296,14 +308,16 @@
     <h4>Querschnitt</h4>
     <ul>
       <li><b>Zoomen:</b> Mausrad oder zwei Finger – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Doppeltippen setzt zurück.</li>
+      <li><b>Kurz antippen:</b> markiert die Stelle – als Punkt auf der Karte und (ohne laufende Synthetic Vision) auch in der 3D-Ansicht. Läuft die Synthetic Vision gerade mit GPS, bleibt deren Live-Anzeige unberührt; es erscheint nur der Punkt auf der Karte.</li>
       <li><b>1 Sekunde drücken:</b> Popup mit Wetter (Sicht, Wolken, Niederschlag) und Lufträumen genau an dieser Stelle.</li>
       <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
+      <li><b>Wetter-Symbole in der Säule:</b> ☔ Regen, ❄ Schnee, ⚡ Gewitter – zusätzlich zur Schraffur/den Punkten, auf einen Blick erkennbar.</li>
     </ul>
     <h4>3D-Sicht &amp; Flugmodus</h4>
     <ul>
-      <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir.</li>
+      <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (rund 20 km um die Strecke), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
-      <li>Wolken, Lufträume, Orte und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
+      <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
     </ul>
     <h4>Niederschlags-Symbole (3D, Schätzung)</h4>
     <div class="leg"><i style="background:#4aa3ff"></i> Regen</div>
@@ -325,7 +339,7 @@
     <div class="brand">Test <span>3D-Flight</span>-Cross-Section</div>
     <div class="row">
       <button id="gps" type="button">GPS an</button>
-      <button id="refresh" type="button">Daten</button>
+      <button id="refresh" type="button">Wetter</button>
       <button id="helpBtn" type="button" title="Hilfe: Bedienung &amp; Symbole" aria-label="Hilfe: Bedienung und Symbole">? Hilfe</button>
       <button id="safetyInfo" type="button" title="Sicherheitshinweis zeigen" aria-label="Sicherheitshinweis zeigen" hidden>ⓘ</button>
       <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
@@ -339,6 +353,8 @@
   </div>
   <div id="apSuggest" class="apsug" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
   <div class="row" id="drawRow">
+    <button id="pickStart" type="button" title="Start auf der Karte antippen">📍 Start auf Karte</button>
+    <button id="pickEnd" type="button" title="Ziel auf der Karte antippen">🏁 Ziel auf Karte</button>
     <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
     <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
     <button id="drawClear" type="button" hidden>Leeren</button>
@@ -347,6 +363,13 @@
   <div class="legs" id="legs" hidden></div>
 </header>
 
+<div class="viewtabs" id="viewTabs" role="group" aria-label="Ansicht">
+  <button id="vtMap" type="button" class="vtab on" aria-pressed="true">🗺 Karte</button>
+  <button id="vtXs" type="button" class="vtab" aria-pressed="false">📈 Cross-Section</button>
+  <button id="vt3d" type="button" class="vtab" aria-pressed="false">🛩 3D-Sicht</button>
+</div>
+
+<div id="viewMap" class="qview">
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
 <p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
@@ -354,6 +377,7 @@
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
   <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
   <span id="radarInfo"></span>
+</div>
 </div>
 
 <main>
@@ -393,6 +417,7 @@
   </span>
   <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
   </details>
+  <div id="viewXs" class="qview">
   <div class="zoombar" role="group" aria-label="Zoom Strecke">
     <button id="zOut" type="button" aria-label="Herauszoomen">−</button>
     <button id="zIn" type="button" aria-label="Hineinzoomen">+</button>
@@ -433,7 +458,8 @@
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
-  <section class="view3d" aria-label="3D-Ansicht der Strecke">
+  </div>
+  <section class="view3d qview" id="view3dSection" aria-label="3D-Ansicht der Strecke">
     <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
     <div class="flyctl">
       <button id="flyPlay" type="button">▶ Abspielen</button>
@@ -448,7 +474,7 @@
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
-    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Daten“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
@@ -529,9 +555,10 @@ const state = {
   airports: new Map(), airList: [],
   tokens: [], route: null,
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
-  gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false,
+  gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
   tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
+  pickMode: null,   // 'start' oder 'end': nächster Kartenklick setzt dort den Start- bzw. Endpunkt
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
 
@@ -1162,6 +1189,7 @@ function clearRoute() {
   if (state.wcLayer) state.wcLayer.clearLayers();
   if (state.navLayer) state.navLayer.clearLayers();
   if (state.airLayer) drawAirports();
+  clearPickedPoint();
   const so = document.getElementById('sunOut'); if (so) { so.hidden = true; so.innerHTML = ''; }
   if (el.wxOut) el.wxOut.hidden = true;
   if (typeof update3d === 'function') update3d();
@@ -2719,8 +2747,11 @@ function initZoom() {
   const ptrs = new Map();
   let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false;
   let lpTimer = 0, lpStart = null, longPressed = false;   // 1-Sekunden-Druck für das Info-Popup
-  // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen
+  // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen.
+  // Läuft die Synthetic Vision mit GPS (Flugmodus), zeigt die gelbe Linie die Live-Position – die bleibt
+  // unberührt, damit Fahrt, Höhe und Kurs im HUD immer aktuell aus dem GPS kommen (kein Ziehen möglich).
   const nearPos = (e) => {
+    if (view3d.flight && view3d.sv) return false;
     if (state.flyX == null || state.flyS == null) return false;
     const r = c.getBoundingClientRect();
     return Math.abs((e.clientX - r.left) - state.flyX) <= 14;
@@ -2857,7 +2888,14 @@ function initZoom() {
     const r = c.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const hit = (state.asBands || []).slice().reverse().find((b) => pointInRing(x, y, b.poly));
-    showAirspaceInfo(hit || null);
+    if (hit) { showAirspaceInfo(hit); return; }
+    showAirspaceInfo(null);
+    // Tippen auf eine freie Stelle im Querschnitt: den Punkt markieren. Läuft die Synthetic Vision
+    // gerade mit GPS, bleibt deren Live-Anzeige unberührt – nur die Karte bekommt einen Marker.
+    // Sonst (keine GPS-Synthetic-Vision) wie bisher: Position setzen (Karte + 3D-Ansicht).
+    const v2 = viewNow();
+    const s = v2.a + fracOf(e.clientX) * (v2.b - v2.a);
+    if (view3d.flight && view3d.sv) setPickedPoint(latLonAt(s)); else setPosS(s);
   });
 }
 
@@ -3127,6 +3165,21 @@ function setPosS(s) {
   if (!posRaf) posRaf = requestAnimationFrame(() => { posRaf = 0; update3d(); });
 }
 
+// Punkt auf der Karte markieren, ohne die Flugposition zu verändern: für einen Tipp im Querschnitt
+// während die Synthetic Vision mit GPS läuft – dort bleiben Fahrt, Höhe und Kurs live aus dem GPS,
+// nur die Karte bekommt einen Marker an der angetippten Stelle.
+function setPickedPoint(p) {
+  if (!state.map || !p) return;
+  if (state.pickMarker) { state.pickMarker.setLatLng([p.lat, p.lon]); return; }
+  state.pickMarker = L.marker([p.lat, p.lon], {
+    interactive: false, keyboard: false, zIndexOffset: 750,
+    icon: L.divIcon({ className: 'pickdot', html: '<div class="pickdot-in"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }),
+  }).addTo(state.map);
+}
+function clearPickedPoint() {
+  if (state.pickMarker) { state.pickMarker.remove(); state.pickMarker = null; }
+}
+
 // Stützpunkt der Strecke, der einer Kartenposition am nächsten liegt: Strecke s (km)
 function routeSAtLatLng(lat, lon) {
   const sm = state.route.samples, k = Math.cos((lat * Math.PI) / 180);
@@ -3297,7 +3350,17 @@ async function applyTerrainTexture() {
     jobs.push(loadTile(TILE_URL(z, tx, ty)).then((img) => { if (img) { cx.drawImage(img, (tx - xt0) * TILE_SIZE, (ty - yt0) * TILE_SIZE); okTiles++; } }));
   }
   await Promise.all(jobs);
-  if (!okTiles) { setStatus('Kartenkacheln nicht erreichbar.', true); return; }
+  const allTiles = nx * ny;
+  if (!okTiles) {
+    setStatus(v.terrainTex ? 'Kartenkacheln nicht erreichbar – vorherige Karte bleibt.' : 'Kartenkacheln nicht erreichbar.', true);
+    return;
+  }
+  if (okTiles < allTiles && v.terrainTex) {
+    // Unvollständig geladen (z. B. Funkloch mittendrin): die schon gezeigte Karte bleibt, statt sie
+    // durch eine mit Lücken zu ersetzen.
+    setStatus(`Kartenkacheln unvollständig geladen (${okTiles}/${allTiles}) – vorherige Karte bleibt.`, true);
+    return;
+  }
   const tex = new T.CanvasTexture(cv);
   if ('colorSpace' in tex && T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
   try { tex.anisotropy = v.renderer.capabilities.getMaxAnisotropy(); } catch (e) {}
@@ -4714,16 +4777,25 @@ function drawSection(opts = {}) {
         if (k === 'hagel') {                          // dunkler Rand: auf hellem wie dunklem Hintergrund sichtbar
           ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(40,90,150,0.95)'; ctx.stroke();
         }
+        // Zusätzlich zu den Flocken ein Schneeflocken-Symbol, gut lesbar vor dem Himmel
+        if (k === 'schnee' && x1 - x0 > 8) {
+          ctx.font = '700 13px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.fillText('❄', x0 + 2, yT + 15);
+        }
       } else {
         for (let x = x0 + 2; x < x1; x += 6) {
           ctx.moveTo(x, yT);
           ctx.lineTo(x - 4, yB);
         }
         ctx.stroke();
-        if (k === 'gewitter' && x1 - x0 > 8) {
+        // Zusätzlich zur Schraffur ein auf einen Blick verständliches Symbol: Schirm für Regen, Blitz für Gewitter
+        if (x1 - x0 > 8) {
           ctx.font = '700 14px system-ui, sans-serif';
           ctx.textAlign = 'left';
-          ctx.fillText('⚡', x0 + 2, yT + 16);
+          if (k === 'gewitter') { ctx.fillStyle = WX_COLOR.gewitter; ctx.fillText('⚡', x0 + 2, yT + 16); }
+          else if (k === 'regen') { ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fillText('☔', x0 + 2, yT + 16); }
         }
       }
     }
@@ -5140,8 +5212,8 @@ function renderLegend(sd) {
   }
   if (sd.wx && state.wxOn !== false) {
     rows.push(row('<i class="wxsw" style="background:rgba(200,210,220,0.5)"></i>', 'Nebel: graue Schicht am Boden, rund 300 m hoch (aus dem Wettercode des Modells)'));
-    rows.push(row('<i class="wxsw" style="background:rgba(110,180,255,0.9)"></i>', 'Regen: blaue Striche, Säule von der Wolkenbasis bis zum Boden'));
-    rows.push(row('<i class="wxsw" style="background:#f5f9ff"></i>', 'Schnee: weiße Punkte in der Säule'));
+    rows.push(row('<i class="wxsw" style="background:rgba(110,180,255,0.9)"></i>', 'Regen: blaue Striche mit ☔, Säule von der Wolkenbasis bis zum Boden'));
+    rows.push(row('<i class="wxsw" style="background:#f5f9ff"></i>', 'Schnee: weiße Punkte mit ❄ in der Säule'));
     rows.push(row('<i class="wxsw" style="background:rgba(170,228,255,0.95)"></i>', 'Hagel/Graupel (Schauer): hellblaue Körner mit dunklem Rand in der Säule'));
     rows.push(row('<i class="wxsw" style="background:#ffd600"></i>', 'Gewitter (Modell sagt Gewitter voraus): gelbe Säule mit ⚡'));
     rows.push(row('<i class="wxsw" style="background:rgba(255,140,0,0.5)"></i>', 'Föhn-Verdacht: orange Schicht über dem Gelände bis rund 1450 m, wo starker Wind (ab 23 kt in 1500 m) den Hang hinabweht. Modellhinweis, kein Beweis: Föhnlage im amtlichen Briefing prüfen'));
@@ -5275,6 +5347,7 @@ function initMap() {
   state.map.on('click', (e) => {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
+    if (state.pickMode) { pickRouteEnd(state.pickMode, e.latlng.lat, e.latlng.lng); return; }
     if (state.drawMode) { appendWaypoint(e.latlng.lat, e.latlng.lng); return; }
     markCrossSection(e.latlng.lat, e.latlng.lng);
   });
@@ -5659,6 +5732,7 @@ function clearDrawRoute() {
 }
 function setDrawMode(on) {
   state.drawMode = on;
+  if (on && state.pickMode) setPickMode(null);   // Zeichnen und Start/Ziel-Wahl schließen sich aus
   const b = document.getElementById('drawBtn');
   b.classList.toggle('on', on);
   b.textContent = on ? '✓ Fertig' : '✏ Route auf Karte zeichnen';
@@ -5669,6 +5743,37 @@ function setDrawMode(on) {
     ? 'Zeichnen aktiv: Auf die Karte tippen hängt einen Wegpunkt an; Flugplätze direkt antippen. „Letzter Punkt" macht rückgängig, „Leeren" beginnt neu.'
     : 'Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.';
   if (on) setStatus('Zeichnen aktiv: tippe Punkte auf die Karte.');
+}
+
+// Start oder Ziel der Route gezielt auf der Karte wählen (statt die ganze Route neu zu zeichnen):
+// der nächste Kartenklick ersetzt nur den ersten bzw. letzten Streckenpunkt, der Rest bleibt erhalten.
+function setPickMode(which) {
+  if (which && state.drawMode) setDrawMode(false);
+  state.pickMode = which;
+  const bS = document.getElementById('pickStart'), bE = document.getElementById('pickEnd');
+  if (bS) bS.classList.toggle('on', which === 'start');
+  if (bE) bE.classList.toggle('on', which === 'end');
+  const mh = document.getElementById('mapHint');
+  if (mh) mh.textContent = which
+    ? `Auf die Karte tippen setzt den ${which === 'start' ? 'Start' : 'das Ziel'} der Route dort.`
+    : 'Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.';
+  if (which) setStatus(`${which === 'start' ? 'Start' : 'Ziel'} wählen: auf die Karte tippen.`);
+}
+function pickRouteEnd(which, lat, lon) {
+  const t = tokenize(el.route.value).filter(Boolean);
+  const tok = coordToken(lat, lon);
+  if (t.length === 0) t.push(tok);
+  else if (which === 'start') t[0] = tok; else t[t.length - 1] = tok;
+  setPickMode(null);
+  if (t.length >= 2) {
+    state.noFit = true; setTokens(t); state.noFit = false;
+    setStatus(`${which === 'start' ? 'Start' : 'Ziel'} gesetzt.`);
+  } else {
+    el.route.value = t.join(' ');
+    state.tokens = t; state.route = null;
+    drawDraftPoint(lat, lon);
+    setStatus(`${which === 'start' ? 'Start' : 'Ziel'} gesetzt – noch einen zweiten Punkt eingeben oder auf der Karte wählen.`);
+  }
 }
 
 function drawRouteOnMap() {
@@ -6011,6 +6116,18 @@ async function enableTilt() {
   } catch (e) { /* Sensor nicht nutzbar – ohne Lagesensor weiter */ }
 }
 
+// „Abspielen" (Strecke abfliegen) anhalten: eigene Funktion, auch von außen aufrufbar – etwa wenn die
+// 3D-Ansicht durch einen Wechsel auf Karte/Cross-Section ausgeblendet wird, damit nicht unsichtbar
+// weitergerechnet und gerendert wird (Performance).
+function stopFlyPlay() {
+  if (!view3d.playing) return;
+  view3d.playing = false;
+  if (view3d.playRaf) { cancelAnimationFrame(view3d.playRaf); view3d.playRaf = 0; }
+  const btn = document.getElementById('flyPlay');
+  if (btn) btn.textContent = '▶ Abspielen';
+  if (view3d.THREE) update3d();   // Querschnitt einmal sauber nachziehen
+}
+
 // Flugmodus: Synthetic Vision folgt der GPS-Position und der echten GPS-Höhe
 function setFlightMode(on) {
   const v = view3d, cb = document.getElementById('flySV');
@@ -6042,12 +6159,27 @@ function toggleGps() {
   el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
   setFlightMode(true);
+  // GPS an: zusätzlich die Karte/Straßen (online) fürs Gelände laden – deckt rund 20 km um die Strecke ab,
+  // damit sie bei einem Funkloch unterwegs schon im Gerät liegt. Schlägt ein Nachladen fehl, bleibt die
+  // zuletzt geladene Karte stehen (siehe applyTerrainTexture).
+  if (!view3d.terrainTexOn) {
+    view3d.terrainTexOn = true;
+    localStorage.setItem('querschnitt.terrainTex', '1');
+    const flyMapCb = document.getElementById('flyMap');
+    if (flyMapCb) flyMapCb.checked = true;
+  }
+  if (view3d.terrainMesh) applyTerrainTexture();
   enableTilt();                     // Querneigung aus dem Lagesensor (Freigabe per dieser Nutzergeste)
   setStatus(state.route
     ? 'Flugmodus: Synthetic Vision folgt deiner GPS-Position und echten GPS-Höhe. Wolken und Wetter lassen sich in der 3D-Leiste ein-/ausblenden.'
     : 'GPS an. Für den Flugmodus (Synthetic Vision) bitte eine Route eingeben.');
-  const sv = document.getElementById('view3d');
-  if (sv && state.route) sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // Flugmodus ist die 3D-Synthetic-Vision: auf deren Ansicht umschalten, falls gerade Karte oder
+  // Cross-Section aktiv ist, und dort hinscrollen.
+  if (state.route) {
+    setActiveView('3d');
+    const sv = document.getElementById('view3d');
+    if (sv) sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
   state.gpsWatch = navigator.geolocation.watchPosition(
     onFix,
     (err) => setStatus(`GPS-Fehler: ${err.message}`, true),
@@ -6126,7 +6258,7 @@ function updateDataBtn() {
   const ageTxt = age == null ? 'noch nicht geladen'
     : age < 3600e3 ? `vor ${Math.round(age / 60000)} min geladen`
       : `vor ${(age / 3600e3).toFixed(1)} h geladen`;
-  b.title = `Daten ${fresh ? 'aktuell' : 'älter als 2 h'} (${ageTxt}) – tippen zum Neuladen`;
+  b.title = `Wetter ${fresh ? 'aktuell' : 'älter als 2 h'} (${ageTxt}) – tippen zum Neuladen`;
 }
 
 /* ---------- Vollbild für Karte, Querschnitt und 3D/Synthetic Vision ----------
@@ -6181,6 +6313,41 @@ function setupFullscreen() {
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.fsview')) fsExit(); });
   fsSyncIcons();
+}
+
+/* ---------- Ansicht umschalten: Karte / Cross-Section / 3D-Sicht ----------
+   Reiner Sichtbarkeits-Umschalter (hidden-Attribut) – Karte und 3D-Szene bleiben dabei bestehen
+   (kein Neuaufbau), daher ist der Wechsel sofort da. Nur eine der drei großen Flächen ist sichtbar,
+   man muss also nicht erst durch alle scrollen. Die zuletzt gewählte Ansicht wird gemerkt. */
+const VIEW_TABS = [
+  { name: 'map', btn: 'vtMap', pane: 'viewMap' },
+  { name: 'xs', btn: 'vtXs', pane: 'viewXs' },
+  { name: '3d', btn: 'vt3d', pane: 'view3dSection' },
+];
+function setActiveView(name) {
+  // Verlässt man die 3D-Ansicht, lohnt es nicht, unsichtbar weiterzurendern: „Abspielen" anhalten.
+  if (name !== '3d' && view3d.playing) stopFlyPlay();
+  localStorage.setItem('querschnitt.view', name);
+  for (const t of VIEW_TABS) {
+    const btn = document.getElementById(t.btn), pane = document.getElementById(t.pane);
+    const on = t.name === name;
+    if (btn) { btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); }
+    if (pane) pane.hidden = !on;
+  }
+  // Nach dem Einblenden neu einpassen: Karte/Chart/3D-Szene hatten während des Ausblendens Breite 0
+  requestAnimationFrame(() => {
+    if (name === 'map' && state.map) state.map.invalidateSize();
+    if (name === 'xs' && state.route) drawSection();
+    if (name === '3d' && view3d.THREE) { resize3d(); update3d(); }
+  });
+}
+function initViewTabs() {
+  for (const t of VIEW_TABS) {
+    const btn = document.getElementById(t.btn);
+    if (btn) btn.addEventListener('click', () => setActiveView(t.name));
+  }
+  const saved = localStorage.getItem('querschnitt.view');
+  setActiveView(VIEW_TABS.some((t) => t.name === saved) ? saved : 'map');
 }
 
 /* ---------- Automatische Datenprüfung ---------- */
@@ -6509,6 +6676,9 @@ function init() {
   document.getElementById('drawBtn').addEventListener('click', () => setDrawMode(!state.drawMode));
   document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
   document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
+  // Start/Ziel gezielt auf der Karte wählen
+  document.getElementById('pickStart').addEventListener('click', () => setPickMode(state.pickMode === 'start' ? null : 'start'));
+  document.getElementById('pickEnd').addEventListener('click', () => setPickMode(state.pickMode === 'end' ? null : 'end'));
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
@@ -6634,13 +6804,7 @@ function init() {
   document.getElementById('flyPlay').addEventListener('click', (e) => {
     if (!state.route) return;
     const btn = e.currentTarget;                       // stabile Referenz (currentTarget ist in der Schleife null)
-    const stop = () => {
-      view3d.playing = false;
-      if (view3d.playRaf) { cancelAnimationFrame(view3d.playRaf); view3d.playRaf = 0; }
-      btn.textContent = '▶ Abspielen';
-      update3d();                                       // Querschnitt einmal sauber nachziehen
-    };
-    if (view3d.playing) { stop(); return; }
+    if (view3d.playing) { stopFlyPlay(); return; }
     view3d.playing = true;
     btn.textContent = '❚❚ Pause';
     if (view3d.s >= state.route.length) view3d.s = 0;
@@ -6652,7 +6816,7 @@ function init() {
       const dt = Math.min(0.1, (ts - view3d.last) / 1000);
       view3d.last = ts;
       view3d.s = Math.min(total, view3d.s + (dt * total) / 40); // ganze Strecke in 40 s
-      if (view3d.s >= total) { stop(); return; }
+      if (view3d.s >= total) { stopFlyPlay(); return; }
       // Beim Abspielen den teuren 2D-Querschnitt nur jeden 6. Frame mitzeichnen – 3D bleibt flüssig,
       // der Haupt-Thread frei, damit „Pause" sofort greift.
       update3d({ light: (frame++ % 6) !== 0 });
@@ -6757,6 +6921,7 @@ function init() {
     location.replace(`${location.pathname}?neu=${Date.now()}&daten=1`);
   });
   setupFullscreen();
+  initViewTabs();
   // Nur bei echter Breitenänderung neu zeichnen, und erst im nächsten Frame (sonst Schleife mit der Canvas-Höhe)
   let lastW = 0, raf = 0;
   new ResizeObserver((entries) => {
