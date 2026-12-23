@@ -1349,6 +1349,8 @@ function showTokens(tokens) {
   el.route.value = tokens.join(' ');
   if (tokens.length >= 2) { runRoute(); return; }
   state.route = null;
+  state.flyS = null;   // sonst liegt der Positionspunkt der alten Route über dem nächsten Startplatz
+  if (state.posMarker) { state.posMarker.remove(); state.posMarker = null; }
   if (!tokens.length) state.gaforSegment = [];
   if (state.routeLayer) state.routeLayer.clearLayers();
   nameTokens(tokens);
