@@ -106,7 +106,7 @@
     .flytog { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
     .v3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
-    .v3lab.city { font-size: 12px; color: #ffd21f; }
+    .v3lab.city { font-size: 12px; color: #000; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff, 0 0 1px #fff; }
     .v3lab.ap { color: #ffe082; font-weight: 700; }
     .v3lab.mk { color: #00e5ff; font-weight: 700; font-size: 12px; }
     .v3lab.cl { color: #bfeaff; font-weight: 700; font-size: 11px; }
@@ -326,6 +326,7 @@
       <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (die Strecke sowie ein Umkreis von 30 km um die aktuelle GPS-Position, die laufend nachgeführt wird), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs oder beim Abweichen von der Strecke. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
       <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
+      <li><b>Simulation (fs2ff):</b> speist Synthetic Vision statt mit echtem GPS mit der simulierten Position aus Microsoft Flight Simulator (MSFS). Browser können kein UDP empfangen, <a href="https://github.com/astenlund/fs2ff" target="_blank" rel="noopener">fs2ff</a> sendet die Daten aber nur per UDP – deshalb läuft auf dem Simulator-Rechner zusätzlich die kleine <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python, Quelltext zum Einsehen). Ablauf: fs2ff wie gewohnt mit MSFS verbinden → <code>python fs2ff-bridge.py</code> auf demselben Rechner starten (bleibt offen) → hier „Simulation" einschalten. Schließt sich mit „GPS an" gegenseitig aus. Höhe, Kurs und Fahrt kommen aus MSFS; Quer-/Längsneigung wie vom Simulator gemeldet, keine Kalibrierung nötig. Nicht mit echtem Fluggerät-GPS geprüft (keine MSFS-Umgebung bei der Umsetzung verfügbar) – Vorzeichen von Quer-/Längsneigung bei Bedarf in <code>onSimAtt()</code> im Quelltext prüfen/anpassen.</li>
     </ul>
     <h4>Niederschlags-Symbole (3D, Schätzung)</h4>
     <div class="leg"><i style="background:#4aa3ff"></i> Regen</div>
@@ -478,16 +479,18 @@
       <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
       <label class="flytog"><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
       <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
+      <label class="flytog"><input id="flySim" type="checkbox" title="Simulierte GPS-Position aus Microsoft Flight Simulator (MSFS) über fs2ff und die fs2ff-Bruecke auf diesem Rechner"> Simulation (fs2ff)</label>
       <button id="tiltCal" type="button" title="Gerät ruhig in Flughaltung halten und tippen – setzt Quer- und Längsneigung auf Null" hidden>Horizont 0</button>
+      <label class="flytog" title="Nur zur Planung, solange weder GPS noch Simulation läuft – sonst kommt die Fahrt aus GPS/Simulator">TAS <input id="flyTas" type="number" min="30" max="250" step="5" style="width:52px"> kt</label>
       <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
+    <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
     <p class="flyhint">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe"></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
-  <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
   <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Live-Bewölkung (tief/mittel/hoch): ICON-D2 über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
@@ -565,6 +568,8 @@ const state = {
   tokens: [], route: null,
   layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
+  sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
+  gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
   tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
   pickMode: null,   // 'start' oder 'end': nächster Kartenklick setzt dort den Start- bzw. Endpunkt
@@ -1189,6 +1194,7 @@ function clearRoute() {
   state.route = null;
   state.view = null;
   state.mark = null;
+  state.gaforSegment = [];
   el.route.value = '';
   localStorage.setItem('querschnitt.route', '');
   el.chips.innerHTML = '';
@@ -2428,27 +2434,46 @@ function drawGafor() {
 }
 
 // Eine GAFOR-Route aus dem Popup übernehmen. Dichte Linien werden auf höchstens 12 Wegpunkte
-// ausgedünnt. append=true hängt sie an die bestehende Route an (statt sie zu ersetzen),
-// damit sich mehrere GAFOR-Routen zu einer längeren Strecke verketten lassen.
+// ausgedünnt. Sie wird zwischen den bestehenden Start- und Zielpunkt eingefügt (die Route bleibt
+// also bei demselben Start und Ziel); manuelle Zwischenpunkte bleiben erhalten, zwischen dem
+// GAFOR-Abschnitt und dem Ziel. Ist schon eine GAFOR-Route eingefügt, fragt eine zweite, ob sie
+// dahinter angehängt oder davor vorangestellt werden soll.
 function loadGaforRoute(r, append) {
   if (!r || !Array.isArray(r.coords) || r.coords.length < 2) return;
   const pts = r.coords, MAXN = 12;
   let chosen;
   if (pts.length <= MAXN) chosen = pts;
   else { chosen = []; for (let k = 0; k < MAXN; k++) chosen.push(pts[Math.round(k * (pts.length - 1) / (MAXN - 1))]); }
-  let toks = chosen.map((c) => coordToken(c[0], c[1]));
-  if (append) {
-    const cur = tokenize(el.route.value).filter(Boolean);
-    if (cur.length) {
-      if (cur[cur.length - 1] === toks[0]) toks = toks.slice(1);   // doppelten Übergangspunkt vermeiden
-      toks = cur.concat(toks);
-    }
-  }
+  const toks = chosen.map((c) => coordToken(c[0], c[1]));
   if (state.map && state.map.closePopup) state.map.closePopup();
-  setTokens(toks);
-  setStatus(append
-    ? `GAFOR-Route „${r.name}“ angehängt (${toks.length} Punkte gesamt). Kein amtlicher GAFOR.`
-    : `GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
+  if (!append) {
+    state.gaforSegment = toks.slice();
+    setTokens(toks);
+    setStatus(`GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
+    return;
+  }
+  const cur = tokenize(el.route.value).filter(Boolean);
+  let seg = state.gaforSegment || [];
+  let rest = cur.slice();
+  if (seg.length) {
+    const idx = rest.findIndex((t, i) => seg.every((s, j) => rest[i + j] === s));
+    if (idx >= 0) rest.splice(idx, seg.length);
+    else seg = [];   // Strecke wurde seither anders verändert: vorherigen GAFOR-Abschnitt nicht mehr annehmen
+  }
+  const prependAnswer = seg.length ? !window.confirm(
+    `Schon eine GAFOR-Route in der Strecke. „${r.name}“ dahinter anhängen (OK) oder davor voranstellen (Abbrechen)?`,
+  ) : false;
+  const newSeg = seg.length ? (prependAnswer ? toks.concat(seg) : seg.concat(toks)) : toks.slice();
+  let out;
+  if (rest.length >= 2) out = [rest[0], ...newSeg, ...rest.slice(1)];
+  else if (rest.length === 1) out = [rest[0], ...newSeg];
+  else out = newSeg.slice();
+  out = out.filter((t, i) => i === 0 || t !== out[i - 1]);   // doppelte Übergangspunkte entfernen
+  setTokens(out);
+  state.gaforSegment = newSeg.slice();   // nach setTokens setzen, das sonst beim Neuaufbau zurückgesetzt wird
+  setStatus(seg.length
+    ? `GAFOR-Route „${r.name}“ ${prependAnswer ? 'vorangestellt' : 'angehängt'} (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`
+    : `GAFOR-Route „${r.name}“ zwischen Start und Ziel eingefügt (${out.length} Punkte gesamt). Kein amtlicher GAFOR.`);
 }
 
 // Bounding-Box der Route: [minLat, maxLat, minLon, maxLon]
@@ -3764,8 +3789,8 @@ function drawHud3d(s, flyKm, on) {
   o += `<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy - 16}" stroke="${AMBER}" stroke-width="2"/>`;
   // Kurs oben: im Flug GPS-Kurs über Grund (nur in Bewegung), sonst Gerätekompass, sonst Routenkurs
   let hdg, hsrc;
-  if (useGps && Number.isFinite(state.pos.heading) && (!Number.isFinite(state.pos.speed) || state.pos.speed > 1)) { hdg = state.pos.heading; hsrc = 'GPS'; }
-  else if (state.tilt && Number.isFinite(state.tilt.heading)) { hdg = state.tilt.heading; hsrc = 'MAG'; }
+  if (useGps && Number.isFinite(state.pos.heading) && (!Number.isFinite(state.pos.speed) || state.pos.speed > 1)) { hdg = state.pos.heading; hsrc = state.sim.on ? 'SIM' : 'GPS'; }
+  else if (state.tilt && Number.isFinite(state.tilt.heading)) { hdg = state.tilt.heading; hsrc = state.sim.on ? 'SIM' : 'MAG'; }
   else { hdg = routeHeading(s); hsrc = 'RTE'; }
   hdg = ((Math.round(hdg) % 360) + 360) % 360;
   o += `<rect x="${cx - 34}" y="6" width="68" height="30" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
@@ -3788,7 +3813,7 @@ function drawHud3d(s, flyKm, on) {
   const low = Number.isFinite(agl) && agl < 500;
   o += `<rect x="${w - 84}" y="${cy - 16}" width="78" height="32" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
   o += `<text x="${w - 45}" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${altReal ? fmtInt(altFt) : '—'}</text>`;
-  o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${altReal ? GREEN : AMBER}" font-size="10">${gpsAlt ? 'GPS ft' : (v.flight ? 'keine GPS-Höhe' : 'ft')}</text>`;
+  o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${altReal ? GREEN : AMBER}" font-size="10">${gpsAlt ? (state.sim.on ? 'SIM ft' : 'GPS ft') : (v.flight ? 'keine GPS-Höhe' : 'ft')}</text>`;
   if (Number.isFinite(agl) && altReal) {
     o += `<text x="${w - 45}" y="${cy + 29}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
   }
@@ -4543,10 +4568,16 @@ function drawRainMap() {
 // Hell-/Dunkelmodus: die Einbettung in der LSVGZ-App setzt die Klasse „light“ (siehe Nachricht unten)
 function isLightTheme() { return document.documentElement.classList.contains('light'); }
 window.addEventListener('message', (e) => {
-  if (e.source !== window.parent || !e.data || e.data.type !== 'lsvgz-theme') return;
-  document.documentElement.classList.toggle('light', !e.data.dark);
-  document.documentElement.style.colorScheme = e.data.dark ? 'dark' : 'light';
-  if (state.route && state.manifest) drawSection();
+  if (e.source !== window.parent || !e.data) return;
+  if (e.data.type === 'lsvgz-theme') {
+    document.documentElement.classList.toggle('light', !e.data.dark);
+    document.documentElement.style.colorScheme = e.data.dark ? 'dark' : 'light';
+    if (state.route && state.manifest) drawSection();
+  } else if (e.data.type === 'lsvgz-xs-set-view' && VIEW_TABS.some((t) => t.name === e.data.view)) {
+    // Die äußere LSVGZ-App hat eine eigene Karte/Cross-Section/3D-Sicht-Leiste unter dem X-Section-
+    // Reiter; ein Klick dort schaltet hier genauso um wie die Reiterleiste in dieser Seite selbst.
+    setActiveView(e.data.view);
+  }
 });
 function drawSection(opts = {}) {
   drawRainMap();
@@ -6198,6 +6229,73 @@ function setFlightMode(on) {
   if (cb) cb.checked = v.sv;
 }
 
+// Simulation (fs2ff): simulierte GPS-Position aus MSFS statt echtem Geräte-GPS.
+// Browser können kein UDP empfangen (fs2ff sendet nur per UDP-Broadcast auf Port 49002, im
+// "X-Plane"-Textformat XGPS.../XATT..., siehe DataSender.cs im fs2ff-Projekt) – daher braucht es
+// die kleine Bruecke "fs2ff-bridge.py" (liegt neben dieser Seite), die auf demselben Rechner wie
+// MSFS/fs2ff läuft, die UDP-Pakete liest und als Server-Sent Events bereitstellt. Diese Funktion
+// abonniert das direkt per EventSource und speist die Werte in dieselbe state.pos/state.tilt
+// Struktur wie das echte GPS/der Lagesensor – Synthetic Vision und HUD brauchen daher keine
+// Sonderbehandlung für die Simulation.
+const FS2FF_BRIDGE_URL = 'http://localhost:49003/events';
+function onSimGps(d) {
+  if (!Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
+  // fs2ff/SimConnect liefert die Höhe bereits als Meereshöhe (kein WGS84-Ellipsoid wie beim
+  // Geräte-GPS) – anders als bei onFix() keine Geoid-Umrechnung nötig.
+  state.pos = { lat: d.lat, lon: d.lon, alt: d.alt_m, acc: 3, heading: d.track_deg, speed: d.gs_mps, ts: Date.now() };
+  if (view3d.posOverride) view3d.posOverride = false;
+  drawGpsOnMap();
+  if (view3d.terrainTexOn && view3d.terrainMesh) applyTerrainTexture();
+  if (state.route) {
+    if (view3d.flight) setActiveLeg(); else drawSection();
+    if (view3d.THREE && view3d.sv && !view3d.over) update3d({ light: true });
+  }
+}
+function onSimAtt(d) {
+  if (!Number.isFinite(d.bank_deg) || !Number.isFinite(d.pitch_deg)) return;
+  // Werte kommen direkt vom Simulator (kein Sensorrauschen, keine Kalibrierung nötig wie beim
+  // Lagesensor des Geräts) – unverändert übernehmen.
+  state.tilt.roll = clamp(d.bank_deg, -80, 80);
+  state.tilt.pitch = clamp(d.pitch_deg, -45, 45);
+  if (Number.isFinite(d.heading_deg)) state.tilt.heading = d.heading_deg;
+  state.tilt.active = true;
+  if (view3d.THREE && view3d.sv) update3d({ light: true });
+}
+function setSimMode(on) {
+  const cb = document.getElementById('flySim');
+  if (on) {
+    if (state.gpsWatch !== null) toggleGps();   // echtes GPS und Simulation schließen sich aus
+    if (!window.EventSource) { setStatus('Dieser Browser unterstützt Server-Sent Events nicht.', true); if (cb) cb.checked = false; return; }
+    const es = new EventSource(FS2FF_BRIDGE_URL);
+    es.addEventListener('gps', (e) => { try { onSimGps(JSON.parse(e.data)); } catch (err) {} });
+    es.addEventListener('att', (e) => { try { onSimAtt(JSON.parse(e.data)); } catch (err) {} });
+    es.onerror = () => setStatus('Simulation: keine Verbindung zur fs2ff-Bruecke auf diesem Rechner (fs2ff-bridge.py starten – siehe Hilfe).', true);
+    state.sim.es = es;
+    state.sim.on = true;
+    setFlightMode(true);
+    if (view3d.terrainMesh && !view3d.terrainTexOn) {
+      view3d.terrainTexOn = true;
+      localStorage.setItem('querschnitt.terrainTex', '1');
+      const flyMapCb = document.getElementById('flyMap');
+      if (flyMapCb) flyMapCb.checked = true;
+    }
+    if (state.route) {
+      setActiveView('3d');
+      const sv = document.getElementById('view3d');
+      if (sv) sv.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setStatus('Simulation: verbinde mit der fs2ff-Bruecke … warte auf Daten aus MSFS.');
+  } else {
+    if (state.sim.es) { state.sim.es.close(); state.sim.es = null; }
+    state.sim.on = false;
+    state.pos = null;
+    state.tilt.active = false;
+    setFlightMode(false);
+    drawGpsOnMap();
+    if (state.route) { setView(0, state.route.length); if (view3d.THREE) update3d(); }
+  }
+}
+
 function toggleGps() {
   if (state.gpsWatch !== null) {
     navigator.geolocation.clearWatch(state.gpsWatch);
@@ -6213,6 +6311,7 @@ function toggleGps() {
     return;
   }
   if (!navigator.geolocation) { setStatus('Dieser Browser hat keine Standortfunktion.', true); return; }
+  if (state.sim.on) { document.getElementById('flySim').checked = false; setSimMode(false); }   // echtes GPS und Simulation schließen sich aus
   el.gps.textContent = 'Flug aus';
   el.gps.classList.add('on');
   setFlightMode(true);
@@ -6398,6 +6497,9 @@ function setActiveView(name) {
     if (name === 'xs' && state.route) drawSection();
     if (name === '3d' && view3d.THREE) { resize3d(); update3d(); }
   });
+  // Läuft diese Seite in der LSVGZ-App eingebettet, bekommt deren eigene Karte/Cross-Section/
+  // 3D-Sicht-Leiste unter dem X-Section-Reiter mit, welche Ansicht hier gerade aktiv ist.
+  try { window.parent.postMessage({ type: 'lsvgz-xs-view', view: name }, '*'); } catch (e) {}
 }
 function initViewTabs() {
   for (const t of VIEW_TABS) {
@@ -6757,7 +6859,16 @@ function init() {
       else addWaypointFromInput();
     }
   });
-  el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); });
+  // TAS lässt sich auch direkt in der 3D-Leiste einstellen (flyTas), ohne die Einstellungen aufzuklappen –
+  // beide Felder bleiben synchron.
+  const flyTasEl = document.getElementById('flyTas');
+  if (flyTasEl) flyTasEl.value = el.tas.value;
+  el.tas.addEventListener('input', () => { if (flyTasEl) flyTasEl.value = el.tas.value; });
+  el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); if (view3d.THREE) update3d(); });
+  if (flyTasEl) {
+    flyTasEl.addEventListener('input', () => { el.tas.value = flyTasEl.value; });
+    flyTasEl.addEventListener('change', () => { el.tas.value = flyTasEl.value; el.tas.dispatchEvent(new Event('change')); });
+  }
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); if (view3d.THREE) update3d(); });
   initZoom();
   // Lufträume: standardmäßig an; Schalter merkt sich die Wahl
@@ -6788,6 +6899,9 @@ function init() {
   });
   const tiltCalBtn = document.getElementById('tiltCal');
   if (tiltCalBtn) tiltCalBtn.addEventListener('click', calibrateTilt);
+  // Simulation (fs2ff): simulierte GPS-/Lagedaten aus MSFS statt echtem GPS/Lagesensor
+  const flySimCb = document.getElementById('flySim');
+  if (flySimCb) flySimCb.addEventListener('change', () => setSimMode(flySimCb.checked));
   state.cloudOn = localStorage.getItem('querschnitt.cloudOn') !== '0';
   flyCloud.checked = state.cloudOn;
   flyCloud.addEventListener('change', () => {
