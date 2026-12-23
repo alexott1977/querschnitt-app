@@ -55,6 +55,21 @@
     .chip b { font-weight: 800; }
     .chip small { color: var(--muted); }
     .chipx { margin-left: 2px; width: 20px; height: 20px; line-height: 1; padding: 0; border-radius: 999px; border: 1px solid #5a74b4; background: #33406b; color: #fff; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    #chips { max-height: 190px; overflow-y: auto; }   /* lange GAFOR-Routen sollen die Karte nicht verdrängen */
+    #drawRow { gap: 6px; }
+    #drawRow button { font-size: 13px; padding: 8px 10px; }
+    html { overflow-anchor: none; }   /* setTokens() gleicht das Verrutschen der Karte selbst aus */
+    .chip { user-select: none; -webkit-user-select: none; cursor: grab; padding: 3px 5px 3px 4px; min-height: 36px; }
+    .chip.start { border-left: 5px solid #c62828; }
+    .chip.end { border-left: 5px solid #ffd600; }
+    .chip .grip { touch-action: none; padding: 6px 7px; font-size: 15px; color: var(--muted); }
+    .chip.drag { position: relative; z-index: 5; opacity: .9; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+    .chip.before { box-shadow: -4px 0 0 #3d9bff; }
+    .chip.after { box-shadow: 4px 0 0 #3d9bff; }
+    .chip .chipx { width: 28px; height: 28px; }
+    .noroutemsg { display: none; margin: 14px 10px; padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+    body.noroute .noroutemsg { display: block; }
+    body.noroute #viewXs > :not(.noroutemsg), body.noroute #view3dSection > :not(.noroutemsg) { display: none; }
     .chipx:hover { background: #b23b3b; border-color: #d66; }
     .apsug { margin: -4px 4px 10px; background: #121d38; border: 1px solid #3f5590; border-radius: 10px; max-height: 260px; overflow-y: auto; }
     .apsug button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #22304f; border-radius: 0; padding: 9px 11px; color: #e7eefb; font-size: 13px; cursor: pointer; }
@@ -278,6 +293,8 @@
     html.light header.top { background: linear-gradient(#ffffff, #f3f7fd); border-bottom-color: #c7d3ea; }
     html.light details.settings { background: rgba(255,255,255,0.96); }
     html.light .chip { background: #ffffff; border-color: #b9c7e4; color: #13213d; }
+    html.light .chip.start { border-left-color: #c62828; }
+    html.light .chip.end { border-left-color: #ffd600; }
     html.light .hint, html.light #cloudSrc { color: #4f6287; }
     html.light #status:not(.error) { color: #1a6b2f; }
     html.light .legendtab { background: rgba(255,255,255,0.96); color: #13213d; border-color: #c7d3ea; }
@@ -310,9 +327,14 @@
     <h3>Bedienung &amp; Symbole</h3>
     <h4>Route &amp; Karte</h4>
     <ul>
-      <li>Route: ICAO-Codes oder Koordinaten (z. B. „EDMG LIPB" oder „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
-      <li><b>Route auf Karte zeichnen:</b> den Knopf antippen, dann auf die Karte tippen. Der <b>erste</b> Punkt ist der Start (rot), der <b>zweite</b> das Ziel (gelb), jeder weitere kommt dazwischen, direkt vor das Ziel. Antippen lassen sich auch Flugplätze, IFR-Wegpunkte (VOR/NDB) und GAFOR-Routen. „Letzter Punkt" nimmt den letzten Schritt zurück, „Leeren" beginnt neu, „Fertig" beendet. Wer mit weniger als zwei Punkten beendet, behält die vorherige Route.</li>
-      <li>Auf die <b>Routenlinie</b> tippen: Wegpunkt einfügen. Auf die <b>Karte</b> tippen (ohne Zeichnen): Stelle im Querschnitt markieren. Die Griffe lassen sich ziehen.</li>
+      <li>Route: ICAO-Codes oder Koordinaten (durch Leerzeichen getrennt, Koordinaten z. B. „47.52N,11.20E") eingeben, dann <b>Route</b>.</li>
+      <li><b>Neue Route:</b> Ohne Route einfach auf die Karte tippen: zuerst der <b>Start</b> (rot), dann das <b>Ziel</b> (gelb). Flugplätze, IFR-Wegpunkte (VOR/NDB) und GAFOR-Routen lassen sich direkt antippen.</li>
+      <li><b>Wegpunkt einfügen:</b> die <b>Routenlinie</b> anfassen und dorthin ziehen, wo der Wegpunkt hin soll. In der Nähe von Flugplätzen und Funkfeuern rastet er ein.</li>
+      <li><b>Wegpunkt verschieben:</b> auf der Karte am Griff ziehen. Die <b>Reihenfolge</b> änderst du in der Liste oben: am Griff ⠿ ziehen. Antippen öffnet ein Menü mit Früher, Später und Löschen.</li>
+      <li>Jeder Wegpunkt <b>behält seinen Namen</b>, auch wenn andere gelöscht oder verschoben werden.</li>
+      <li><b>Route auf Karte zeichnen</b> beginnt eine neue Route: erster Punkt Start, zweiter Ziel, jeder weitere kommt vor das Ziel. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
+      <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
+      <li>Auf die freie <b>Karte</b> tippen (mit Route, ohne Zeichnen): Stelle im Querschnitt markieren.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
     <h4>Querschnitt</h4>
@@ -358,14 +380,13 @@
     </div>
   </div>
   <div class="row">
-    <input id="route" type="text" placeholder="EDMG LIPB" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
+    <input id="route" type="text" placeholder="Start und Ziel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
     <button id="go" class="primary" type="button">Route</button>
     <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
     <input id="wpIn" class="wide" type="text" placeholder="Flugplatz suchen (Name/ICAO) oder 47.52N,11.20E" autocomplete="off" aria-label="Flugplatz suchen oder Wegpunkt hinzufügen" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="apSuggest">
   </div>
   <div id="apSuggest" class="apsug" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
   <div class="chips" id="chips"></div>
-  <div class="legs" id="legs" hidden></div>
 </header>
 
 <div class="viewtabs" id="viewTabs" role="group" aria-label="Ansicht">
@@ -377,11 +398,15 @@
 <div id="viewMap" class="qview">
 <div class="row" id="drawRow">
   <button id="drawBtn" type="button">✏ Route auf Karte zeichnen</button>
-  <button id="drawUndo" type="button" hidden>↶ Letzter Punkt</button>
+  <button id="drawUndo" type="button" hidden>↶ Rückgängig</button>
+  <button id="routeReverse" type="button" title="Start und Ziel tauschen, z. B. für den Rückflug" hidden>⇄ Umkehren</button>
   <button id="drawClear" type="button" hidden>Leeren</button>
+  <button id="sdLoad" type="button" title="Route aus einer SkyDemon-Datei (.flightplan) laden">📂 SkyDemon laden</button>
+  <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden>💾 SkyDemon speichern</button>
+  <input id="sdFile" type="file" aria-label="SkyDemon-Datei wählen" hidden>
 </div>
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button></div>
-<p class="maphint" id="mapHint">Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.</p>
+<p class="maphint" id="mapHint"></p>
 <div id="gaforLegend" class="gaforleg" hidden></div>
 <div id="radarCtl" class="radarctl" hidden>
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
@@ -428,6 +453,7 @@
   <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
   </details>
   <div id="viewXs" class="qview">
+<div class="noroutemsg">Noch keine Route. Unter „Karte“ Start und Ziel antippen.</div>
   <div class="zoombar" role="group" aria-label="Zoom Strecke">
     <button id="zOut" type="button" aria-label="Herauszoomen">−</button>
     <button id="zIn" type="button" aria-label="Hineinzoomen">+</button>
@@ -470,6 +496,7 @@
   </div>
   </div>
   <section class="view3d qview" id="view3dSection" aria-label="3D-Ansicht der Strecke">
+<div class="noroutemsg">Noch keine Route. Unter „Karte“ Start und Ziel antippen.</div>
     <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
     <div class="flyctl">
       <button id="flyPlay" type="button">▶ Abspielen</button>
@@ -491,6 +518,7 @@
     <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die lila gestrichelte Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern."></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
+  <div class="legs" id="legs" hidden></div>
   <div id="status" role="status">Starte …</div>
   <div id="info"></div>
   <p class="hint">Auf der Karte: Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.<br>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Live-Bewölkung (tief/mittel/hoch): ICON-D2 über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
@@ -572,7 +600,7 @@ const state = {
   gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
   tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
-  drawHist: [],   // Zwischenstände beim Zeichnen, für „Letzter Punkt"
+  drawHist: [],   // frühere Stände der Route, für „Rückgängig"
   drawPrev: null,   // Route vor dem Zeichnen: kommt zurück, wenn keine neue zustande kommt
   map: null, canvasRenderer: null, airLayer: null, routeLayer: null, gpsLayer: null,
 };
@@ -1176,7 +1204,7 @@ const COORD_RE = /^(\d{1,2}(?:\.\d+)?)([NS])?[,/](\d{1,3}(?:\.\d+)?)([EW])?$/;
 
 // Eingabe zerlegen: Leerzeichen, '>', '→' und '-' trennen Punkte; Koordinaten wie 47.52N,11.20E bleiben zusammen
 function tokenize(text) {
-  return text.toUpperCase().split(/\s+|>|→|-/).filter(Boolean);
+  return text.toUpperCase().split(/\s+|>|→|-(?!\d{4}(?!\d))/).filter(Boolean);   // DE-0072 bleibt ganz, EDJA-LOWI wird geteilt
 }
 
 function parseToken(tok) {
@@ -1195,9 +1223,26 @@ function dataBounds() {
   return { latMin: g.lat0, latMax: g.lat0 + g.dlat * (g.nlat - 1), lonMin: g.lon0, lonMax: g.lon0 + g.dlon * (g.nlon - 1) };
 }
 
+// Namen der Punkte ohne ICAO-Code, je Koordinate gemerkt. So behält ein Wegpunkt seinen Namen, wenn andere
+// gelöscht oder umsortiert werden; neue bekommen die nächste freie Nummer.
+const ptNames = (() => { try { return JSON.parse(localStorage.getItem('querschnitt.ptNames')) || {}; } catch (e) { return {}; } })();
+const cleanName = (t) => String(t).replace(/[^\wÄÖÜäöüß .-]/g, '');
+function nameTokens(tokens) {
+  const own = tokens.filter((t, i) => parseToken(t).kind === 'pt' && tokens.indexOf(t) === i);
+  let n = 0;
+  for (const t of own) { const m = /^WP(\d+)$/.exec(ptNames[t] || ''); if (m) n = Math.max(n, +m[1]); }
+  const used = new Set();
+  for (const t of own) {
+    if (!ptNames[t] || (used.has(ptNames[t]) && /^WP/.test(ptNames[t]))) ptNames[t] = `WP${++n}`;
+    used.add(ptNames[t]);
+  }
+  try { localStorage.setItem('querschnitt.ptNames', JSON.stringify(Object.fromEntries(own.map((t) => [t, ptNames[t]])))); } catch (e) { /* Speicher voll oder gesperrt */ }
+}
+function tokenName(tok) { return parseToken(tok).kind === 'pt' ? (ptNames[tok] || tok) : tok; }
+
 function buildRoute(tokens) {
+  nameTokens(tokens);
   const pts = [];
-  let wpN = 0;
   const b = dataBounds();
   for (const tok of tokens) {
     const p = parseToken(tok);
@@ -1209,12 +1254,10 @@ function buildRoute(tokens) {
       if (p.lat < b.latMin || p.lat > b.latMax || p.lon < b.lonMin || p.lon > b.lonMax) {
         throw new Error(`Wegpunkt ${tok} liegt außerhalb des Datenbereichs (Breite ${b.latMin}–${b.latMax}, Länge ${b.lonMin}–${b.lonMax}).`);
       }
-      const name = navNames[tok];
-      if (!name) wpN++;
-      pts.push({ code: name || `WP${wpN}`, lat: p.lat, lon: p.lon, token: tok });
+      pts.push({ code: ptNames[tok], lat: p.lat, lon: p.lon, token: tok });
     }
   }
-  if (pts.length < 2) throw new Error('Bitte mindestens zwei Punkte angeben, z. B. EDMG LIPB.');
+  if (pts.length < 2) throw new Error('Bitte mindestens Start und Ziel angeben.');
 
   const samples = [];
   const waypoints = [{ s: 0, code: pts[0].code, lat: pts[0].lat, lon: pts[0].lon }];
@@ -1244,31 +1287,47 @@ function buildRoute(tokens) {
 
 // Route komplett leeren (für einen sauberen Neuanfang). update3d/drawSection sind gegen state.route==null abgesichert.
 function clearRoute() {
-  state.tokens = [];
-  state.route = null;
+  setTokens([]);
+  localStorage.setItem('querschnitt.route', '');
   state.view = null;
   state.mark = null;
-  state.gaforSegment = [];
-  el.route.value = '';
-  localStorage.setItem('querschnitt.route', '');
-  el.chips.innerHTML = '';
-  renderLegs();
-  if (state.routeLayer) state.routeLayer.clearLayers();
-  if (state.gaforLayer) state.gaforLayer.clearLayers();
-  if (state.wcLayer) state.wcLayer.clearLayers();
-  if (state.navLayer) state.navLayer.clearLayers();
-  if (state.airLayer) drawAirports();
   clearPickedPoint();
   const so = document.getElementById('sunOut'); if (so) { so.hidden = true; so.innerHTML = ''; }
   if (el.wxOut) el.wxOut.hidden = true;
-  if (typeof update3d === 'function') update3d();
-  el.route.focus();
-  setStatus('Route geleert – neue Punkte eingeben oder „Route auf Karte zeichnen“.');
+  drawGafor();
+  loadNavaids();
+  setStatus('Route geleert. Für eine neue Route den Start auf der Karte antippen.');
 }
 
 function setTokens(tokens) {
-  if (state.drawMode) state.drawHist.push({ tokens: tokenize(el.route.value), seg: state.gaforSegment });
+  const prev = state.tokens || [];
+  if (prev.join(' ') !== tokens.join(' ')) {
+    state.drawHist.push({ tokens: prev, seg: state.gaforSegment });
+    if (state.drawHist.length > 50) state.drawHist.shift();
+  }
+  // Wächst die Wegpunktliste über der Karte, bleibt die Karte trotzdem unter dem Finger stehen
+  const y = el.mapEl.getBoundingClientRect().top;
   showTokens(tokens);
+  window.scrollBy(0, el.mapEl.getBoundingClientRect().top - y);
+}
+// Route von Hand ändern (verschieben, löschen, umsortieren): der Kartenausschnitt bleibt stehen.
+function editRoute(tokens, seg) {
+  state.noFit = true;
+  setTokens(tokens.filter((t, i) => i === 0 || t !== tokens[i - 1]));
+  state.noFit = false;
+  if (seg && state.tokens.length) state.gaforSegment = seg;
+}
+function updateRouteUi() {
+  const n = (state.tokens || []).length;
+  document.body.classList.toggle('noroute', !state.route);
+  document.getElementById('drawUndo').hidden = !state.drawHist.length;
+  document.getElementById('routeReverse').hidden = n < 2;
+  document.getElementById('sdSave').hidden = !state.route;
+  document.getElementById('mapHint').textContent = state.drawMode
+    ? 'Zeichnen aktiv: Erster Punkt = Start, zweiter = Ziel, weitere kommen dazwischen. Flugplätze, IFR-Wegpunkte und GAFOR-Routen lassen sich direkt antippen.'
+    : n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
+      : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
+        : 'Linie ziehen: Wegpunkt einfügen. Wegpunkt ziehen: verschieben, antippen: Menü. Flugplatz, IFR-Punkt oder GAFOR antippen: in die Route aufnehmen.';
 }
 function showTokens(tokens) {
   state.tokens = tokens;
@@ -1277,8 +1336,9 @@ function showTokens(tokens) {
   state.route = null;
   if (!tokens.length) state.gaforSegment = [];
   if (state.routeLayer) state.routeLayer.clearLayers();
-  el.chips.innerHTML = '';
-  renderLegs();
+  nameTokens(tokens);
+  renderChips();
+  updateRouteUi();
   const ll = tokens.length ? latLonOfToken(tokens[0]) : null;
   if (ll) drawDraftPoint(ll.lat, ll.lon);
   if (state.airLayer) drawAirports();
@@ -1294,6 +1354,7 @@ function runRoute() {
     showAirspaceInfo(null);
     state.stepCache.clear();
     localStorage.setItem('querschnitt.route', el.route.value);
+    updateRouteUi();
     renderChips();
     drawRouteOnMap();
     drawAirports();   // Flugplätze nahe der neuen Route hervorheben
@@ -1433,7 +1494,7 @@ function renderLegs() {
       return `<div class="legsug"><b>Ausweichplätze (≤ 15 km zur Strecke):</b> ${alts.length ? alts.slice(0, 12).map((a) => `${escHtml(a.code)} bei ${fmtNum(a.s * NM_PER_KM, 0)} NM`).join(' · ') : 'keine'}</div>`;
     })()
     + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt das Wetter an dieser Stelle.</div>'
-    + '<button type="button" id="gpxBtn">GPX exportieren</button>';
+    + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button>';
   box.hidden = false;
   const sb = box.querySelector('#sugBtn');
   if (sb) sb.addEventListener('click', () => {
@@ -1443,6 +1504,7 @@ function renderLegs() {
     drawSection();
   });
   box.querySelector('#gpxBtn').addEventListener('click', exportGpx);
+  box.querySelector('#sdBtn').addEventListener('click', exportFlightplan);
 }
 // Route als GPX (route) herunterladen, damit sie im Navigationsgerät oder in Planungs-Apps landet
 function exportGpx() {
@@ -1450,40 +1512,223 @@ function exportGpx() {
   const pts = r.waypoints.map((w) => `  <rtept lat="${w.lat.toFixed(5)}" lon="${w.lon.toFixed(5)}"><name>${escHtml(w.code)}</name></rtept>`).join('\n');
   const name = escHtml(r.waypoints.map((w) => w.code).join(' - '));
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Querschnitt" xmlns="http://www.topografix.com/GPX/1/1">\n<rte>\n<name>${name}</name>\n${pts}\n</rte>\n</gpx>\n`;
-  const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
+  downloadText('route.gpx', 'application/gpx+xml', xml);
+}
+function downloadText(name, type, text) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
-  a.href = url; a.download = 'route.gpx';
+  a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------- SkyDemon .flightplan ---------- */
+// XML: PrimaryRoute (bei mehreren Flügen zusätzlich Route) mit Start, dann je Abschnitt ein Element mit „To".
+// Punkte sind Positionen in Grad, Minuten, Sekunden (N514807.00 W0000930.00) mit Typ, aber ohne Namen:
+// Flugplätze werden deshalb über ihre Lage erkannt. Ältere Dateien nennen Namen in WaypointNameHints.
+// sdMeta merkt je Punkt Position und Typ aus der Datei, damit sie beim Speichern unverändert zurückgehen.
+const sdMeta = (() => { try { return JSON.parse(localStorage.getItem('querschnitt.sdMeta')) || {}; } catch (e) { return {}; } })();
+function sdPos(lat, lon) {
+  const f = (v, digits, pos, neg) => {
+    const c = Math.round(Math.abs(v) * 360000);   // Hundertstelsekunden, so entsteht nie „60" Sekunden
+    const two = (x) => String(x).padStart(2, '0');
+    return (v < 0 ? neg : pos) + String(Math.floor(c / 360000)).padStart(digits, '0') + two(Math.floor(c / 6000) % 60) + two(Math.floor(c / 100) % 60) + '.' + two(c % 100);
+  };
+  return `${f(lat, 2, 'N', 'S')} ${f(lon, 3, 'E', 'W')}`;
+}
+function parseSdPos(text) {
+  const m = /^([NS])(\d\d)(\d\d)(\d\d(?:\.\d+)?)\s+([EW])(\d{3})(\d\d)(\d\d(?:\.\d+)?)$/i.exec(String(text || '').trim());
+  if (!m) return null;
+  const deg = (h, d, min, sec) => (/[SW]/i.test(h) ? -1 : 1) * (+d + min / 60 + sec / 3600);
+  return { lat: deg(m[1], m[2], m[3], m[4]), lon: deg(m[5], m[6], m[7], m[8]) };
+}
+// Liest alle Routen der Datei: [{ points: [{ lat, lon, pos, type, name }], ft, legLevels }]. Wirft bei unlesbarem Inhalt.
+function parseFlightplan(text) {
+  const doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'application/xml');
+  const root = doc.documentElement;
+  if (doc.getElementsByTagName('parsererror').length || root.nodeName !== 'DivelementsFlightPlanner') throw new Error('Das ist keine SkyDemon-Datei (.flightplan).');
+  const hints = new Map([...root.getElementsByTagName('Hint')].map((h) => [h.getAttribute('Location'), h.getAttribute('Name')]));
+  const point = (pos, type) => {
+    const ll = parseSdPos(pos);
+    if (!ll) throw new Error(`Die Datei enthält eine unlesbare Position: ${pos || 'leer'}`);
+    return { ...ll, pos, type: type || '', name: hints.get(pos) || '' };
+  };
+  const routes = [...root.children].filter((e) => e.nodeName === 'PrimaryRoute' || e.nodeName === 'Route').map((e) => {
+    const legs = [...e.children].filter((x) => x.hasAttribute('To') && x.nodeName !== 'Alternate');
+    const lv = /^(FL)?(\d+)$/i.exec(e.getAttribute('Level') || '');
+    return {
+      points: [point(e.getAttribute('Start'), e.getAttribute('StartType')), ...legs.map((x) => point(x.getAttribute('To'), x.getAttribute('ToType')))],
+      ft: lv ? +lv[2] * (lv[1] ? 100 : 1) : null,
+      legLevels: legs.some((x) => !['MSL', '', e.getAttribute('Level')].includes(x.getAttribute('Level') || '')),
+    };
+  }).filter((r) => r.points.length >= 2);
+  if (!routes.length) throw new Error('Die Datei enthält keine Route mit Start und Ziel.');
+  return routes;
+}
+// Flugplatz an dieser Stelle; ohne Typangabe (ältere Dateien) nur, wenn er sehr nahe liegt
+function sdAirport(p) {
+  const max = p.type === 'Aerodrome' ? 3 : p.type === '' ? 1 : 0;
+  let best = null, bd = max;
+  if (max) for (const a of state.airports.values()) {
+    const d = haversineKm(p.lat, p.lon, a.lat, a.lon);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+async function importFlightplan(file) {
+  try {
+    if (file.size > 5e6) throw new Error('Das ist keine SkyDemon-Datei (.flightplan).');
+    const routes = parseFlightplan(await file.text());
+    const label = (p) => { const a = sdAirport(p); return a ? a.code : p.name || `${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`; };
+    let r = routes[0];
+    if (routes.length > 1) {
+      const pick = await askChoice('Die Datei enthält mehrere Flüge. Welchen laden?', routes.map((x, i) => ({ value: String(i), label: `${label(x.points[0])} → ${label(x.points[x.points.length - 1])}`, hint: `${x.points.length} Punkte`, primary: i === 0 })), 'Abbrechen');
+      if (!pick) return;
+      r = routes[+pick];
+    }
+    const b = dataBounds();
+    const out = r.points.find((p) => p.lat < b.latMin || p.lat > b.latMax || p.lon < b.lonMin || p.lon > b.lonMax);
+    if (out) throw new Error(`Die Route verlässt den Datenbereich der App (Breite ${b.latMin}–${b.latMax}, Länge ${b.lonMin}–${b.lonMax}): ${label(out)}. Die bisherige Route bleibt.`);
+    for (const k of Object.keys(sdMeta)) delete sdMeta[k];
+    const tokens = r.points.map((p) => {
+      const a = sdAirport(p);
+      const nav = p.type === 'RadioAid' && (state.navAll || []).find((n) => haversineKm(p.lat, p.lon, n.lat, n.lon) < 1);
+      const tok = a ? a.code : coordToken(p.lat, p.lon, 6);
+      const name = nav ? nav.ident : p.name;
+      if (!a) { if (name) ptNames[tok] = cleanName(name); else delete ptNames[tok]; }
+      sdMeta[tok] = { pos: p.pos, type: p.type };
+      return tok;
+    });
+    try { localStorage.setItem('querschnitt.sdMeta', JSON.stringify(sdMeta)); } catch (e) { /* Speicher voll oder gesperrt */ }
+    if (state.drawMode) { state.drawPrev = null; setDrawMode(false); }
+    if (r.ft) { el.alt.value = String(r.ft); localStorage.setItem('querschnitt.alt', el.alt.value); }
+    state.gaforSegment = [];
+    setTokens(tokens.filter((t, i) => i === 0 || t !== tokens[i - 1]));
+    setStatus(`SkyDemon-Route geladen: ${tokenName(tokens[0])} → ${tokenName(tokens[tokens.length - 1])}${r.ft ? `, ${fmtInt(r.ft)} ft` : ''}.`);
+    if (r.legLevels) askChoice(`Route geladen. In SkyDemon haben einzelne Abschnitte eigene Höhen. Die App rechnet mit einer Plan-Höhe für die ganze Strecke: ${r.ft ? `${fmtInt(r.ft)} ft` : `${el.alt.value} ft`}.`, [], 'OK');
+  } catch (e) {
+    askChoice(e.message, [], 'OK');
+  }
+}
+function flightplanXml(r, ft) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pts = r.waypoints.map((w, k) => {
+    const tok = r.tokens[k], m = sdMeta[tok] || {}, ap = state.airports.has(tok);
+    return { pos: m.pos || sdPos(w.lat, w.lon), type: m.type || (ap ? 'Aerodrome' : 'Unknown'), name: ap ? '' : w.code };
+  });
+  const hints = new Map(pts.filter((p) => p.name).map((p) => [p.pos, p.name]));
+  return ['<?xml version="1.0" encoding="utf-8"?>', '<DivelementsFlightPlanner>',
+    `  <PrimaryRoute CourseType="GreatCircle" Start="${esc(pts[0].pos)}" StartType="${esc(pts[0].type)}" Level="${ft}" Rules="Vfr">`,
+    ...pts.slice(1).map((p) => `    <RhumbLineRoute To="${esc(p.pos)}" ToType="${esc(p.type)}" Level="MSL" LevelChange="B" />`),
+    '    <ReferencedAirfields />', '  </PrimaryRoute>',
+    ...(hints.size ? ['  <WaypointNameHints>', ...[...hints].map(([pos, name]) => `    <Hint Location="${esc(pos)}" Name="${esc(name)}" />`), '  </WaypointNameHints>'] : []),
+    '</DivelementsFlightPlanner>', ''].join('\r\n');
+}
+function exportFlightplan() {
+  const r = state.route; if (!r) return;
+  const ft = Math.round(Number(el.alt.value)) || 2000;
+  const name = `${r.waypoints[0].code} - ${r.waypoints[r.waypoints.length - 1].code}`.replace(/[^\wÄÖÜäöüß .-]/g, '');
+  downloadText(`${name}.flightplan`, 'application/octet-stream', flightplanXml(r, ft));   // neutraler Typ, sonst hängen manche Handys .xml an
+  setStatus(`Gespeichert: ${name}.flightplan. In SkyDemon öffnen.`);
 }
 function renderChips() {
   el.chips.innerHTML = '';
   renderLegs();
-  renderLegs();
-  const r = state.route;
-  const canRemove = r.waypoints.length > 2;   // mindestens zwei Punkte müssen bleiben
-  r.waypoints.forEach((wp, k) => {
+  const list = state.route ? state.route.waypoints : state.tokens.map((t) => ({ code: tokenName(t), s: 0 }));
+  list.forEach((wp, k) => {
     const c = document.createElement('span');
-    c.className = 'chip';
-    c.innerHTML = `<b>${wp.code}</b>${k > 0 ? ` <small>${fmtNum(wp.s * NM_PER_KM)} NM</small>` : ''}`;
-    if (canRemove) {
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'chipx';
-      x.textContent = '×';
-      x.title = 'Diesen Wegpunkt entfernen';
-      x.setAttribute('aria-label', `Wegpunkt ${wp.code} entfernen`);
-      x.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const t = state.tokens.slice();
-        t.splice(k, 1);
-        setTokens(t);
-      });
-      c.appendChild(document.createTextNode(' '));
-      c.appendChild(x);
-    }
+    c.className = `chip${k === 0 ? ' start' : k === list.length - 1 ? ' end' : ''}`;
+    c.tabIndex = 0;
+    c.setAttribute('role', 'button');
+    c.setAttribute('aria-label', `Wegpunkt ${wp.code}: Menü`);
+    c.title = 'Ziehen: Reihenfolge ändern. Antippen: Menü';
+    c.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><b>${wp.code}</b>${k > 0 ? `&nbsp;<small>${fmtNum(wp.s * NM_PER_KM)} NM</small>` : ''} `;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'chipx';
+    x.textContent = '×';
+    x.title = 'Diesen Wegpunkt löschen';
+    x.setAttribute('aria-label', `Wegpunkt ${wp.code} löschen`);
+    x.addEventListener('click', (ev) => { ev.stopPropagation(); deleteWaypoint(k); });
+    c.appendChild(x);
+    c.addEventListener('pointerdown', (ev) => dragChip(ev, c, k));
+    c.addEventListener('dragstart', (ev) => ev.preventDefault());
+    c.addEventListener('mousedown', (ev) => ev.preventDefault());
+    c.addEventListener('click', () => { if (Date.now() - (state.chipDraggedAt || 0) > 300) waypointMenu(k); });
+    c.addEventListener('keydown', (ev) => { if (ev.target === c && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); waypointMenu(k); } });
     el.chips.appendChild(c);
   });
+}
+// Reihenfolge durch Ziehen ändern. Mit dem Finger nur am Griff, sonst ließe sich die Seite über der Liste nicht scrollen.
+function dragChip(e, c, k) {
+  if (e.button || e.target.closest('.chipx')) return;
+  if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;
+  const chips = [...el.chips.children], rects = chips.map((x) => x.getBoundingClientRect());
+  let moved = false, to = null;
+  const unmark = () => chips.forEach((x) => x.classList.remove('before', 'after'));
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true;
+    c.classList.add('drag');
+    c.style.transform = `translate(${dx}px, ${dy}px)`;
+    let best = -1, bd = 60;
+    rects.forEach((r, i) => {
+      const d = Math.hypot(Math.max(r.left - ev.clientX, 0, ev.clientX - r.right), Math.max(r.top - ev.clientY, 0, ev.clientY - r.bottom));
+      if (d < bd) { bd = d; best = i; }
+    });
+    unmark();
+    to = null;
+    if (best < 0 || best === k) return;
+    const after = ev.clientX > (rects[best].left + rects[best].right) / 2;
+    chips[best].classList.add(after ? 'after' : 'before');
+    to = best + (after ? 1 : 0);
+    if (to > k) to--;
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    unmark();
+    c.classList.remove('drag');
+    c.style.transform = '';
+    if (!moved) return;
+    state.chipDraggedAt = Date.now();
+    if (ev.type === 'pointerup' && to !== null) reorderWaypoint(k, to);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+}
+function reorderWaypoint(from, to) {
+  if (from === to) return;
+  const t = state.tokens.slice(), name = tokenName(t[from]);
+  t.splice(to, 0, t.splice(from, 1)[0]);
+  editRoute(t);
+  setStatus(to === 0 ? `${name} ist jetzt der Start.` : to === t.length - 1 ? `${name} ist jetzt das Ziel.` : `${name} steht jetzt nach ${tokenName(t[to - 1])}.`);
+}
+function deleteWaypoint(k) {
+  const t = state.tokens.slice(), name = tokenName(t[k]);
+  const { seg, at } = splitGafor(t);
+  t.splice(k, 1);
+  editRoute(t, seg.filter((_, i) => at + i !== k));
+  setStatus(`${name} gelöscht. „Rückgängig“ holt den Punkt zurück.`);
+}
+async function waypointMenu(k) {
+  const t = state.tokens, n = t.length, name = tokenName(t[k]);
+  const ap = state.airports.get(t[k]);
+  const choices = [];
+  if (k > 0) choices.push({ value: 'vor', label: '◀ Früher', hint: 'eine Stelle Richtung Start', primary: true });
+  if (k < n - 1) choices.push({ value: 'nach', label: 'Später ▶', hint: 'eine Stelle Richtung Ziel', primary: true });
+  if (k === 0 && n > 1 && t[n - 1] !== t[0]) choices.push({ value: 'rund', label: 'Hierher zurück', hint: 'Rundflug: Ziel = Start' });
+  choices.push({ value: 'weg', label: 'Löschen' });
+  const a = await askChoice(ap && ap.name ? `${name} · ${ap.name}` : `${name}${k === 0 ? ' (Start)' : k === n - 1 ? ' (Ziel)' : ''}`, choices, 'Schließen');
+  if (a === 'vor') reorderWaypoint(k, k - 1);
+  else if (a === 'nach') reorderWaypoint(k, k + 1);
+  else if (a === 'weg') deleteWaypoint(k);
+  else if (a === 'rund') { editRoute([...t, t[0]], state.gaforSegment); setStatus(`Rundflug: Ziel ist jetzt ${name}.`); }
 }
 
 
@@ -1496,7 +1741,7 @@ function addWaypointFromInput() {
     setStatus(`„${tok}“ ist kein bekannter Flugplatz. Koordinaten schreiben, z. B. 47.52N,11.20E.`, true);
     return;
   }
-  addRoutePoint(tok, tok);
+  addRoutePoint(tok);
   el.wpIn.value = '';
   hideApSuggest();
 }
@@ -2285,7 +2530,7 @@ function navRouteHits() {
 // Funkfeuer je Land einmal laden (mit dem openAIP-Schlüssel), dann auf der Karte zeigen
 async function loadNavaids() {
   const key = localStorage.getItem('querschnitt.oaKey');
-  const box = state.drawMode ? navMapBox() : (state.route && routeBox());
+  const box = state.drawMode || !state.route ? navMapBox() : routeBox();
   if (!key || !box) return;
   state.navCountry = state.navCountry || {};
   const need = countriesFor(box).filter((c) => !state.navCountry[c]);
@@ -2320,18 +2565,18 @@ function drawNavaids() {
   state.navLayer.clearLayers();
   state.navShown = [];
   if (!state.navAll || state.navOn === false) return;
-  const box = state.drawMode ? navMapBox() : null;
+  const box = state.drawMode || !state.route ? navMapBox() : null;
   const list = box
     ? state.navAll.filter((n) => n.lat >= box[0] && n.lat <= box[1] && n.lon >= box[2] && n.lon <= box[3])
     : navRouteHits();
   state.navShown = list;
   for (const n of list) {
-    L.circleMarker([n.lat, n.lon], { radius: 5, color: '#00e5ff', weight: 2, fillColor: '#070d1c', fillOpacity: 1, interactive: false })
+    L.circleMarker([n.lat, n.lon], { renderer: state.pointRenderer, radius: 5, color: '#00e5ff', weight: 2, fillColor: '#070d1c', fillOpacity: 1, interactive: false })
       .bindTooltip(`${escHtml(n.ident)}${n.freq ? ' · ' + n.freq : ''}`, { permanent: true, direction: 'right', className: 'wp-label', offset: [8, 0] })
       .addTo(state.navLayer);
     // Unsichtbare größere Fläche darüber: mit dem Finger leichter zu treffen
-    L.circleMarker([n.lat, n.lon], { radius: 14, stroke: false, fillOpacity: 0, bubblingMouseEvents: false })
-      .on('click', () => addNavaid(n))
+    L.circleMarker([n.lat, n.lon], { renderer: state.pointRenderer, radius: 14, stroke: false, fillOpacity: 0, bubblingMouseEvents: false })
+      .on('click', () => addRoutePoint(navToken(n)))
       .addTo(state.navLayer);
   }
 }
@@ -2503,7 +2748,7 @@ function drawGafor() {
       // Liegt ein Flugplatz oder Funkfeuer unter der breiten Klickfläche, ist der gemeint.
       hit.on('click', (e) => {
         const near = routeTargetNear(e.latlng);
-        if (near) { state.map.closePopup(); near.add(); } else loadGaforRoute(r, true);
+        if (near) { state.map.closePopup(); addRoutePoint(near.tok); } else loadGaforRoute(r, true);
       });
       hit.on('popupopen', (ev) => {
         const el2 = ev.popup.getElement();
@@ -2514,9 +2759,11 @@ function drawGafor() {
   }
   if (state.wcOn !== false && !state.drawMode) {   // beim Zeichnen würden sie Tipps abfangen
     for (const w of gaforDoc.webcams) {
-      L.circleMarker([w.lat, w.lon], { radius: 6, color: '#ffd21f', weight: 2, fillColor: '#070d1c', fillOpacity: 1 })
+      L.circleMarker([w.lat, w.lon], { renderer: state.pointRenderer, radius: 6, color: '#ffd21f', weight: 2, fillColor: '#070d1c', fillOpacity: 1 })
         .bindTooltip(escHtml(w.name), { direction: 'top' })
         .bindPopup(`<b>${escHtml(w.name)}</b><br>${w.route ? `Nähe Route ${escHtml(w.route)}` : `Platz ${escHtml(w.place || '')}`}<br><a href="${escHtml(w.url)}" target="_blank" rel="noopener noreferrer">Webcam bei der Quelle öffnen</a><br><small>Nur ein Link. Das Bild kommt von der Quelle.</small>`)
+        // Beim Anlegen einer Route ist der Flugplatz daneben gemeint, nicht die Webcam
+        .on('click', (e) => { const near = state.route ? null : routeTargetNear(e.latlng); if (near) { state.map.closePopup(); addRoutePoint(near.tok); } })
         .addTo(state.wcLayer);
     }
   }
@@ -2541,13 +2788,15 @@ async function loadGaforRoute(r, append) {
   else { chosen = []; for (let k = 0; k < MAXN; k++) chosen.push(pts[Math.round(k * (pts.length - 1) / (MAXN - 1))]); }
   const toks = chosen.map((c) => coordToken(c[0], c[1]));
   if (state.map && state.map.closePopup) state.map.closePopup();
+  const nameGafor = () => toks.forEach((t, i) => { ptNames[t] = `${cleanName(r.name.split(/\s/)[0])}-${i + 1}`; });
   if (!append) {
+    nameGafor();
     state.gaforSegment = toks.slice();
     setTokens(toks);
     setStatus(`GAFOR-Route „${r.name}“ als Strecke übernommen (${toks.length} Punkte). Querschnitt und Wetter folgen dieser Linie – kein amtlicher GAFOR.`);
     return;
   }
-  const { rest, seg, at } = splitGafor(tokenize(el.route.value));
+  const { rest, seg, at } = splitGafor(state.tokens);
   // Flugrichtung: das Ende, das näher am Start liegt, zuerst
   const A = rest.length ? latLonOfToken(rest[0]) : null;
   const Z = rest.length > 1 ? latLonOfToken(rest[rest.length - 1]) : null;
@@ -2556,6 +2805,7 @@ async function loadGaforRoute(r, append) {
     const way = (from, to) => haversineKm(A.lat, A.lon, from[0], from[1]) + (Z ? haversineKm(to[0], to[1], Z.lat, Z.lon) : 0);
     if (way(q, p) < way(p, q)) toks.reverse();
   }
+  nameGafor();
   let where = null;
   if (seg.length) {
     where = await askChoice(`In der Strecke ist schon eine GAFOR-Route. Wo soll „${r.name}“ hin?`, [
@@ -5546,15 +5796,23 @@ function initMap() {
     el.mapEl.textContent = 'Karte nicht geladen (Leaflet fehlt). Wetterquerschnitt und Daten funktionieren trotzdem.';
     return;
   }
-  state.map = L.map(el.mapEl, { zoomControl: true, attributionControl: true }).setView([46.6, 10.5], 6);
+  state.map = L.map(el.mapEl, { zoomControl: true, attributionControl: true }).setView([47.9, 10.7], 8);
+  try { const v = JSON.parse(localStorage.getItem('querschnitt.mapView')); if (v) state.map.setView([v[0], v[1]], v[2]); } catch (e) { /* kein brauchbarer Ausschnitt gemerkt */ }
   state.canvasRenderer = L.canvas({ padding: 0.3 });
+  // Routenlinie über den breiten GAFOR-Klickflächen, Funkfeuer und Webcams wiederum über der Linie
+  state.map.createPane('routeLine').style.zIndex = 410;
+  state.map.createPane('points').style.zIndex = 420;
+  state.lineRenderer = L.svg({ pane: 'routeLine', padding: 0.3 });
+  state.pointRenderer = L.svg({ pane: 'points', padding: 0.3 });
   state.airLayer = L.layerGroup().addTo(state.map);
   state.routeLayer = L.layerGroup().addTo(state.map);
   state.gpsLayer = L.layerGroup().addTo(state.map);
   state.map.on('zoomend', drawAirports);
   // Karte über die Strecke hinaus verschoben: Höhenmodell nachladen
   state.map.on('moveend', () => {
-    if (state.drawMode) { drawNavaids(); loadNavaids(); }
+    const c0 = state.map.getCenter();
+    localStorage.setItem('querschnitt.mapView', JSON.stringify([+c0.lat.toFixed(4), +c0.lng.toFixed(4), state.map.getZoom()]));
+    if (state.drawMode || !state.route) { drawNavaids(); loadNavaids(); }
     if (!state.route) return;
     const c = state.map.getCenter();
     if (projectToRouteS(c.lat, c.lng).offKm > 3) ensureDem();
@@ -5562,9 +5820,9 @@ function initMap() {
   state.map.on('click', (e) => {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
-    if (state.drawMode) {
+    if (state.drawMode || !state.route) {
       const near = routeTargetNear(e.latlng);
-      if (near) near.add(); else addRoutePoint(coordToken(e.latlng.lat, e.latlng.lng), 'Wegpunkt');
+      if (near) addRoutePoint(near.tok); else addRoutePoint(coordToken(e.latlng.lat, e.latlng.lng));
       return;
     }
     markCrossSection(e.latlng.lat, e.latlng.lng);
@@ -5908,67 +6166,67 @@ function latLonOfToken(tok) {
 // dazwischen. Eine GAFOR-Route zählt dabei nicht mit, sie liegt immer zwischen Start und Ziel. Beim Zeichnen
 // kommt der Punkt direkt vor das Ziel (Reihenfolge der Tipps), sonst an die geografisch passende Stelle.
 function insertTokenAt(tok, lat, lon) {
-  const existing = tokenize(el.route.value);
+  const existing = state.tokens;
   const { rest } = splitGafor(existing);
   if (!rest.length) return [tok, ...existing];
   if (rest.length === 1) return existing[0] === rest[0] ? [...existing, tok] : [tok, ...existing];
   if (state.drawMode || !state.route || !Number.isFinite(lat) || !Number.isFinite(lon)) {
     return [...existing.slice(0, -1), tok, existing[existing.length - 1]];
   }
-  const wps = state.route.waypoints, sm = state.route.samples;
-  const kx = Math.cos((lat * Math.PI) / 180);
-  let best = 0, bd = Infinity;
-  sm.forEach((p, j) => { const d = (p.lat - lat) ** 2 + ((p.lon - lon) * kx) ** 2; if (d < bd) { bd = d; best = j; } });
-  const s = sm[best].s;
-  let k = 0;
-  while (k + 1 < wps.length - 1 && wps[k + 1].s <= s) k++;
   const tokens = existing.slice();
-  tokens.splice(k + 1, 0, tok);
+  tokens.splice(legAt(lat, lon) + 1, 0, tok);
   return tokens;
 }
-function addRoutePoint(tok, name) {
-  const ll = latLonOfToken(tok);
-  if (!ll) { setStatus(`${name} ist im Datenpaket nicht enthalten.`, true); return; }
+function inData(ll, name) {
+  if (!ll) { setStatus(`${name} ist im Datenpaket nicht enthalten.`, true); return false; }
   const b = dataBounds();
   if (ll.lat < b.latMin || ll.lat > b.latMax || ll.lon < b.lonMin || ll.lon > b.lonMax) {
     setStatus(`${name} liegt außerhalb des Datenbereichs (Breite ${b.latMin}–${b.latMax}, Länge ${b.lonMin}–${b.lonMax}).`, true);
-    return;
+    return false;
   }
-  const before = splitGafor(tokenize(el.route.value)).rest.length;
+  return true;
+}
+function addRoutePoint(tok) {
+  const ll = latLonOfToken(tok);
+  if (!inData(ll, parseToken(tok).kind === 'pt' ? 'Dieser Punkt' : tok)) return;
+  const before = splitGafor(state.tokens).rest.length;
   const t = insertTokenAt(tok, ll.lat, ll.lon);
   if (t.some((x, i) => i > 0 && x === t[i - 1])) return;   // derselbe Punkt zweimal hintereinander
+  state.noFit = true;
   setTokens(t);
+  state.noFit = false;
+  const name = tokenName(tok);
   setStatus(before === 0 ? `Start gesetzt: ${name}. Jetzt das Ziel wählen.`
-    : before === 1 ? `Ziel gesetzt: ${name}. Weitere Punkte kommen dazwischen.`
+    : before === 1 ? `Ziel gesetzt: ${name}. ${state.drawMode ? 'Weitere Punkte kommen dazwischen.' : 'Linie ziehen fügt Wegpunkte ein.'}`
       : `${name} zwischen Start und Ziel eingefügt.`);
 }
-function addAirport(code) { addRoutePoint(code, code); }
+function addAirport(code) { addRoutePoint(code); }
+// Funkfeuer stehen als Koordinate in der Route, die Kennung ist ihr Name.
+function navToken(n) {
+  const tok = coordToken(n.lat, n.lon);
+  ptNames[tok] = cleanName(n.ident);
+  return tok;
+}
 // Gezeichneter Flugplatz oder Funkfeuer nahe am Tipp: die Punkte selbst sind mit dem Finger kaum zu treffen.
 const TAP_PX = 16;
 function routeTargetNear(latlng) {
   const p = state.map.latLngToContainerPoint(latlng);
   let best = null, bd = TAP_PX;
-  const test = (o, add) => {
+  const test = (o, make) => {
     const d = p.distanceTo(state.map.latLngToContainerPoint([o.lat, o.lon]));
-    if (d <= bd) { bd = d; best = { add }; }
+    if (d <= bd) { bd = d; best = make; }
   };
-  for (const n of state.navShown || []) test(n, () => addNavaid(n));
-  for (const a of state.airShown || []) test(a, () => addAirport(a.code));
-  return best;
-}
-// Funkfeuer stehen als Koordinate in der Route; die Kennung wird dazu gemerkt, damit sie statt „WP1" erscheint.
-const navNames = (() => { try { return JSON.parse(localStorage.getItem('querschnitt.navNames')) || {}; } catch (e) { return {}; } })();
-function addNavaid(n) {
-  const tok = coordToken(n.lat, n.lon);
-  navNames[tok] = n.ident.replace(/[^\wÄÖÜäöüß .-]/g, '');
-  try { localStorage.setItem('querschnitt.navNames', JSON.stringify(navNames)); } catch (e) { /* Speicher voll oder gesperrt */ }
-  addRoutePoint(tok, navNames[tok]);
+  for (const n of state.navShown || []) test(n, () => navToken(n));
+  for (const a of state.airShown || []) test(a, () => a.code);
+  if (!best) return null;
+  const tok = best();
+  return { tok, name: tokenName(tok) };
 }
 
 // --- Route direkt auf der Karte zeichnen ---
-function coordToken(lat, lon) {
-  const la = Math.abs(lat).toFixed(4) + (lat >= 0 ? 'N' : 'S');
-  const lo = Math.abs(lon).toFixed(4) + (lon >= 0 ? 'E' : 'W');
+function coordToken(lat, lon, digits = 4) {
+  const la = Math.abs(lat).toFixed(digits) + (lat >= 0 ? 'N' : 'S');
+  const lo = Math.abs(lon).toFixed(digits) + (lon >= 0 ? 'E' : 'W');
   return `${la},${lo}`;
 }
 function drawDraftPoint(lat, lon) {
@@ -5980,7 +6238,9 @@ function undoLastWaypoint() {
   const h = state.drawHist.pop();
   if (!h) { setStatus('Nichts mehr zurückzunehmen.'); return; }
   state.gaforSegment = h.seg;
+  state.noFit = true;
   showTokens(h.tokens);
+  state.noFit = false;
   const n = h.tokens.length;
   setStatus(n === 0 ? 'Route leer – tippe den Start auf die Karte.' : n === 1 ? 'Nur der Start ist gesetzt – tippe das Ziel.' : 'Letzter Schritt zurückgenommen.');
 }
@@ -5994,16 +6254,11 @@ function setDrawMode(on) {
   const b = document.getElementById('drawBtn');
   b.classList.toggle('on', on);
   b.textContent = on ? '✓ Fertig' : '✏ Route auf Karte zeichnen';
-  document.getElementById('drawUndo').hidden = !on;
   document.getElementById('drawClear').hidden = !on;
-  const mh = document.getElementById('mapHint');
-  if (mh) mh.textContent = on
-    ? 'Zeichnen aktiv: Erster Punkt = Start, zweiter = Ziel, weitere kommen dazwischen. Flugplätze, IFR-Wegpunkte und GAFOR-Routen lassen sich direkt antippen.'
-    : 'Auf die Linie tippen: Wegpunkt setzen. Auf die Karte tippen: Stelle im Querschnitt markieren. Die Griffe lassen sich verschieben.';
-  state.drawHist = [];
   if (on) {
-    state.drawPrev = { tokens: tokenize(el.route.value), seg: state.gaforSegment };
-    showTokens([]);
+    state.drawPrev = { tokens: state.tokens, seg: state.gaforSegment };
+    setTokens([]);
+    updateRouteUi();
     drawGafor();
     loadNavaids();
     setStatus('Zeichnen aktiv: tippe den Start auf die Karte.');
@@ -6012,58 +6267,90 @@ function setDrawMode(on) {
   const prev = state.drawPrev;
   state.drawPrev = null;
   if (!state.route && prev && prev.tokens.length >= 2) {
+    setTokens(prev.tokens);
     state.gaforSegment = prev.seg;
-    showTokens(prev.tokens);
     setStatus('Keine neue Route gezeichnet – die vorherige bleibt.');
   } else drawNavaids();
   drawGafor();
+  updateRouteUi();
+}
+
+// Routenlinie anfassen und ziehen. Eigene Zeiger-Ereignisse statt Leaflet, damit es auch mit dem Finger geht.
+function dragRouteLine(path) {
+  path.style.cursor = 'copy';
+  path.style.touchAction = 'none';
+  for (const ev of ['mousedown', 'touchstart', 'click', 'dblclick']) path.addEventListener(ev, (e) => e.stopPropagation());
+  path.addEventListener('mousedown', (e) => e.preventDefault());   // sonst startet der Browser sein eigenes Ziehen und bricht ab
+  path.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (e.button || !state.route) return;
+    const from = state.map.mouseEventToLatLng(e);
+    const k = legAt(from.lat, from.lng);
+    const a = state.route.waypoints[k], b = state.route.waypoints[k + 1];
+    let ghost = null;
+    state.map.dragging.disable();
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!ghost && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+      const ll = state.map.mouseEventToLatLng(ev);
+      if (!ghost) {
+        const icon = L.divIcon({ className: 'wp-handle-wrap ghost', html: '<div class="wp-handle"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+        ghost = L.marker(ll, { icon, interactive: false }).bindTooltip('', { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] }).addTo(state.map);
+      }
+      const near = routeTargetNear(ll);
+      ghost.setLatLng(ll).setTooltipContent(near ? near.name : 'Wegpunkt');
+      showBand([[a.lat, a.lon], ll, [b.lat, b.lon]]);
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      state.map.dragging.enable();
+      hideBand();
+      const dragged = !!ghost;
+      if (ghost) ghost.remove();
+      if (ev.type === 'pointerup') insertOnLeg(k, dragged ? state.map.mouseEventToLatLng(ev) : from);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
 }
 
 function drawRouteOnMap() {
   if (!state.map || !state.route) return;
   state.routeLayer.clearLayers();
   const latlngs = state.route.samples.map((p) => [p.lat, p.lon]);
-  // Tippen auf die Linie setzt dort einen neuen Wegpunkt, den man danach verschieben kann
-  const line = L.polyline(latlngs, { color: '#e040fb', weight: 3, opacity: 0.95, bubblingMouseEvents: false }).addTo(state.routeLayer);
-  line.on('click', (e) => {
-    if (state.drawMode) { insertWaypointAt(e.latlng.lat, e.latlng.lng); return; }
-    // Tippen auf die Linie legt dort einen gelben Griff ab. Ziehen und loslassen fügt den Wegpunkt ein.
-    const icon = L.divIcon({ className: 'wp-handle-wrap ghost', html: '<div class="wp-handle"></div>', iconSize: [44, 44], iconAnchor: [22, 22] });
-    const g = L.marker(e.latlng, { icon, draggable: true, title: 'Ziehen: Wegpunkt hier einfügen' }).addTo(state.routeLayer);
-    g.on('dragend', () => {
-      const p = g.getLatLng();
-      g.remove();
-      insertWaypointAt(p.lat, p.lng);
-    });
-    setStatus('Griff auf der Linie ziehen und loslassen, dann wird dort ein Wegpunkt eingefügt.');
-  });
+  hideBand();
+  L.polyline(latlngs, { renderer: state.lineRenderer, color: '#e040fb', weight: 3, opacity: 0.95, interactive: false }).addTo(state.routeLayer);
+  // Breite unsichtbare Fläche zum Anfassen: Ziehen fügt einen Wegpunkt ein, Antippen auch
+  const grab = L.polyline(latlngs, { renderer: state.lineRenderer, color: '#000', weight: 26, opacity: 0, interactive: true }).addTo(state.routeLayer);
+  dragRouteLine(grab.getElement());
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   // Start rot, Ziel gelb – auf einen Blick vom Rest der Wegpunkte zu unterscheiden.
   state.route.waypoints.forEach((wp, k) => {
     const endCls = k === 0 ? ' wp-start' : (k === state.route.waypoints.length - 1 ? ' wp-end' : '');
     const icon = L.divIcon({ className: 'wp-handle-wrap', html: `<div class="wp-handle${endCls}"></div>`, iconSize: [44, 44], iconAnchor: [22, 22] });
-    const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, title: `${wp.code}: verschieben` })
+    const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, zIndexOffset: 1000, title: `${wp.code}: ziehen zum Verschieben, antippen für Menü` })
       .bindTooltip(wp.code, { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
-    m.on('dragend', () => {
-      const ll = m.getLatLng();
-      const tokens = state.route.tokens.slice();
-      tokens[k] = `${ll.lat.toFixed(4)},${ll.lng.toFixed(4)}`;
-      // Nach dem Ziehen bleibt die Kartenansicht stehen, sie springt nicht zurück
-      state.noFit = true;
-      setTokens(tokens);
-      state.noFit = false;
+    m.on('click', () => waypointMenu(k));
+    m.on('drag', () => {
+      const ll = m.getLatLng(), w = state.route.waypoints;
+      const near = routeTargetNear(ll);
+      m.setTooltipContent(near ? near.name : wp.code);
+      showBand([w[k - 1], ll, w[k + 1]].filter(Boolean).map((p) => (p === ll ? ll : [p.lat, p.lon])));
     });
+    m.on('dragend', () => { hideBand(); moveWaypoint(k, m.getLatLng()); });
   });
   if (state.noFit || state.drawMode) return;
   state.map.fitBounds(L.latLngBounds(latlngs), { padding: [30, 30], maxZoom: 9 });
 }
 
-// Tippen auf die Routenlinie: neuer Wegpunkt an dieser Stelle, in der passenden Etappe
-function insertWaypointAt(lat, lon) {
-  if (!state.route) return;
-  const wps = state.route.waypoints;
-  const sm = state.route.samples;
+// Etappe, die einer Kartenposition am nächsten liegt (0 = vom Start zum ersten Wegpunkt)
+function legAt(lat, lon) {
+  const wps = state.route.waypoints, sm = state.route.samples;
   const kx = Math.cos((lat * Math.PI) / 180);
   let best = 0, bd = Infinity;
   sm.forEach((p, j) => {
@@ -6071,16 +6358,46 @@ function insertWaypointAt(lat, lon) {
     if (d < bd) { bd = d; best = j; }
   });
   const s = sm[best].s;
-  // k = letzter Stützpunkt vor der Stelle; der neue Wegpunkt kommt danach (Endpunkt bleibt am Ende)
   let k = 0;
   while (k + 1 < wps.length - 1 && wps[k + 1].s <= s) k++;
-  const tokens = state.route.tokens.slice();
-  tokens.splice(k + 1, 0, `${lat.toFixed(4)},${lon.toFixed(4)}`);
-  state.noFit = true;
-  setTokens(tokens);
-  state.noFit = false;
-  setStatus('Wegpunkt auf die Linie gesetzt. Er lässt sich jetzt auf der Karte verschieben.');
+  return k;
 }
+// Neuer Wegpunkt in Etappe k; nahe an einem Flugplatz oder Funkfeuer rastet er dort ein
+function insertOnLeg(k, latlng) {
+  const near = routeTargetNear(latlng);
+  if (!near && !inData({ lat: latlng.lat, lon: latlng.lng }, 'Dieser Punkt')) return;
+  const tok = near ? near.tok : coordToken(latlng.lat, latlng.lng);
+  const t = state.tokens.slice();
+  const { seg, at } = splitGafor(t);
+  const inSeg = at >= 0 && k + 1 > at && k + 1 < at + seg.length;
+  t.splice(k + 1, 0, tok);
+  editRoute(t, inSeg ? [...seg.slice(0, k + 1 - at), tok, ...seg.slice(k + 1 - at)] : seg);
+  setStatus(`${tokenName(tok)} nach ${tokenName(t[k])} eingefügt.`);
+}
+function moveWaypoint(k, latlng) {
+  const near = routeTargetNear(latlng);
+  if (!near && !inData({ lat: latlng.lat, lon: latlng.lng }, 'Dieser Punkt')) { drawRouteOnMap(); return; }
+  const t = state.tokens.slice(), old = t[k], oldName = tokenName(old);
+  const tok = near ? near.tok : coordToken(latlng.lat, latlng.lng);
+  if (tok === old || tok === t[k - 1] || tok === t[k + 1]) { drawRouteOnMap(); return; }
+  // Eigene Wegpunkte (WP1, 10b-3) nehmen ihren Namen mit. Ein Platz oder Funkfeuer ist an der neuen Stelle keines mehr.
+  if (!near && parseToken(old).kind === 'pt' && /^WP\d+$|-\d+$/.test(oldName)) ptNames[tok] = oldName;
+  const { seg, at } = splitGafor(t);
+  t[k] = tok;
+  editRoute(t, seg.map((g, i) => (at + i === k ? tok : g)));
+  setStatus(tokenName(tok) === oldName ? `${oldName} verschoben.` : `${oldName} durch ${tokenName(tok)} ersetzt.`);
+}
+function reverseRoute() {
+  const t = state.tokens.slice().reverse();
+  editRoute(t, (state.gaforSegment || []).slice().reverse());
+  setStatus(`Route umgekehrt: ${tokenName(t[0])} → ${tokenName(t[t.length - 1])}.`);
+}
+// Gestrichelte Vorschau, solange gezogen wird
+function showBand(pts) {
+  if (!state.band) state.band = L.polyline(pts, { renderer: state.lineRenderer, color: '#e040fb', weight: 3, dashArray: '6 6', interactive: false }).addTo(state.map);
+  else state.band.setLatLngs(pts);
+}
+function hideBand() { if (state.band) { state.band.remove(); state.band = null; } }
 
 function drawGpsOnMap() {
   if (!state.map) return;
@@ -6971,8 +7288,12 @@ async function renderWx() {
 }
 
 function init() {
-  // Standardroute EDMG LIPB, wenn noch keine gespeichert ist
-  el.route.value = localStorage.getItem('querschnitt.route') || 'EDMG LIPB';
+  // Die frühere Vorgabe-Route hat sich selbst gespeichert: einmal entfernen, ab dann gilt nur, was der Pilot eingibt
+  if (!localStorage.getItem('querschnitt.noDefault')) {
+    if (localStorage.getItem('querschnitt.route') === 'EDMG LIPB') localStorage.removeItem('querschnitt.route');
+    localStorage.setItem('querschnitt.noDefault', '1');
+  }
+  el.route.value = localStorage.getItem('querschnitt.route') || '';
   el.alt.value = localStorage.getItem('querschnitt.alt') || '7500';
   el.tas.value = localStorage.getItem('querschnitt.tas') || '120';
   el.oaKey.value = localStorage.getItem('querschnitt.oaKey') || '';
@@ -6998,12 +7319,20 @@ function init() {
   document.getElementById('drawBtn').addEventListener('click', () => setDrawMode(!state.drawMode));
   document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
   document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
-  // Start/Ziel gezielt auf der Karte wählen
+  document.getElementById('routeReverse').addEventListener('click', reverseRoute);
+  const sdFile = document.getElementById('sdFile');
+  document.getElementById('sdSave').addEventListener('click', exportFlightplan);
+  document.getElementById('sdLoad').addEventListener('click', () => { sdFile.value = ''; sdFile.click(); });
+  sdFile.addEventListener('change', () => { if (sdFile.files[0]) importFlightplan(sdFile.files[0]); });
   fillLayers(true);
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
-  el.go.addEventListener('click', runRoute);
-  el.route.addEventListener('keydown', (e) => { if (e.key === 'Enter') runRoute(); });
+  const goRoute = () => {
+    const t = tokenize(el.route.value);
+    if (t.every((x) => inData(latLonOfToken(x), x))) setTokens(t);
+  };
+  el.go.addEventListener('click', goRoute);
+  el.route.addEventListener('keydown', (e) => { if (e.key === 'Enter') goRoute(); });
   const routeClearBtn = document.getElementById('routeClear');
   if (routeClearBtn) routeClearBtn.addEventListener('click', clearRoute);
   el.wpIn.addEventListener('input', updateApSuggest);
@@ -7288,7 +7617,13 @@ function init() {
   const forceData = new URLSearchParams(location.search).has('daten');
   if (forceData) history.replaceState(null, '', location.pathname);   // sonst fragt jedes Neuladen der Seite wieder
   loadData(forceData)
-    .then(() => runRoute())
+    .then(() => {
+      showTokens(tokenize(el.route.value));
+      if (state.route) return;
+      drawGafor();
+      loadNavaids();
+      setStatus('Neue Route: den Start auf der Karte antippen, dann das Ziel.');
+    })
     // Beim Klick auf „Daten“: hochauflösendes Gelände für die aktuelle Strecke holen
     .then(() => (forceData ? buildHires() : null))
     .catch((e) => setStatus(`Hochauflösendes Gelände: ${e.message}`, true));
