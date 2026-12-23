@@ -5104,7 +5104,15 @@ function drawSection(opts = {}) {
       if (x0 < 4 || x1 > cssW - 4) continue;
       if (placed.some((p) => x0 < p.x1 + 6 && x1 > p.x0 - 6)) continue;
       placed.push({ x0, x1 });
-      ctx.fillStyle = n.kind === 'city' ? '#ffd21f' : '#7fd8ff';
+      if (n.kind === 'city') {
+        // Schwarz mit hellem Rand statt Gelb – auch vor buntem Untergrund (Lufträume/Flugkategorie) lesbar
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.strokeText(n.name, x, yLab);
+        ctx.fillStyle = '#000';
+      } else {
+        ctx.fillStyle = '#7fd8ff';
+      }
       ctx.fillText(n.name, x, yLab);
     }
   }
