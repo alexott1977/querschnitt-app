@@ -735,6 +735,8 @@ window.addEventListener('unhandledrejection', (e) => setStatus(`Fehler: ${(e.rea
 
 // Abfrage mit eigenen Knöpfen. choices: [{ value, label, hint, primary }]; Ergebnis ist der gewählte value,
 // oder null bei Abbrechen, Esc und Tippen daneben.
+// „Failed to fetch" und Verwandte: keine Verbindung
+const errText = (e) => (/failed to fetch|networkerror|load failed|timed? ?out|aborted/i.test(e.message) ? 'keine Verbindung' : e.message);
 function askChoice(text, choices, cancelLabel) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
@@ -1534,7 +1536,9 @@ function runRoute() {
   if (!state.manifest) { checkNet(); return; }
   try {
     state.tokens = tokenize(el.route.value);
+    const was = state.route && state.route.tokens.join(' ');
     state.route = buildRoute(state.tokens);
+    if (was !== state.route.tokens.join(' ')) el.wxOut.hidden = true;   // Warnungen der vorigen Strecke
     state.view = null;
     state.mark = null;
     showAirspaceInfo(null);
@@ -1884,7 +1888,8 @@ function exportMsfs() {
     note: `Mit Plan-Höhe ${fmtInt(planFt())} ft. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei dort laden.`, then: 'In MSFS 2024 im EFB-Flugplaner laden.' });
 }
 function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
-  const r = state.route; if (!r || document.getElementById('sdDlg')) return;
+  const r = state.route, old = document.getElementById('sdDlg'); if (!r || (old && old.open)) return;
+  if (old) old.remove();
   const TYPE = 'application/octet-stream';   // neutraler Typ, sonst hängen manche Handys .xml an
   const clean = (t) => (t.toLowerCase().endsWith(EXT) ? t.slice(0, -EXT.length) : t).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').slice(0, 80).replace(/^[. ]+|[. ]+$/g, '');
   const canPick = typeof window.showSaveFilePicker === 'function';
@@ -3436,7 +3441,7 @@ async function loadAirspaces() {
   if (!state.airspacesAll) {
     setStatus('Lufträume werden geladen …');
     try { await ensureAirspaces(); } catch (e) {
-      setStatus(`Lufträume konnten nicht geladen werden (${e.message}).`, true);
+      setStatus(`Lufträume konnten nicht geladen werden (${errText(e)}).`, true);
       return;
     }
     if (!state.route) return;
@@ -7483,7 +7488,7 @@ function aswBeep() {
 // Beim Einschalten von GPS oder Simulation (Antippen): Ton freigeben und Luftraumdaten bereitlegen
 function aswArm() {
   try { asw.audio = asw.audio || new (window.AudioContext || window.webkitAudioContext)(); asw.audio.resume(); } catch (e) { /* ohne Ton */ }
-  ensureAirspaces().catch((e) => setStatus(`Luftraumwarnung nicht möglich: Luftraumdaten fehlen (${e.message}).`, true));
+  ensureAirspaces().catch((e) => setStatus(`Luftraumwarnung nicht möglich: Luftraumdaten fehlen (${errText(e)}).`, true));
 }
 // Ohne GPS und Simulation: dieselbe Warnung für „Abspielen" und das Ziehen der Position in der 3D-Sicht.
 // Gerechnet wird entlang der Route auf Plan-Höhe, die 2 Minuten sind Flugzeit. Weil das Abspielen viel schneller läuft
@@ -8117,7 +8122,12 @@ function toggleGps() {
   }
   state.gpsWatch = navigator.geolocation.watchPosition(
     onFix,
-    (err) => setStatus(`GPS-Fehler: ${err.message}`, true),
+    (err) => {
+      if (err.code !== 1) { setStatus('Noch keine GPS-Position. Im Freien oder am Fenster dauert es oft unter einer Minute.', true); return; }
+      if (state.gpsWatch !== null) toggleGps();   // verweigert: GPS wieder aus, statt so zu tun, als liefe es
+      setStatus('GPS aus: Der Standort ist für diese Seite nicht freigegeben.', true);
+      askChoice('Der Standort ist für diese App nicht freigegeben. Bitte in den Einstellungen des Browsers oder des Geräts erlauben und danach „GPS an“ antippen.', [], 'OK');
+    },
     { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 },
   );
 }
@@ -8443,7 +8453,7 @@ async function loadOnline(why) {
     }
     return true;
   } catch (e) {
-    setStatus(`Nachladen fehlgeschlagen: ${e.message}`, true);
+    setStatus(`Nachladen fehlgeschlagen: ${errText(e)}`, true);
     return false;
   } finally {
     n.busy = false;
@@ -8490,7 +8500,7 @@ async function loadData(net = false, force = false) {
     if (state.net.aborted) {
       state.net.no.alt = Math.floor((Date.now() - (state.fetchedAt || 0)) / DATA_FRESH_MS);   // nicht gleich wieder nach dem Neuladen fragen
       setStatus(hasWx() ? `Laden abgebrochen. Es gilt weiter das gespeicherte Wetter vom Lauf ${state.manifest.run}.` : 'Laden abgebrochen. Mit „Wetter laden“ startest du neu.');
-    } else setStatus(e.message, true);
+    } else setStatus(errText(e), true);
     return false;
   }
 }
@@ -8507,11 +8517,13 @@ function routeIcaos() {
 let _sigCache = null;
 async function loadSigmets(fresh) {
   if (_sigCache && !fresh) return _sigCache;
+  _sigCache = null;
   try {
     const v = (state.manifest && state.manifest.run) ? encodeURIComponent(state.manifest.run) : Date.now();
     const r = await fetch(DATA_BASE + 'sigmet.json?v=' + v, { cache: 'no-store' });
-    _sigCache = r.ok ? await r.json() : false;
-  } catch (e) { _sigCache = false; }
+    if (!r.ok) return r.status === 404 ? false : null;
+    _sigCache = await r.json();
+  } catch (e) { return null; }   // nicht erreichbar
   return _sigCache;
 }
 
@@ -8642,7 +8654,7 @@ function densityAltFt(sd, j, H) {
 }
 
 async function renderWx() {
-  const box = el.wxOut;
+  const box = el.wxOut, route = state.route;
   box.hidden = false;
   const icaos = routeIcaos();
   const head =
@@ -8652,13 +8664,15 @@ async function renderWx() {
   // Amtliche DWD-Warnungen (Deutschland) zuerst – am sicherheitsrelevantesten
   let body = '<h4>Amtliche DWD-Warnungen (Deutschland)</h4>';
   const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? '?' : d.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }); };
-  const dw = await loadDwdWarnings();
+  const dw = await loadDwdWarnings(), pts = dw.points || [], cnt = (st) => pts.filter((p) => p.state === st).length;
   if (dw.offline) {
     body += '<p class="wxnote">Offline – DWD-Warnungen brauchen Internet.</p>';
-  } else if (dw.error) {
-    body += `<p class="wxnote">DWD-Warnungen gerade nicht erreichbar (${esc(dw.error)}). Amtliche Warnkarte nutzen.</p>`;
+  } else if (dw.error || (pts.length && cnt('ok') + cnt('ausland') === 0)) {
+    body += '<p class="wxnote"><strong>DWD-Warnungen gerade nicht erreichbar.</strong> Es können welche gelten: bitte die <a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html" target="_blank" rel="noopener">amtliche Warnkarte</a> nutzen.</p>';
+  } else if (pts.length && cnt('ausland') === pts.length) {
+    body += '<p class="wxnote">Die Strecke liegt außerhalb Deutschlands. Warnungen bitte bei den dortigen Diensten prüfen.</p>';
   } else if (!dw.warnings.length) {
-    body += '<p class="wxnote">Keine aktiven DWD-Warnungen entlang der Route (Deutschland). Für AT/CH die dortigen Dienste nutzen.</p>';
+    body += `<p class="wxnote">${pts.length ? 'Keine aktiven DWD-Warnungen entlang der Route (Deutschland). Für AT/CH die dortigen Dienste nutzen.' : 'Für DWD-Warnungen bitte zuerst eine Route planen.'}</p>`;
   } else {
     body += `<p class="wxnote">${dw.warnings.length} aktive Warnung(en) entlang der Route · Quelle DWD via Bright Sky · amtlich bleibt maßgeblich.</p>`;
     const sevCol = { extreme: '#b00020', severe: '#e53935', moderate: '#fb8c00', minor: '#fdd835' };
@@ -8675,6 +8689,8 @@ async function renderWx() {
     body += '<p class="wxnote"><a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html" target="_blank" rel="noopener">Amtliche DWD-Warnkarte öffnen</a></p>';
   }
 
+  if (cnt('fehler') && cnt('ok') + cnt('ausland')) body += `<p class="wxnote"><strong>An ${cnt('fehler')} von ${pts.length} Punkten der Strecke kam keine Antwort:</strong> dort können weitere Warnungen gelten.</p>`;
+
   body += '<h4>METAR / TAF</h4>';
   if (!icaos.length) {
     body += '<p class="wxnote">Keine ICAO-Codes in der Route. Für METAR/TAF Flugplatz-Codes verwenden (z. B. EDDM) oder das amtliche Briefing.</p>';
@@ -8686,7 +8702,9 @@ async function renderWx() {
 
   body += '<h4>SIGMET</h4>';
   const sig = await loadSigmets();
-  if (!sig || !Array.isArray(sig.sigmets)) {
+  if (sig === null) {
+    body += '<p class="wxnote"><strong>SIGMET gerade nicht erreichbar.</strong> Es können welche gelten: bitte amtliches Briefing nutzen.</p>';
+  } else if (!sig || !Array.isArray(sig.sigmets)) {
     body += '<p class="wxnote">Keine SIGMET im Datenpaket (ältere Paketversion). Amtliches Briefing nutzen.</p>';
   } else if (sig.error) {
     body += `<p class="wxnote"><strong>SIGMET-Abruf beim letzten Build fehlgeschlagen</strong> – bitte amtliches Briefing nutzen. (${esc(sig.error)})</p>`;
@@ -8735,7 +8753,7 @@ async function renderWx() {
       body += '<p class="wxnote">Keine Route/Daten für die Dichtehöhe.</p>';
     }
   } catch (e) { body += '<p class="wxnote">Dichtehöhe nicht berechenbar.</p>'; }
-  box.innerHTML = head + body;
+  if (state.route === route) box.innerHTML = head + body;   // sonst gilt der Text für eine andere Strecke
 }
 
 function init() {
