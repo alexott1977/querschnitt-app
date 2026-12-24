@@ -48,7 +48,7 @@ jobs:
       # Nur ein vollständiges Ergebnis (pack.bin.gz + manifest.json) wird übernommen.
       - name: Datenpaket aus DWD ICON-D2 erzeugen (Zeitlimit, Fehler nicht fatal)
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 25   # sonst rund 2 min, bei langsamem DWD-Server ueber 11
         run: |
           python pipeline/build_pack.py --out web/data_new \
             && [ -s web/data_new/pack.bin.gz ] && [ -s web/data_new/manifest.json ] \

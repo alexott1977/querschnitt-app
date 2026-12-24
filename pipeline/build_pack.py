@@ -112,11 +112,11 @@ session = requests.Session()
 session.headers["User-Agent"] = USER_AGENT
 
 
-def get(url: str, retries: int = 3) -> requests.Response:
+def get(url: str, retries: int = 3, timeout: float = 180) -> requests.Response:
     last_error: Exception | None = None
     for attempt in range(retries):
         try:
-            r = session.get(url, timeout=180)
+            r = session.get(url, timeout=timeout)
             if r.status_code == 404:
                 raise FileNotFoundError(url)
             r.raise_for_status()
@@ -618,7 +618,8 @@ def build_sigmets() -> dict:
 
     Reiner Rohtext pro Meldung – keine Interpretation, um nichts zu verfaelschen.
     """
-    page = get(SIGMET_URL).text
+    # Kurz halten: haengt die Seite, darf das fertige Wetterpaket nicht am Zeitlimit scheitern (24.12.2026)
+    page = get(SIGMET_URL, retries=2, timeout=20).text
     # Rohtext-Blöcke robust einzeln greifen (unabhaengig von der Blockklammer-Regex)
     raws = _SIG_RAW_RE.findall(page)
     # Gefahrencode je Block in Reihenfolge (aus der class="sigmet hazard-XX ...")
