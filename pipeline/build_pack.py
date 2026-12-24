@@ -80,24 +80,26 @@ SOAR_MODEL_LEVELS = list(range(24, 67, 2))  # ICON-Modellebenen 24..66 (1 = oben
 HHL_LEVELS = list(range(20, 67))            # Hoehen der Ebenengrenzen (1 = oben)
 HEIGHTS_M = list(range(500, 7001, 500))     # Hoehen ueber MSL im Paket
 # Wolken je Hoehe: Bedeckung (%) und Wolkenwasser (g/kg) aus den Modellebenen; unten dichter wegen Nebel und Stratus
-CLOUD_MODEL_LEVELS = list(range(20, 65, 2)) + [65]
+# Unter rund 1,7 km jede Ebene: mit jeder zweiten fehlte duenner Hochnebel (24.12.2026: an 5 % der Punkte)
+CLOUD_MODEL_LEVELS = list(range(20, 46, 2)) + list(range(46, 66))
 CLOUD_HEIGHTS_M = list(range(250, 4501, 250)) + list(range(5000, 7501, 500))
 CLOUD_VARS = [("CLC", "CLC", "%", 1.0), ("QC", "QC", "g/kg", 1000.0)]  # (Name, DWD-Ordner, Einheit, Faktor)
 # 2D-Felder: (interner Name, Ordnername bei DWD, Einheit)
 SURFACE_VARS = [
     ("HBAS", "HBAS_SC", "m"), ("HTOP", "HTOP_SC", "m"), ("CLCT", "CLCT", "%"),
-    ("WW", "WW", "Code"),          # Wetter: WMO-Code (Regen, Schnee, Nebel, Gewitter)
-    ("RH2M", "RELHUM_2M", "%"),    # relative Feuchte in 2 m: Nebel- und Dunstneigung
 ]
-NEAREST_VARS = {"WW"}  # Wettercodes nicht mitteln, sondern den naechsten ICON-Punkt nehmen
-OPTIONAL_VARS = {"WW"}  # fehlt bei manchen Schritten; dann ohne Wetter-Anzeige fuer diesen Schritt
 
 DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf (Druckflaechen, Wind, Segelflug)
-# Stuendliche Bodenfelder: Wolkenschichten (tief, mittel, hoch) und Niederschlag als Stundenmenge
+# Stuendliche Bodenfelder: Wolkenschichten (tief, mittel, hoch), Niederschlag als Stundenmenge, Wetter und Wolkenuntergrenze
 HOURLY_STEPS = list(range(0, 19))
 HOURLY_VARS = [("CLCL", "CLCL", "%"), ("CLCM", "CLCM", "%"), ("CLCH", "CLCH", "%"),
                ("RR", "TOT_PREC", "mm/h"),  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
-               ("HZERO", "HZEROCL", "m")]   # Hoehe der 0-Grad-Grenze (Frostgrenze) ueber MSL
+               ("HZERO", "HZEROCL", "m"),   # Hoehe der 0-Grad-Grenze (Frostgrenze) ueber MSL
+               ("WW", "WW", "Code"),        # Wetter: WMO-Code (Regen, Schnee, Nebel, Gewitter)
+               ("RH2M", "RELHUM_2M", "%"),  # relative Feuchte in 2 m: Nebel- und Dunstneigung
+               ("CEIL", "CEILING", "m")]    # Untergrenze der tiefsten Schicht mit mehr als 50 % Bedeckung, ueber MSL
+NEAREST_VARS = {"WW", "CEIL"}   # nicht mitteln, sondern den naechsten ICON-Punkt nehmen
+OPTIONAL_VARS = {"WW", "CEIL"}  # fehlt bei manchen Schritten (WW beim Analysezeitpunkt); dann ohne dieses Feld
 DEFAULT_STEP_DEG = 0.05   # Wettergitter, ca. 5,5 km (feiner als frueher 0,1°/11 km; gleiche DWD-Downloads)
 FINE_STEP_DEG = 0.025     # feines Gitter fuer Gelaende und Hangaufwind, ca. 2,8 km
 
@@ -490,16 +492,8 @@ def build(args: argparse.Namespace) -> None:
             for hi, h in enumerate(HEIGHTS_M):
                 add("W", f"W|{step}|{h}", step, h, w_heights[hi], "m/s", "coarse", "u16")
             for name, dwd_var, unit in SURFACE_VARS:
-                ii, ww = (idx_n, w_n) if name in NEAREST_VARS else (idx_c, w_c)
-                try:
-                    values = native(surface_url(dwd_var, run, step))
-                except FileNotFoundError:
-                    if name in OPTIONAL_VARS:  # z. B. WW gibt es beim Analysezeitpunkt (+0 h) nicht
-                        log(f"  {name} fuer +{step} h nicht vorhanden, ausgelassen")
-                        continue
-                    raise
                 add(name, f"{name}|{step}|-", step, None,
-                    regrid(values, ii, ww), unit, "coarse", "u16")
+                    regrid(native(surface_url(dwd_var, run, step)), idx_c, w_c), unit, "coarse", "u16")
             for name, dwd_var, unit, factor in CLOUD_VARS if clouds_ok else []:
                 try:
                     lay = np.vstack([regrid(native(model_level_url(dwd_var, run, k, step)), idx_c, w_c)
@@ -524,8 +518,15 @@ def build(args: argparse.Namespace) -> None:
                     prev_acc = acc
                     values = rate
                 else:
-                    values = native(surface_url(dwd_var, run, step))
-                add(name, f"{name}|{step}|-", step, None, regrid(values, idx_c, w_c), unit, "coarse", "u16")
+                    try:
+                        values = native(surface_url(dwd_var, run, step))
+                    except FileNotFoundError:
+                        if name not in OPTIONAL_VARS:
+                            raise
+                        log(f"  {name} fuer +{step} h nicht vorhanden, ausgelassen")
+                        continue
+                ii, ww = (idx_n, w_n) if name in NEAREST_VARS else (idx_c, w_c)
+                add(name, f"{name}|{step}|-", step, None, regrid(values, ii, ww), unit, "coarse", "u16")
             log(f"  Stündliche Felder +{step} h fertig")
 
     if not clouds_ok:  # nur vollstaendig mitgeben, sonst wechselt die App zwischen den Zeitpunkten das Verfahren

@@ -73,6 +73,7 @@
     .askbox a { color: inherit; font-weight: 700; }
     .netbar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 9990; max-width: 560px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #14203d; color: #fff; border: 1px solid #5a74b4; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px; }
     .netbar[hidden] { display: none; }
+    .netbar progress { flex: 1 1 60%; height: 14px; accent-color: #3f8cff; }
     .netbar span { flex: 1 1 100%; }
     .netbar button { flex: 1 1 0; min-height: 44px; }
     html.light .netbar { background: #ffffff; color: #13213d; border-color: #6f8fd0; }
@@ -129,7 +130,11 @@
     .timectl { display: flex; align-items: center; gap: 9px; margin: 2px 2px 10px; font-size: 12px; color: var(--muted); }
     .timectl button { padding: 4px 12px; }
     .timectl input[type=range] { flex: 1 1 160px; accent-color: #d06cff; }
-    .timectl #timeInfo { min-width: 116px; font-weight: 600; color: #e8eefc; }
+    .timectl #timeInfo, .timectl #fcInfo { min-width: 116px; font-weight: 600; color: #e8eefc; }
+    .rainplay .timectl { margin: 10px 0 6px; flex-wrap: wrap; }
+    .fcrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+    .fcrow label { display: flex; align-items: center; gap: 6px; }
+    .fcrow select { min-height: 40px; }
     #map.vector { background: transparent; }
     .view3d { margin: 10px 0 4px; }
     .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
@@ -158,7 +163,7 @@
     .v3labels.svmode .v3lab:not(.as) { display: none; }
     /* …es sei denn, „Orte & Plätze" ist an: dann Städte und Flugplätze wieder zeigen */
     .v3labels.svmode.svplaces .v3lab.city, .v3labels.svmode.svplaces .v3lab.ap { display: block; }
-    .elev { display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
+    .elev { touch-action: pan-y; display: block; width: 100%; height: 180px; margin-top: 10px; border-radius: 12px; background: #070d1c; border: 1px solid var(--line); }
     .elevinfo { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .view3dmsg { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); }
     .flyctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
@@ -339,7 +344,7 @@
     html.light .chartwrap > .legend h3, html.light #map > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
     html.light .apsug button { color: #13213d; border-bottom-color: #d5deef; background: transparent; }
     html.light .apsug button.sel, html.light .apsug button:hover { background: #e6eefb; }
-    html.light .lrow, html.light .lblock, html.light .timectl #timeInfo, html.light details.settings summary { color: #13213d; }
+    html.light .lrow, html.light .lblock, html.light .timectl #timeInfo, html.light .timectl #fcInfo, html.light details.settings summary { color: #13213d; }
     html.light #chart, html.light .elev { background: #eef3fb; }
     html.light .safetybanner { background: #fff4df; color: #3d2400; border-color: #e8c88f; }
     html.light .safetybanner strong, html.light .safetybanner summary, html.light .sigitem .haz { color: #7a4300; }
@@ -378,6 +383,7 @@
   </details>
 </div>
 <div id="staleWarn" class="stalewarn" role="alert" hidden></div>
+<div id="loadBar" class="netbar" role="group" aria-label="Download" hidden><span id="loadText"></span><progress id="loadProg" max="100" value="0" aria-label="Fortschritt"></progress><button id="loadStop" type="button">Abbrechen</button></div>
 <div id="netBar" class="netbar" role="status" hidden><span id="netText"></span><button id="netYes" class="primary" type="button">Ja</button><button id="netNo" type="button">Nein</button></div>
 <div id="helpOverlay" class="helpov" hidden role="dialog" aria-modal="true" aria-label="Hilfe: Bedienung und Symbole">
   <div class="helpbox">
@@ -397,13 +403,14 @@
       <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine und fragt nach Name und Speicherort. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
       <li><b>GPX:</b> „GPX exportieren“ unter der Karte speichert die Route für Navigationsgeräte und andere Apps. Name und, wo der Browser es zulässt, Speicherort wählst du selbst.</li>
       <li><b>MSFS 2024:</b> „MSFS 2024 exportieren“ neben dem GPX-Export schreibt die Route mit der Plan-Höhe als <code>.pln</code>-Datei. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei laden.</li>
-      <li><b>Wetter laden:</b> Beim Planen lädt und rechnet die App kein Wetter, dadurch reagiert sie schnell. Kurs, Strecke und Zeit (ohne Wind) stehen sofort da. Ist die Planung fertig, tippe auf der Karte auf <b>☁ Wetter laden</b>. Danach siehst du Wind, Wolken und die Einstufung der GAFOR-Strecken. Änderst du die Route, erscheint der Knopf wieder. Ist das Wetter älter als 2 Stunden, fragt die App nach.</li>
+      <li><b>Wetter laden:</b> Beim Planen lädt und rechnet die App kein Wetter, dadurch reagiert sie schnell. Kurs, Strecke und Zeit (ohne Wind) stehen sofort da. Ist die Planung fertig, tippe auf der Karte auf <b>☁ Wetter laden</b>. Unten siehst du den Fortschritt in Prozent, <b>Abbrechen</b> behält das bisherige Wetter. Danach siehst du Wind, Wolken und die Einstufung der GAFOR-Strecken. Änderst du die Route, erscheint der Knopf wieder. Ist das Wetter älter als 2 Stunden, fragt die App nach.</li>
       <li>Ein Tipp auf die freie <b>Karte</b> markiert die Stelle auch im Querschnitt, sobald das Wetter geladen ist.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
     </ul>
     <h4>Querschnitt</h4>
     <ul>
       <li><b>Zoomen:</b> zwei Finger oder Strg + Mausrad – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Das Mausrad allein und ein Finger scrollen die Seite, im Vollbild zoomt das Mausrad direkt. Doppeltippen setzt zurück.</li>
+      <li><b>Gelbe Linie:</b> deine Position auf der Strecke. Am Griff ◂▸ oder an der Linie seitlich ziehen, Karte und 3D-Sicht gehen mit. Im Flugmodus folgt sie dem GPS.</li>
       <li><b>Kurz antippen:</b> markiert die Stelle – als Punkt auf der Karte und (ohne laufende Synthetic Vision) auch in der 3D-Ansicht. Läuft die Synthetic Vision gerade mit GPS, bleibt deren Live-Anzeige unberührt; es erscheint nur der Punkt auf der Karte.</li>
       <li><b>1 Sekunde drücken:</b> Fenster mit dem Wetter auf deiner Flughöhe und auf der gedrückten Höhe, darunter Gefahren, Lufträume und Warnungen an dieser Stelle.</li>
       <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
@@ -412,6 +419,8 @@
     <h4>3D-Sicht &amp; Flugmodus</h4>
     <ul>
       <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (die Strecke sowie ein Umkreis von 30 km um die aktuelle GPS-Position, die laufend nachgeführt wird), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs oder beim Abweichen von der Strecke. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
+      <li><b>Position verschieben:</b> im Höhenprofil unter der 3D-Sicht die <b>gelbe Linie</b> seitlich ziehen oder eine Stelle antippen. Die lila Linie nach oben oder unten ziehen ändert die Plan-Höhe.</li>
+      <li><b>Vorhersage:</b> Mit dem Schieber wählst du die Zeit der 3D-Sicht. „Vorhersage abspielen“ läuft im Zeitraum, den du unter <b>von</b> und <b>bis</b> einstellst, im gewählten Tempo.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
       <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
       <li><b>Simulation (fs2ff):</b> zeigt in der Synthetic Vision statt des echten GPS die Position aus dem Microsoft Flight Simulator (MSFS 2024). Beim Anhaken öffnet sich eine Anleitung mit allen Schritten. Nötig sind auf demselben PC <a href="https://github.com/jeffdamp-wave/fs2ff/releases" target="_blank" rel="noopener">fs2ff</a> ab Version 1.8.5 und die kleine Brücke <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python), weil Browser die Daten von fs2ff nicht direkt empfangen können. „GPS an“ und Simulation schließen sich gegenseitig aus. Mit einem laufenden MSFS noch nicht getestet.</li>
@@ -421,7 +430,7 @@
     <div class="leg"><i style="background:#ffffff"></i> Schnee</div>
     <div class="leg"><i style="background:#ffe23a"></i> Hagel</div>
     <div class="leg"><span style="font-size:17px">⚡</span> Gewitter (Blitz-Symbol)</div>
-    <div class="leg"><span style="color:#1c47c8;font-size:17px">❄</span> Vereisung (dunkelblaue Schneeflocke)</div>
+    <div class="leg"><span style="color:#1c47c8;font-size:17px">❄</span> Vereisung ab mäßig (dunkelblaue Schneeflocke)</div>
     <h4>GAFOR-Streckenbewertung (Schätzung)</h4>
     <p style="font-size:11px;color:#8aa0c0;margin:0 0 4px">Auf eine GAFOR-Route tippen hängt sie als Wegpunkte an die eigene Route an; das Popup zeigt dazu die Einstufung. Die Einstufung aktualisiert sich automatisch mit jedem neuen Datenstand.</p>
     <div class="leg"><i style="background:#2e9e48"></i> <b>O</b> offen (Sicht ≥ 8 km und Wolkenbasis ≥ 2000 ft)</div>
@@ -568,8 +577,15 @@
       <span id="flyInfo"></span>
       <span id="cloudSrc" class="cloudsrc"></span>
     </div>
-    <div class="rainplay"><button id="playRain" type="button">▶ Vorhersage abspielen</button> <span id="rainInfo" class="flyhint" style="margin:0"></span></div>
-    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die lila gestrichelte Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern."></canvas>
+    <div class="rainplay">
+      <div class="timectl"><button id="playRain" type="button">▶ Vorhersage abspielen</button>
+        <input id="fcSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Vorhersagezeit der 3D-Sicht">
+        <span id="fcInfo"></span></div>
+      <div class="fcrow"><label>von <select id="fcFrom"></select></label><label>bis <select id="fcTo"></select></label>
+        <label>Tempo <select id="fcSpeed"><option value="2500">langsam</option><option value="1200">normal</option><option value="600">schnell</option></select></label></div>
+      <span id="rainInfo" class="flyhint" style="margin:0"></span>
+    </div>
+    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die gelbe Linie seitlich ziehen, um die Position zu ändern, die lila gestrichelte Linie nach oben oder unten für die Plan-Höhe."></canvas>
     <p class="elevinfo" id="elevInfo"></p>
   </section>
   <div class="legs" id="legs" hidden></div>
@@ -823,17 +839,19 @@ async function loadDem(net) {
   const old = !entry || (remote && entry.built !== remote.built);
   if (old && !net) { state.net.dem = true; checkNet(); }
   if (old && net && remote) {
-    const get = async (m) => {
-      const r = await fetch(`dem/${m.file}`, { cache: 'no-cache' });
-      if (!r.ok) throw new Error('Höhenmodell konnte nicht geladen werden.');
-      return gunzip(await r.arrayBuffer());
-    };
-    entry = {
-      built: remote.built,
-      coarse: { meta: remote.coarse, raw: await get(remote.coarse) },
-      fine: { meta: remote.fine, raw: await get(remote.fine) },
-      fetchedAt: Date.now(),
-    };
+    const ctl = loadAbort = new AbortController();
+    const get = async (m, k) => gunzip(await fetchParts(`dem/${m.file}`, (p) => loadBar(`Geländehöhen laden, Teil ${k} von 2: ${p} %`, p), ctl.signal));
+    try {
+      entry = {
+        built: remote.built,
+        coarse: { meta: remote.coarse, raw: await get(remote.coarse, 1) },
+        fine: { meta: remote.fine, raw: await get(remote.fine, 2) },
+        fetchedAt: Date.now(),
+      };
+    } catch (e) {
+      if (ctl.signal.aborted) state.net.no.dem = 1;   // nicht gleich noch einmal fragen
+      throw e;
+    } finally { loadAbort = null; loadBar(null); }
     await kvSet('dem', entry);
   }
   DEM = entry ? { coarse: decodeDem(entry.coarse.meta, entry.coarse.raw), fine: decodeDem(entry.fine.meta, entry.fine.raw) } : null;
@@ -1068,12 +1086,22 @@ async function fetchRemoteManifest() {
   return null;
 }
 
-// Datei stückweise laden, damit der Knopf den Fortschritt zeigen kann
-async function fetchParts(url, onPct) {
-  const r = await fetch(url, { cache: 'no-cache' });
+// Leiste mit Fortschritt und „Abbrechen" für die großen Downloads; text null blendet sie aus
+let loadAbort = null;
+function loadBar(text, pct) {
+  document.getElementById('loadBar').hidden = text == null;
+  if (text == null) return;
+  document.getElementById('netBar').hidden = true;
+  document.getElementById('loadText').textContent = text;
+  const p = document.getElementById('loadProg');
+  if (pct == null) p.removeAttribute('value'); else p.value = pct;
+}
+// Datei stückweise laden, damit die Leiste den Fortschritt zeigen kann
+async function fetchParts(url, onPct, signal) {
+  const r = await fetch(url, { cache: 'no-cache', signal });
   if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.');
-  const total = Number(r.headers.get('content-length')) || 0;
-  if (!r.body || !total) return [await r.arrayBuffer()];
+  if (!r.body) return [await r.arrayBuffer()];
+  const total = Number(r.headers.get('content-length')) || PACK_MB * 1e6;
   const parts = [], reader = r.body.getReader();
   let got = 0, shown = -1;
   for (;;) {
@@ -1082,12 +1110,12 @@ async function fetchParts(url, onPct) {
     parts.push(value);
     got += value.length;
     const pct = Math.min(99, Math.floor((100 * got) / total));
-    if (pct !== shown) { shown = pct; onPct(pct); }
+    if (pct !== shown) { shown = pct; onPct(pct, got, total); }
   }
 }
 
 /* ---------- Planungsdaten: Flugplätze und Eckdaten, 0,5 MB ----------
-   Damit lässt sich eine Route planen, ohne das Wetterpaket (26 MB) zu laden oder aus dem Speicher zu holen. */
+   Damit lässt sich eine Route planen, ohne das Wetterpaket (33 MB) zu laden oder aus dem Speicher zu holen. */
 const planOf = (e) => ({ manifest: e.manifest, airports: e.airports, fetchedAt: e.fetchedAt });
 async function loadPlan() {
   let plan = await kvGet('plan').catch(() => null);
@@ -1127,11 +1155,26 @@ async function refreshPack(net = false, force = false) {
   const sameBuild = local && remote && local.manifest.generated === remote.generated && local.manifest.format === remote.format;
   if (remote && (force || !sameBuild)) {
     setStatus('Lade Datenpaket …');
-    const [parts, airports] = await Promise.all([
-      fetchParts(DATA_BASE + 'pack.bin.gz', (p) => wxNote(`Lade Wetter … ${p} %`)),
-      fetch(DATA_BASE + 'airports.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.'); return r.json(); }),
-    ]);
-    const entry = { manifest: remote, bytes: await gunzip(parts), airports, fetchedAt: Date.now() };
+    const ctl = loadAbort = new AbortController();
+    const show = (p, got, total) => {
+      wxNote(`Lade Wetter … ${p} %`);
+      loadBar(`Wetterdaten laden: ${p} %${total ? ` (${fmtNum(got / 1e6, 1)} von ${fmtNum(total / 1e6, 1)} MB)` : ''}`, p);
+    };
+    let entry;
+    try {
+      show(0);
+      const [parts, airports] = await Promise.all([
+        fetchParts(DATA_BASE + 'pack.bin.gz', show, ctl.signal),
+        fetch(DATA_BASE + 'airports.json', { cache: 'no-cache', signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.'); return r.json(); }),
+      ]);
+      loadBar('Wetterdaten werden ausgepackt …');
+      entry = { manifest: remote, bytes: await gunzip(parts), airports, fetchedAt: Date.now() };
+      if (ctl.signal.aborted) throw new Error('Abgebrochen');
+    } catch (e) {
+      state.net.aborted = ctl.signal.aborted;
+      ctl.abort();   // den anderen Download nicht im Hintergrund weiterlaufen lassen
+      throw e;
+    } finally { loadAbort = null; loadBar(null); }
     // Speichern im Hintergrund: das Wetter ist schon zu sehen, während das Gerät die 37 MB schreibt
     kvSet('pack', entry).then(() => kvSet('plan', planOf(entry)))
       .catch((e) => setStatus(`Das Wetter ist geladen, ließ sich aber nicht speichern (${e.message}). Ohne Internet steht es später nicht bereit.`, true));
@@ -1241,18 +1284,23 @@ function wxKind(code) {
   return null;
 }
 
+// Nebel des Modells nur bei fast gesättigter Luft, sonst Dunst: unter 97 % Feuchte meldeten am 24.12.2026 die meisten Plätze gute Sicht
+const wxCode = (code, rh) => (code >= 40 && code < 50 && rh < 97 ? 10 : code);
 // Grobe Sichtweite (m) aus Wettercode und Feuchte. ICON-D2 liefert keine Sicht, daher eine Schätzung.
+// Regen und Sprühregen: vorsichtiger Wert, den drei von vier Meldungen erreichen (4.400 METAR vom 23. und 24.12.2026).
+// Starker und gefrierender Regen kamen darin kaum vor, dort bleibt es bei 2 km.
 const VIS_CAP_M = 10000;
+const RAIN_VIS_M = { 51: 5000, 53: 4000, 61: 8000, 63: 6000, 80: 6000, 81: 5000 };
 function visibilityM(code, rh) {
-  const c = Number.isFinite(code) ? Math.round(code) : -1;
+  const c = Number.isFinite(code) ? Math.round(wxCode(code, rh)) : -1;
   const k = wxKind(c);
   if (k === 'nebel') return c === 48 ? 200 : 500;
   if (k === 'dunst') return 3000;
   if (k === 'gewitter') return 2000;
   if (k === 'hagel') return 2000;
   if (k === 'schnee') return c === 75 || c === 77 ? 1000 : 2000;
-  if (k === 'regen') return [61, 63, 65, 67, 81, 82].includes(c) ? 2000 : 5000;
-  if (Number.isFinite(rh) && rh >= 97) return 6000; // feucht: Dunst möglich
+  if (k === 'regen') return RAIN_VIS_M[c] || 2000;
+  if (Number.isFinite(rh) && rh >= 97) return 8000; // feucht: Dunst möglich
   return VIS_CAP_M;
 }
 const WX_LABEL = { nebel: 'Nebel', dunst: 'Dunst', regen: 'Regen', schnee: 'Schnee', hagel: 'Hagel', gewitter: 'Gewitter' };
@@ -2059,7 +2107,35 @@ function moveApSel(d) {
 }
 
 /* ---------- Abschnittsdaten je Zeitschritt ---------- */
-// Druckflächen, Wind und Segelflug gibt es nur im 3-Stunden-Takt: nächster vorhandener Schritt
+// Druckflächen, Wind und Wolken je Höhe gibt es nur im 3-Stunden-Takt. Dazwischen wird zeitlich interpoliert:
+// am Lauf vom 24.12.2026 09 UTC gegen die stündlichen DWD-Felder geprüft, Fehler bei Wind und Temperatur um 20 bis 35 % kleiner.
+function timeMix(name, step, lv = '-') {
+  const key = (h) => `${name}|${h}|${lv}`;
+  if (state.index.has(key(step))) return { a: field(key(step)), b: null, w: 0 };
+  let lo = null, hi = null;
+  for (const h of state.manifest.pressure_steps_h || state.manifest.steps_h) {
+    if (!state.index.has(key(h))) continue;
+    if (h <= step) lo = h; else if (hi === null) hi = h;
+  }
+  if (lo === null && hi === null) return null;
+  if (lo === null || hi === null) return { a: field(key(lo === null ? hi : lo)), b: null, w: 0 };
+  return { a: field(key(lo)), b: field(key(hi)), w: (step - lo) / (hi - lo) };
+}
+function mixAt(M, lat, lon, g) {
+  const x = sampleGrid(M.a, lat, lon, g);
+  if (!M.b) return x;
+  const y = sampleGrid(M.b, lat, lon, g);
+  return !Number.isFinite(y) ? x : !Number.isFinite(x) ? y : x + (y - x) * M.w;
+}
+// Wettercode: nicht mitteln, sondern der zeitlich nächste vorhandene Schritt
+function nearestField(name, step) {
+  let best = null;
+  for (const h of state.manifest.steps_h) if (state.index.has(`${name}|${h}|-`) && (best === null || Math.abs(h - step) < Math.abs(best - step))) best = h;
+  return best === null ? null : field(`${name}|${best}|-`);
+}
+// Hauptwolkenuntergrenze des DWD (CEILING, m über MSL, mehr als die Hälfte bedeckt), stündlich; über 7,5 km zählt sie nicht
+const ceilAt = (arr, lat, lon, g) => { const c = sampleNearest(arr, lat, lon, g); return Number.isFinite(c) && c < 7500 ? c : Infinity; };
+// Druckflächen und Segelflug: nächster vorhandener Schritt
 function nearestPressureStep(m, h) {
   const ps = m.pressure_steps_h || m.steps_h;
   return ps.reduce((best, x) => (Math.abs(x - h) < Math.abs(best - h) ? x : best), ps[0]);
@@ -2087,47 +2163,47 @@ function stepData(stepIdx) {
   const vals = {};
   for (const v of ['U', 'V', 'T', 'RH']) {
     vals[v] = m.levels_pa.map((lv) => {
-      const arr = field(`${v}|${pstep}|${lv}`);
-      return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
+      const M = timeMix(v, step, lv);
+      return Float64Array.from(samples, (p) => mixAt(M, p.lat, p.lon, gC));
     });
   }
   // Echte geopotentielle Höhen der Druckflächen (aus FI), falls im Paket (Format 5+). Sonst ISA.
   let gh = null;
   if (state.index.has(`GH|${pstep}|${m.levels_pa[0]}`)) {
     gh = m.levels_pa.map((lv) => {
-      const arr = field(`GH|${pstep}|${lv}`);
-      return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
+      const M = timeMix('GH', step, lv);
+      return Float64Array.from(samples, (p) => mixAt(M, p.lat, p.lon, gC));
     });
   }
 
   let hang = null;
   if (m.hang_levels_pa && state.index.has(`HANG|${pstep}|${m.hang_levels_pa[0]}`)) {
     hang = m.hang_levels_pa.map((lv) => {
-      const arr = field(`HANG|${pstep}|${lv}`);
-      return { z: isaHeight(lv), v: Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gF)) };
+      const M = timeMix('HANG', step, lv);
+      return { z: isaHeight(lv), v: Float64Array.from(samples, (p) => mixAt(M, p.lat, p.lon, gF)) };
     });
   }
 
   let soar = null;
   if (state.index.has(`HBAS|${pstep}|-`)) {
-    const hb = field(`HBAS|${pstep}|-`), ht = field(`HTOP|${pstep}|-`), cc = field(`CLCT|${pstep}|-`);
+    const hb = field(`HBAS|${pstep}|-`), ht = field(`HTOP|${pstep}|-`), cc = timeMix('CLCT', step);
     soar = {
       base: Float64Array.from(samples, (p) => sampleGrid(hb, p.lat, p.lon, gC)),
       top: Float64Array.from(samples, (p) => sampleGrid(ht, p.lat, p.lon, gC)),
-      cloud: Float64Array.from(samples, (p) => sampleGrid(cc, p.lat, p.lon, gC)),
+      cloud: Float64Array.from(samples, (p) => mixAt(cc, p.lat, p.lon, gC)),
       w: m.heights_m.map((h) => {
-        const arr = field(`W|${pstep}|${h}`);
-        return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC));
+        const M = timeMix('W', step, h);
+        return Float64Array.from(samples, (p) => mixAt(M, p.lat, p.lon, gC));
       }),
     };
   }
   // Wetter: Wettercode (nächster Punkt) und relative Feuchte in 2 m, Sicht als Schätzung
   let wx = null;
-  if (state.index.has(`WW|${pstep}|-`)) {
-    const ww = field(`WW|${pstep}|-`);
-    const rhArr = state.index.has(`RH2M|${pstep}|-`) ? field(`RH2M|${pstep}|-`) : null;
-    const code = Float64Array.from(samples, (p) => sampleNearest(ww, p.lat, p.lon, gC));
-    const rh = rhArr ? Float64Array.from(samples, (p) => sampleGrid(rhArr, p.lat, p.lon, gC)) : new Float64Array(N).fill(NaN);
+  const ww = nearestField('WW', step);
+  if (ww) {
+    const rhM = timeMix('RH2M', step);
+    const rh = rhM ? Float64Array.from(samples, (p) => mixAt(rhM, p.lat, p.lon, gC)) : new Float64Array(N).fill(NaN);
+    const code = Float64Array.from(samples, (p, j) => wxCode(sampleNearest(ww, p.lat, p.lon, gC), rh[j]));
     const vis = Float64Array.from(code, (c, j) => visibilityM(c, rh[j]));
     wx = { code, rh, vis };
   }
@@ -2159,9 +2235,11 @@ function stepData(stepIdx) {
     return Number.isFinite(z) && z > 0 && z < 6500 ? z : NaN;
   }) : null;
   // Bedeckung und Wolkenwasser des Modells je Höhe (seit Dezember 2026 im Paket)
-  const perH = (name) => cloudH.map((h) => { const arr = field(`${name}|${pstep}|${h}`); return Float64Array.from(samples, (p) => sampleGrid(arr, p.lat, p.lon, gC)); });
+  const perH = (name) => cloudH.map((h) => { const M = timeMix(name, step, h); return Float64Array.from(samples, (p) => mixAt(M, p.lat, p.lon, gC)); });
+  const ceilArr = cloudH && layerArr('CEIL');
+  const ceil = ceilArr ? Float64Array.from(samples, (p) => ceilAt(ceilArr, p.lat, p.lon, gC)) : null;
   const clc = cloudH ? { h: cloudH, cov: perH('CLC'), qc: perH('QC') } : null;
-  sd = { step, pstep, N, terrain, vals, gh, zero, hang, soar, wx, layers, rain, clc, cloudSrc, hg: null, valCache: new Map() };
+  sd = { step, pstep, N, terrain, vals, gh, zero, hang, soar, wx, layers, rain, clc, ceil, cloudSrc, hg: null, valCache: new Map() };
   state.stepCache.set(stepIdx, sd);
   return sd;
 }
@@ -2314,6 +2392,14 @@ function layerValues(layer, sd) {
 const ICE_NONE = 0, ICE_LIGHT = 1, ICE_MOD = 2, ICE_SEV = 3, ICE_SLD = 4;
 const ICE_LWC_MOD = 0.1, ICE_LWC_SEV = 0.6;   // unterkühltes Wolkenwasser in g/m³, am 24.12.2026 mit der ADWICE-Karte des DWD verglichen
 function isFreezingPrecip(code) { const c = Math.round(code); return c === 56 || c === 57 || c === 66 || c === 67; }
+// Einstufung mit Wolken und Wolkenwasser des Modells: mäßig in feuchter, mindestens halb bedeckter Schicht, stark bei viel Wasser
+function iceClass(tc, RH, cov, lwc, sld) {
+  if (!(tc <= 0 && tc >= -25)) return ICE_NONE;
+  if (sld && tc >= -15 && RH >= 80) return ICE_SLD;
+  if (lwc >= ICE_LWC_SEV) return ICE_SEV;
+  if (lwc >= ICE_LWC_MOD || (cov >= 0.5 && RH >= 90 && tc <= -1 && tc >= -20)) return ICE_MOD;
+  return cov >= 0.125 && tc >= -20 ? ICE_LIGHT : ICE_NONE;
+}
 function icingGrid(sd) {
   const hg = getHg(sd), N = sd.N;
   const out = new Float32Array(ROWS * N);   // Standard 0 = keine
@@ -2339,14 +2425,7 @@ function icingGrid(sd) {
       if (!Number.isFinite(T) || !Number.isFinite(RH)) continue;
       const tc = T - 273.15;
       if (tc > 0 || tc < -25) continue;
-      if (cov) {   // Wolken und Wolkenwasser des Modells: mäßig in feuchter, mindestens halb bedeckter Schicht, stark bei viel Wasser
-        const lwc = qc[k] * isaPressure(i * ALT_STEP_M) / (287 * T);   // g/m³
-        if (sldCol[j] && tc >= -15 && RH >= 80) out[k] = ICE_SLD;
-        else if (lwc >= ICE_LWC_SEV) out[k] = ICE_SEV;
-        else if (lwc >= ICE_LWC_MOD || (cov[k] >= 0.5 && RH >= 90 && tc <= -1 && tc >= -20)) out[k] = ICE_MOD;
-        else if (cov[k] >= 0.125 && tc >= -20) out[k] = ICE_LIGHT;
-        continue;
-      }
+      if (cov) { out[k] = iceClass(tc, RH, cov[k], qc[k] * isaPressure(i * ALT_STEP_M) / (287 * T), sldCol[j]); continue; }   // Wasser in g/m³
       if (RH < 70) continue;
       if (sldCol[j] && tc >= -15 && RH >= 80) { out[k] = ICE_SLD; continue; }
       const prime = tc <= -2 && tc >= -12;        // Band mit viel unterkühltem Wasser
@@ -2444,9 +2523,16 @@ function modelClouds(sd) {
       const t = clamp((z - h[a]) / (h[a + 1] - h[a]), 0, 1);
       return [cov[a][j] * (1 - t) + cov[a + 1][j] * t, qc[a][j] * (1 - t) + qc[a + 1][j] * t];
     };
-    const ground = at(sd.terrain[j]);   // unter dem Gelände weiterführen: keine helle Kante am Boden
+    // Unter der Hauptwolkenuntergrenze ist höchstens die Hälfte bedeckt; die unterste Schicht reicht dann nicht bis zum Boden
+    const cl = sd.ceil && sd.ceil[j] > sd.terrain[j] ? sd.ceil[j] : NaN;
+    const cut = (z) => {
+      const v = at(z);
+      if (z < cl - ALT_STEP_M / 2) return v[0] > 50 || (z < h[a0] && cov[a0][j] >= 50) ? [z < h[a0] ? 0 : 50, 0] : v;
+      return z < cl + ALT_STEP_M / 2 && v[0] < 50 ? [50, v[1]] : v;
+    };
+    const ground = cut(sd.terrain[j]);   // unter dem Gelände weiterführen: keine helle Kante am Boden
     for (let i = 0; i < ROWS; i++) {
-      const z = i * ALT_STEP_M, v = z < sd.terrain[j] ? ground : at(z);
+      const z = i * ALT_STEP_M, v = z < sd.terrain[j] ? ground : cut(z);
       sd.ccov[i * N + j] = (v[0] || 0) / 100;
       sd.cqc[i * N + j] = v[1] || 0;
     }
@@ -2495,6 +2581,8 @@ function cloudBT(sd) {
         top[j] = z;
         if (c >= 0.5625 && !Number.isFinite(ceil[j])) ceil[j] = z;
       }
+      // Mit dem DWD-Feld ist die Hauptwolkenuntergrenze genau bekannt (Infinity: keine)
+      if (sd.ceil && sd.ceil[j] > sd.terrain[j]) ceil[j] = sd.ceil[j] === Infinity ? NaN : sd.ceil[j];
     }
     sd.bt = { base, top, ceil };
     return sd.bt;
@@ -3078,8 +3166,9 @@ function gaforFields(stepIdxArg) {
     GHlev: has(`GH|${pstep}|${m.levels_pa[0]}`) ? m.levels_pa.map((lv) => field(`GH|${pstep}|${lv}`)) : null,
     CLCL: has(`CLCL|${step}|-`) ? field(`CLCL|${step}|-`) : null,
     CLCM: has(`CLCM|${step}|-`) ? field(`CLCM|${step}|-`) : null,
-    WW: has(`WW|${pstep}|-`) ? field(`WW|${pstep}|-`) : null,
-    RH2M: has(`RH2M|${pstep}|-`) ? field(`RH2M|${pstep}|-`) : null,
+    CEIL: has(`CEIL|${step}|-`) ? field(`CEIL|${step}|-`) : null,
+    WW: nearestField('WW', step),
+    RH2M: timeMix('RH2M', step),
   };
   if (gaforFieldCache.size >= 12) gaforFieldCache.clear();
   gaforFieldCache.set(ckey, f);
@@ -3087,6 +3176,7 @@ function gaforFields(stepIdxArg) {
 }
 // Tiefste BKN/OVC-Wolkenbasis (m MSL) an einem Punkt; Infinity = keine maßgebliche Wolke
 function gaforCloudBaseAMSL(f, lat, lon) {
+  if (f.CEIL) return ceilAt(f.CEIL, lat, lon, f.g);   // Hauptwolkenuntergrenze des DWD, sonst aus der Feuchte
   if (!f.RHlev) return Infinity;
   const g = f.g, terr = terrainAt(lat, lon), lev = f.lev;
   const clcl = f.CLCL ? sampleGrid(f.CLCL, lat, lon, g) : NaN;
@@ -3110,7 +3200,7 @@ function gaforCloudBaseAMSL(f, lat, lon) {
 function gaforVisKm(f, lat, lon) {
   if (!f.WW) return NaN;
   const code = sampleNearest(f.WW, lat, lon, f.g);
-  const rh = f.RH2M ? sampleGrid(f.RH2M, lat, lon, f.g) : NaN;
+  const rh = f.RH2M ? mixAt(f.RH2M, lat, lon, f.g) : NaN;
   const v = visibilityM(code, rh);
   return Number.isFinite(v) ? v / 1000 : NaN;
 }
@@ -3762,18 +3852,58 @@ function updateZoomInfo() {
   const v = viewNow();
   info.textContent = `Ausschnitt ${fmtNum(v.a * NM_PER_KM)}–${fmtNum(v.b * NM_PER_KM)} NM von ${fmtNum(state.route.length * NM_PER_KM)} NM`;
 }
-// Plan-Höhe lässt sich auch direkt im kleinen Höhenprofil der 3D-Sicht ziehen (gleiche lila
-// gestrichelte Linie wie im Querschnitt), ohne dafür zum Querschnitt wechseln zu müssen.
+// Gelbe Linie (Position auf der Strecke): im Flugmodus mit Synthetic Vision zeigt sie die Live-Position aus dem GPS und
+// lässt sich nicht ziehen, sonst schon. Finger brauchen mehr Spielraum als die Maus.
+const POS_GRIP_Y = 14;   // Mitte des Griffs unter der Oberkante des Diagramms (px)
+const posFree = () => !(view3d.flight && view3d.sv);
+const grabTol = (e) => (e.pointerType === 'mouse' ? 10 : 20);
+function drawPosLine(ctx, x, y0, y1) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y0);
+  ctx.lineTo(x, y1);
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';   // dunkler Rand: auch vor hellen Wolken und hellem Himmel zu sehen
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffeb3b';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  if (posFree()) {
+    const y = y0 + POS_GRIP_Y;
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffeb3b';
+    ctx.fill();
+    ctx.strokeStyle = '#13213d';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    for (const d of [-1, 1]) { ctx.moveTo(x + d * 8, y); ctx.lineTo(x + d * 3, y - 4.5); ctx.lineTo(x + d * 3, y + 4.5); ctx.closePath(); }
+    ctx.fillStyle = '#13213d';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+// Was fasst der Zeiger an? 'pos' (gelbe Linie), 'plan' (Plan-Höhe) oder 'wahl' am Kreuzungspunkt: dort entscheidet die Richtung
+function grabAt(e, canvas, x, top, planY) {
+  const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const pos = posFree() && x != null && Math.abs(px - x) <= grabTol(e), plan = planY != null && Math.abs(py - planY) <= 14;
+  if (pos && plan && Math.abs(py - top - POS_GRIP_Y) > 16) return 'wahl';
+  return pos ? 'pos' : plan ? 'plan' : null;
+}
+const grabCursor = (g) => (g === 'pos' ? 'ew-resize' : g === 'plan' ? 'ns-resize' : g ? 'move' : '');
+
+// Höhenprofil der 3D-Sicht: gelbe Linie seitlich ziehen (oder eine Stelle antippen) setzt die Position,
+// die lila gestrichelte Linie nach oben oder unten ziehen die Plan-Höhe
 let elevPlanRaf = 0;
 function initElevDrag() {
   const c = document.getElementById('elev');
   if (!c) return;
-  let dragging = false;
-  const nearPlan = (e) => {
+  let mode = null, start = null;
+  const grab = (e) => (state.route && state.elevLayout ? grabAt(e, c, state.elevFlyX, state.elevLayout.padT, state.elevPlanY) : null);
+  const setPos = (e) => {
     const L = state.elevLayout;
-    if (!L || state.elevPlanY == null) return false;
-    const r = c.getBoundingClientRect();
-    return Math.abs((e.clientY - r.top) - state.elevPlanY) <= 14;
+    if (L) setPosS(((e.clientX - c.getBoundingClientRect().left - L.padL) / L.W) * state.route.length);
   };
   const setPlanFromY = (clientY) => {
     const L = state.elevLayout;
@@ -3787,19 +3917,27 @@ function initElevDrag() {
     if (!elevPlanRaf) elevPlanRaf = requestAnimationFrame(() => { elevPlanRaf = 0; drawSection(); if (view3d.THREE) update3d(); });
   };
   // Ob ein Touch scrollt, entscheidet der Browser schon beim Aufsetzen: touch-action erst im pointerdown
-  // zu setzen kommt zu spät. Abseits der Linie bleibt die Seite scrollbar.
+  // zu setzen kommt zu spät. Abseits der Linien bleibt die Seite senkrecht scrollbar.
   c.addEventListener('touchstart', (e) => {
-    if (state.route && e.touches.length === 1 && nearPlan(e.touches[0])) e.preventDefault();
+    if (e.touches.length === 1 && grab(e.touches[0])) e.preventDefault();
   }, { passive: false });
   c.addEventListener('pointerdown', (e) => {
-    if (!state.route || !nearPlan(e)) return;
-    dragging = true;
-    c.setPointerCapture(e.pointerId);
+    if (!state.route) return;
+    mode = grab(e) || (posFree() ? 'frei' : null);
+    start = { x: e.clientX, y: e.clientY };
+    if (mode) c.setPointerCapture(e.pointerId);
   });
-  c.addEventListener('pointermove', (e) => { if (dragging) setPlanFromY(e.clientY); });
-  const end = () => { dragging = false; };
-  c.addEventListener('pointerup', end);
-  c.addEventListener('pointercancel', end);
+  c.addEventListener('pointermove', (e) => {
+    if (!mode) { if (e.pointerType === 'mouse') c.style.cursor = grabCursor(grab(e)); return; }
+    if (mode === 'wahl' || mode === 'frei') {
+      const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+      if (Math.max(dx, dy) < 5) return;
+      mode = dx >= dy ? 'pos' : mode === 'wahl' ? 'plan' : null;
+    }
+    if (mode === 'pos') setPos(e); else if (mode === 'plan') setPlanFromY(e.clientY);
+  });
+  c.addEventListener('pointerup', (e) => { if (mode === 'wahl' || mode === 'frei') setPos(e); mode = null; });
+  c.addEventListener('pointercancel', () => { mode = null; });
 }
 // Mausrad: scrollt die Seite, mit Strg zoomt es Karte und Querschnitt (im Vollbild auch ohne)
 function wheelHint(box) {
@@ -3812,26 +3950,12 @@ function wheelHint(box) {
 function initZoom() {
   const c = el.chart;
   const ptrs = new Map();
-  let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false;
+  let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false, cross = null;
   let lpTimer = 0, lpStart = null, longPressed = false;   // 1-Sekunden-Druck für das Info-Popup
-  // Gelbe Position nah am Zeiger (senkrechte Linie)? Dann wird die Position gezogen.
-  // Läuft die Synthetic Vision mit GPS (Flugmodus), zeigt die gelbe Linie die Live-Position – die bleibt
-  // unberührt, damit Fahrt, Höhe und Kurs im HUD immer aktuell aus dem GPS kommen (kein Ziehen möglich).
-  const nearPos = (e) => {
-    if (view3d.flight && view3d.sv) return false;
-    if (state.flyX == null || state.flyS == null) return false;
-    const r = c.getBoundingClientRect();
-    return Math.abs((e.clientX - r.left) - state.flyX) <= 14;
-  };
+  const grab = (e) => (state.layout ? grabAt(e, c, state.flyX, state.layout.padT, state.planY) : null);
   const setPosFromX = (clientX) => {
     const v = viewNow();
     setPosS(v.a + fracOf(clientX) * (v.b - v.a));
-  };
-  // Plan-Linie nah am Zeiger? Dann wird die Flughöhe gezogen statt der Ausschnitt verschoben
-  const nearPlan = (e) => {
-    if (state.planY == null) return false;
-    const r = c.getBoundingClientRect();
-    return Math.abs((e.clientY - r.top) - state.planY) <= 14;
   };
   const setPlanFromY = (clientY) => {
     const L = state.layout;
@@ -3852,7 +3976,7 @@ function initZoom() {
   // Finger: senkrecht scrollt die Seite, waagerecht verschiebt den Ausschnitt. Zwei Finger und die Griffe (Flughöhe,
   // Position) behält der Querschnitt; das muss schon beim Aufsetzen feststehen.
   c.addEventListener('touchstart', (e) => {
-    if (state.route && (e.touches.length > 1 || nearPlan(e.touches[0]) || nearPos(e.touches[0]))) e.preventDefault();
+    if (state.route && (e.touches.length > 1 || grab(e.touches[0]))) e.preventDefault();
   }, { passive: false });
   c.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
   c.addEventListener('wheel', (e) => {
@@ -3869,14 +3993,11 @@ function initZoom() {
     c.setPointerCapture(e.pointerId);
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const v = viewNow();
-    if (ptrs.size === 1 && nearPlan(e)) {
-      planDrag = true;
-      drag = null;
-      pinch = null;
-      return;
-    }
-    if (ptrs.size === 1 && nearPos(e)) {
-      posDrag = true;
+    const g = ptrs.size === 1 ? grab(e) : null;
+    planDrag = g === 'plan';
+    posDrag = g === 'pos';
+    cross = g === 'wahl' ? { x: e.clientX, y: e.clientY } : null;
+    if (g) {
       drag = null;
       pinch = null;
       return;
@@ -3896,8 +4017,15 @@ function initZoom() {
   });
   c.addEventListener('pointermove', (e) => {
     const p = ptrs.get(e.pointerId);
+    if (!p && e.pointerType === 'mouse') c.style.cursor = state.route ? grabCursor(grab(e)) : '';
     if (!p || !state.layout || !state.route) return;
     p.x = e.clientX; p.y = e.clientY;
+    if (cross && ptrs.size === 1) {   // Kreuzung der gelben und der lila Linie: seitlich Position, senkrecht Höhe
+      const dx = Math.abs(p.x - cross.x), dy = Math.abs(p.y - cross.y);
+      if (Math.max(dx, dy) < 5) return;
+      if (dx >= dy) posDrag = true; else planDrag = true;
+      cross = null;
+    }
     if (planDrag && ptrs.size === 1) { setPlanFromY(e.clientY); return; }
     if (posDrag && ptrs.size === 1) { setPosFromX(e.clientX); return; }
     if (ptrs.size === 1 && drag) {
@@ -3917,7 +4045,7 @@ function initZoom() {
   });
   const end = (e) => {
     ptrs.delete(e.pointerId);
-    if (ptrs.size === 0) { planDrag = false; posDrag = false; }
+    if (ptrs.size === 0) { planDrag = false; posDrag = false; cross = null; }
     if (ptrs.size === 1 && !planDrag && !posDrag) {
       const [p] = ptrs.values();
       const v = viewNow();
@@ -4242,7 +4370,17 @@ function setPosS(s) {
   const v = view3d;
   v.s = clamp(s, 0, state.route.length);
   v.posOverride = true;
-  if (!posRaf) posRaf = requestAnimationFrame(() => { posRaf = 0; update3d(); });
+  state.flyS = v.s;
+  if (posRaf) return;
+  posRaf = requestAnimationFrame(() => {
+    posRaf = 0;
+    if (!state.route) return;
+    drawPosition();
+    if (show3d()) checkRouteAhead(true);   // Luftraumwarnung nur in der 3D-Sicht
+    if (v.THREE && v.renderer) { update3d(); return; }
+    // Auch ohne 3D-Darstellung (noch nicht geöffnet, offline, kein WebGL) bewegt sich die Linie
+    if (hasWx()) { drawSection({ fromFly: true }); drawElev(v.s); }
+  });
 }
 
 // Punkt auf der Karte markieren, ohne die Flugposition zu verändern: für einen Tipp im Querschnitt
@@ -4772,18 +4910,14 @@ function drawElev(s) {
   ctx.restore();
   // Position
   const x = X(clamp(s, 0, total));
+  state.elevFlyX = x;
   const gnd = sd.terrain[idxAt(clamp(s, 0, total))];
-  ctx.strokeStyle = '#ffeb3b';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, padT);
-  ctx.lineTo(x, padT + H);
-  ctx.stroke();
   ctx.fillStyle = '#ffeb3b';
   ctx.beginPath();
-  ctx.arc(x, Y(planM), 4, 0, Math.PI * 2);
+  ctx.arc(x, Y(planM), 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  drawPosLine(ctx, x, padT, padT + H);
   // Achsen
   ctx.fillStyle = isLightTheme() ? '#2b3c5e' : '#9fb3d1';
   ctx.font = '11px system-ui, sans-serif';
@@ -5409,14 +5543,16 @@ function makeFlakeTexture(T) {
 function addPrecip3d(T, sd, parent) {
   const v = view3d, m = state.manifest, gC = m.grids.coarse;
   const has = (k) => state.index.has(k);
-  const wwArr = has(`WW|${sd.pstep}|-`) ? field(`WW|${sd.pstep}|-`) : null;
+  const wwArr = nearestField('WW', sd.step);
   const rrArr = has(`RR|${sd.step}|-`) ? field(`RR|${sd.step}|-`) : null;
   const hbArr = has(`HBAS|${sd.pstep}|-`) ? field(`HBAS|${sd.pstep}|-`) : null;
+  const clArr = has(`CEIL|${sd.step}|-`) ? field(`CEIL|${sd.step}|-`) : null;
   // Vereisung flächig: Temperatur und Feuchte über die Druckflächen am Ort (gleiche Schwellen wie icingGrid)
   const levs = m.levels_pa;
-  const Tlev = levs.map((lv) => (has(`T|${sd.pstep}|${lv}`) ? field(`T|${sd.pstep}|${lv}`) : null));
-  const RHlev = levs.map((lv) => (has(`RH|${sd.pstep}|${lv}`) ? field(`RH|${sd.pstep}|${lv}`) : null));
+  const Tlev = levs.map((lv) => timeMix('T', sd.step, lv));
+  const RHlev = levs.map((lv) => timeMix('RH', sd.step, lv));
   const Zlev = levs.map((lv) => isaHeight(lv));
+  const cloudM = sd.clc ? sd.clc.h.map((h) => ({ h, cov: timeMix('CLC', sd.step, h), qc: timeMix('QC', sd.step, h) })) : null;
   const hasIce = Tlev.some(Boolean) && RHlev.some(Boolean);
   if (!wwArr && !rrArr && !hasIce) return;
   const total = state.route.length;
@@ -5442,7 +5578,8 @@ function addPrecip3d(T, sd, parent) {
         kind = (Number.isFinite(r) && r > 0.1) ? 'regen' : null;
       }
       if (kind) {
-        const baseM = hbArr ? sampleGrid(hbArr, lat, lon, gC) : NaN;
+        const cl = clArr ? ceilAt(clArr, lat, lon, gC) : NaN;
+        const baseM = Number.isFinite(cl) ? cl : hbArr ? sampleGrid(hbArr, lat, lon, gC) : NaN;
         const topM = (Number.isFinite(baseM) && baseM > gm * 1000 + 100) ? baseM : gm * 1000 + 1500;
         const topY = (topM / 1000) * V3_VEX;
         const inten = clamp(1 + Math.round(r || 0), 1, 6);
@@ -5470,21 +5607,32 @@ function addPrecip3d(T, sd, parent) {
       // Vereisung am Ort: Druckflächen nach unterkühltem Wasser durchsuchen (T 0…−25 °C, RH ≥ 70 %)
       if (hasIce && si % 2 === 0 && di % 2 === 0) {
         let icLo = Infinity, icHi = -Infinity, sev = 0;
-        for (let Lv = 0; Lv < levs.length; Lv++) {
+        if (cloudM) {   // wie im Querschnitt: Wolken und Wolkenwasser des Modells, ab mäßiger Vereisung
+          const Tz = Tlev.map((M) => (M ? mixAt(M, lat, lon, gC) : NaN)), Rz = RHlev.map((M) => (M ? mixAt(M, lat, lon, gC) : NaN));
+          const fz = wwArr && isFreezingPrecip(sampleNearest(wwArr, lat, lon, gC));
+          for (const c of cloudM) {
+            if (c.h < gm * 1000 + 100) continue;
+            let a = 0;
+            while (a < Zlev.length - 2 && Zlev[a + 1] <= c.h) a++;
+            const t = clamp((c.h - Zlev[a]) / (Zlev[a + 1] - Zlev[a]), 0, 1), T0 = Tz[a] * (1 - t) + Tz[a + 1] * t;
+            const lwc = mixAt(c.qc, lat, lon, gC) * isaPressure(c.h) / (287 * T0);
+            const k = iceClass(T0 - 273.15, Rz[a] * (1 - t) + Rz[a + 1] * t, mixAt(c.cov, lat, lon, gC) / 100, lwc, fz);
+            if (k < ICE_MOD) continue;
+            icLo = Math.min(icLo, c.h);
+            icHi = Math.max(icHi, c.h);
+            sev = Math.max(sev, k);
+          }
+        } else for (let Lv = 0; Lv < levs.length; Lv++) {
           if (!Tlev[Lv] || !RHlev[Lv]) continue;
           const zz = Zlev[Lv];
           if (zz < gm * 1000 + 100 || zz > 8000) continue;      // über Grund, bis ~8 km
-          const tc = sampleGrid(Tlev[Lv], lat, lon, gC) - 273.15;
-          const RH = sampleGrid(RHlev[Lv], lat, lon, gC);
+          const tc = mixAt(Tlev[Lv], lat, lon, gC) - 273.15;
+          const RH = mixAt(RHlev[Lv], lat, lon, gC);
           if (!Number.isFinite(tc) || !Number.isFinite(RH)) continue;
           if (tc > 0 || tc < -25 || RH < 70) continue;
           const prime = tc <= -2 && tc >= -12;
           const s2 = (prime && RH >= 95) ? 3 : ((prime && RH >= 85) || RH >= 92) ? 2 : (RH >= 78) ? 1 : 0;
           if (s2 <= 0) continue;
-          if (m.cloud_heights_m && has(`CLC|${sd.pstep}|${m.cloud_heights_m[0]}`)) {   // nur wo das Modell dort auch Wolken hat
-            const hc = m.cloud_heights_m.reduce((b, h) => (Math.abs(h - zz) < Math.abs(b - zz) ? h : b));
-            if (!(sampleGrid(field(`CLC|${sd.pstep}|${hc}`), lat, lon, gC) >= 50)) continue;
-          }
           if (zz < icLo) icLo = zz;
           if (zz > icHi) icHi = zz;
           sev = Math.max(sev, s2);
@@ -5553,6 +5701,7 @@ function schedule3d() {
       .then((T) => { init3d(T); update3d(); })
       .catch((err) => {
         console.warn('3D-Ansicht nicht geladen', err);
+        if (state.route) drawElev(state.flyS || 0);
         const host = document.getElementById('view3d');
         host.innerHTML = '<p class="view3dmsg">3D-Ansicht braucht eine Verbindung zum ersten Laden (Three.js).</p>';
       });
@@ -6257,20 +6406,9 @@ function drawSection(opts = {}) {
   }
   // Position auf der Strecke: gelbe Vertikale (3D-Ansicht oder GPS)
   state.flyX = null;
-  if (state.flyS != null && view3d.renderer) {
-    const x = xOf(state.flyS);
-    state.flyX = x;
-    if (x >= padL - 1 && x <= padL + W + 1) {
-      ctx.save();
-      ctx.strokeStyle = '#ffeb3b';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x, padT);
-      ctx.lineTo(x, padT + H);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+  state.flyS = clamp(state.flyS == null ? view3d.s || 0 : state.flyS, 0, state.route.length);
+  const flyX = xOf(state.flyS);
+  if (flyX >= padL - 1 && flyX <= padL + W + 1) { state.flyX = flyX; drawPosLine(ctx, flyX, padT, padT + H); }
   // Wind-Animation: Overlay nur in der Ebene „Wind" speisen, sonst anhalten
   setWindFx(layer === 'wind'
     ? { sd, hg: getHg(sd), samples, vA, len, total, padL, W, padT, H, cssW, cssH, dpr, topM: topRealM() }
@@ -6397,7 +6535,7 @@ function renderLegend(sd) {
   rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #e62828"></i>', '0 °C-Grenze / Nullgradgrenze (rote Linie): Frostgrenze aus dem Modell (HZEROCL), sonst aus dem Temperaturprofil. Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
   }
   if (sd.soar) {
-    rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken${sd.clc ? ' ab 5/8' : ''} über Gelände; ohne Sichtweite und Niederschlag)
+    rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken${sd.ceil ? ' (mehr als 4/8, DWD)' : sd.clc ? ' ab 5/8' : ''} über Gelände; ohne Sichtweite und Niederschlag)
       <table class="fcat">
         <tr><td><i style="background:${FLIGHT_COLORS.VFR}"></i></td><td><b>VFR</b> grün</td><td>Untergrenze über 3000 ft oder keine Wolke. Sichtflug ist gut möglich.</td></tr>
         <tr><td><i style="background:${FLIGHT_COLORS.MVFR}"></i></td><td><b>MVFR</b> blau</td><td>Untergrenze 1000 bis 3000 ft. Sichtflug eingeschränkt, Strecke genau planen.</td></tr>
@@ -6432,7 +6570,7 @@ function renderLegend(sd) {
     const hBasis = sd.gh
       ? 'Höhen aus den echten geopotentiellen Modellhöhen.'
       : 'Höhen nach Standardatmosphäre (ISA); die wahre Höhe kann um 100–300 m abweichen.';
-    rows.push(row('', `Grundlage: Druckflächen des Modells, nur alle 3 h – Zwischenzeiten genähert. ${hBasis} Horizontal auf ${fmtGridKm()} vergröbert.`));
+    rows.push(row('', `Grundlage: Druckflächen des Modells, alle 3 h, dazwischen zeitlich interpoliert. ${hBasis} Horizontal auf ${fmtGridKm()} vergröbert.`));
   }
   el.legend.innerHTML = `<h3>Legende</h3>${rows.join('')}`;
 }
@@ -6469,8 +6607,9 @@ function updateInfo(sd, eta) {
     lines.push(`Wetter    ${k ? WX_LABEL[k] : 'kein Niederschlag oder Nebel'} an der Markierung · Sicht grob ${v >= VIS_CAP_M ? 'über 10' : fmtNum(v / 1000, 1)} km (Schätzung)`);
   }
   if (sd.soar) {
+    const clct = timeMix('CLCT', sd.step);
     const cloudAt = route.waypoints.map((wp) => {
-      const v = sampleKey(`CLCT|${sd.pstep}|-`, wp.lat, wp.lon);
+      const v = mixAt(clct, wp.lat, wp.lon, state.manifest.grids.coarse);
       return `${wp.code} ${Number.isFinite(v) ? Math.round(v) + ' %' : 'k. A.'}`;
     });
     lines.push(`Bewölkung an Wegpunkten  ${cloudAt.join(' · ')}`);
@@ -7536,20 +7675,50 @@ function setStep(idx) {
   drawGafor();       // GAFOR-Streckenbewertung folgt dem Zeitschritt
   renderSun();       // Tageslicht/VFR-Tag auf den gewählten Zeitpunkt aktualisieren
 }
-// Zeitstrahl (Slider + Info) an den aktuellen Schritt angleichen
+// Zeitstrahl (Slider + Info) in Querschnitt und 3D-Sicht an den aktuellen Schritt angleichen
 function syncTimeCtl() {
   const m = state.manifest;
   if (!m) return;
-  const sl = document.getElementById('timeSlider');
-  if (sl) { sl.min = String(firstVisibleStep()); sl.max = String(m.steps_h.length - 1); sl.value = String(state.stepIdx); }
-  const info = document.getElementById('timeInfo');
-  if (info) {
-    const h = m.steps_h[state.stepIdx];
-    const valid = new Date(Date.parse(m.run_iso) + h * 3600e3);
-    const t = valid.toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    const dh = state.stepIdx - firstVisibleStep();   // Stunden ab dem aktuellen Schritt
-    info.textContent = `${t} · ${dh <= 0 ? 'jetzt' : '+' + dh + ' h'}`;
+  const first = firstVisibleStep();
+  for (const id of ['timeSlider', 'fcSlider']) {
+    const sl = document.getElementById(id);
+    sl.min = String(first); sl.max = String(m.steps_h.length - 1); sl.value = String(state.stepIdx);
   }
+  const dh = state.stepIdx - first;   // Stunden ab dem aktuellen Schritt
+  for (const id of ['timeInfo', 'fcInfo']) document.getElementById(id).textContent = `${stepLabel(state.stepIdx)} · ${dh <= 0 ? 'jetzt' : '+' + dh + ' h'}`;
+}
+const stepMs = (i) => Date.parse(state.manifest.run_iso) + state.manifest.steps_h[i] * 3600e3;
+const stepLabel = (i) => new Date(stepMs(i)).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+// Zeitraum für „Vorhersage abspielen": state.fcFrom/fcTo als Zeitpunkt (ms), null = ab jetzt bzw. bis zum Ende
+function fcRange() {
+  const m = state.manifest, first = firstVisibleStep(), last = m.steps_h.length - 1;
+  const idx = (ms, d) => (ms == null ? d : clamp(nearestStepIdx(m, ms), first, last));
+  const a = idx(state.fcFrom, first);
+  return { a, b: Math.max(a, idx(state.fcTo, last)) };
+}
+function fillFcRange() {
+  const first = firstVisibleStep(), last = state.manifest.steps_h.length - 1, r = fcRange();
+  for (const [id, sel] of [['fcFrom', r.a], ['fcTo', r.b]]) {
+    const s = document.getElementById(id);
+    s.innerHTML = '';
+    for (let i = first; i <= last; i++) s.add(new Option(i === first ? `jetzt (${stepLabel(i)})` : stepLabel(i), String(i), false, i === sel));
+  }
+}
+function initForecastRange() {
+  const from = document.getElementById('fcFrom'), to = document.getElementById('fcTo'), speed = document.getElementById('fcSpeed');
+  const pick = (a, b) => {
+    state.fcFrom = a === firstVisibleStep() ? null : stepMs(a);
+    state.fcTo = b === state.manifest.steps_h.length - 1 ? null : stepMs(b);
+    fillFcRange();
+    if (state.stepIdx < a || state.stepIdx > b) setStep(a);
+  };
+  // Liegt „von“ hinter „bis“, reicht der Zeitraum bis zum Ende, umgekehrt beginnt er jetzt
+  from.addEventListener('change', () => { const a = +from.value; pick(a, +to.value > a ? +to.value : state.manifest.steps_h.length - 1); setStep(a); });
+  to.addEventListener('change', () => { const b = +to.value; pick(+from.value < b ? +from.value : firstVisibleStep(), b); });
+  speed.value = localStorage.getItem('querschnitt.fcSpeed') || '1200';
+  if (!speed.value) speed.value = '1200';
+  speed.addEventListener('change', () => localStorage.setItem('querschnitt.fcSpeed', speed.value));
+  document.getElementById('fcSlider').addEventListener('input', (e) => { stopRainPlay(); stopTimePlay(); setStep(+e.target.value); });
 }
 function fillSteps() {
   if (!state.manifest) return;
@@ -7575,6 +7744,7 @@ function fillSteps() {
     el.steps.appendChild(b);
   }
   syncTimeCtl();
+  fillFcRange();
   if (bumped && state.route && state.manifest) drawSection();
 }
 
@@ -7977,23 +8147,36 @@ function stopTimePlay() {
 function toggleTimePlay() {
   if (state.timeTimer) { stopTimePlay(); return; }
   if (!state.manifest) return;
+  stopRainPlay();
   const b = document.getElementById('timePlay');
   if (b) b.textContent = '⏸';
   state.timeTimer = setInterval(() => setStep(nextVisibleStep()), 1100);
 }
+function stopRainPlay() {
+  clearTimeout(rainTimer);
+  rainTimer = null;
+  document.getElementById('playRain').textContent = '▶ Vorhersage abspielen';
+}
+// Spielt den gewählten Zeitraum (von/bis) in der Schleife ab
 function toggleRainPlay() {
-  const btn = document.getElementById('playRain');
-  if (rainTimer) {
-    clearInterval(rainTimer); rainTimer = null;
-    btn.textContent = '▶ Vorhersage abspielen';
-    return;
-  }
+  if (rainTimer) { stopRainPlay(); return; }
   if (!state.manifest) return;
+  const r = fcRange();
+  if (r.a === r.b) { setStep(r.a); setStatus('Zum Abspielen unter „von“ und „bis“ zwei verschiedene Zeiten wählen.'); return; }
+  stopTimePlay();
   state.rainMapOn = true;
   document.getElementById('rainMapOn').checked = true;
   localStorage.setItem('querschnitt.rainMapOn', '1');
-  btn.textContent = '■ Anhalten';
-  rainTimer = setInterval(() => setStep(nextVisibleStep()), 1200);
+  document.getElementById('playRain').textContent = '■ Anhalten';
+  if (state.stepIdx < r.a || state.stepIdx >= r.b) setStep(r.a);
+  // Erst zeichnen, dann neu warten: auf langsamen Geräten stauen sich keine Schritte
+  const next = () => {
+    rainTimer = setTimeout(() => {
+      const q = fcRange();
+      try { setStep(state.stepIdx < q.a || state.stepIdx >= q.b ? q.a : state.stepIdx + 1); } finally { if (rainTimer) next(); }
+    }, +document.getElementById('fcSpeed').value || 1200);
+  };
+  next();
 }
 
 /* ---------- Aktualität / Veralterung ---------- */
@@ -8150,7 +8333,7 @@ function checkDataUpdate() {
    Ins Netz gehen die Wetter-Lader nur mit net = true, und das übergeben nur loadOnline() und der Start nach „Wetter".
    Ausgenommen: die Hintergrundkarte. */
 const RADAR_OLD_MS = 30 * 60e3;
-const PACK_MB = 26, DEM_MB = 32, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/*.gz, höchstens 80 Kacheln zu 45 KB
+const PACK_MB = 33, DEM_MB = 32, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/*.gz, höchstens 80 Kacheln zu 45 KB
 const netScope = () => (state.route ? state.tokens.join(' ') : '');
 const show3d = () => !document.getElementById('view3dSection').hidden;
 const secShown = () => show3d() || !document.getElementById('viewXs').hidden;
@@ -8235,17 +8418,20 @@ async function finishRoute() {
   n.loading = true;
   n.note = '';
   updateRouteUi();
-  const ok = await loadOnline('fertig');
+  const ok = await loadOnline('fertig'), stopped = !ok && n.aborted;
+  if (ok || (stopped && hasWx())) setWxScope(netScope());   // abgebrochen: mit dem gespeicherten Wetter weiter
   if (ok) { wxNote('✓ Wetter geladen'); await new Promise((r) => setTimeout(r, 1500)); }
-  else setWxScope(null);   // Knopf bleibt für einen neuen Versuch
+  else if (!stopped || !hasWx()) setWxScope(null);   // Knopf bleibt für einen neuen Versuch
   n.loading = false;
   n.note = '';
   updateRouteUi();
-  if (!ok) askChoice(hasWx() ? 'Das Wetter konnte nicht geladen werden. Es gilt weiter der gespeicherte Stand.' : 'Das Wetter konnte nicht geladen werden. Bitte später noch einmal versuchen.', [], 'OK');
+  if (stopped && hasWx()) showWx();
+  if (!ok && !stopped) askChoice(hasWx() ? 'Das Wetter konnte nicht geladen werden. Es gilt weiter der gespeicherte Stand.' : 'Das Wetter konnte nicht geladen werden. Bitte später noch einmal versuchen.', [], 'OK');
 }
 async function loadOnline(why) {
   const n = state.net;
   n.busy = true;
+  n.aborted = false;
   setStatus('Lade Online-Daten …');
   try {
     if (why === 'dem') { n.dem = false; demPromise = null; await ensureDem(true); }
@@ -8306,7 +8492,10 @@ async function loadData(net = false, force = false) {
     if (state.route) sectionSoon();
     return true;
   } catch (e) {
-    setStatus(e.message, true);
+    if (state.net.aborted) {
+      state.net.no.alt = Math.floor((Date.now() - (state.fetchedAt || 0)) / DATA_FRESH_MS);   // nicht gleich wieder nach dem Neuladen fragen
+      setStatus(hasWx() ? `Laden abgebrochen. Es gilt weiter das gespeicherte Wetter vom Lauf ${state.manifest.run}.` : 'Laden abgebrochen. Mit „Wetter laden“ startest du neu.');
+    } else setStatus(e.message, true);
     return false;
   }
 }
@@ -8887,7 +9076,9 @@ function init() {
   for (const w of new Set([window, window.top])) {
     try { w.addEventListener('appinstalled', () => { if (!localStorage.getItem('querschnitt.oaKey')) askOaKey(); }); } catch (e) { /* fremde Seite */ }
   }
+  document.getElementById('loadStop').addEventListener('click', () => { if (loadAbort) loadAbort.abort(); });
   document.getElementById('playRain').addEventListener('click', toggleRainPlay);
+  initForecastRange();
   // Zeitstrahl am Querschnitt: Schieben wählt den Zeitpunkt, Abspielen animiert Querschnitt, Karte und 3D
   document.getElementById('timeSlider').addEventListener('input', (e) => { stopTimePlay(); setStep(+e.target.value); });
   document.getElementById('timePlay').addEventListener('click', toggleTimePlay);
@@ -8919,10 +9110,12 @@ function init() {
   }).catch((e) => setStatus(e.message, true))
     .then(() => new Promise((r) => setTimeout(r, 200)))
     .then(() => loadData(forceData, forceData))
-    .then((ok) => {
+    .then(async (ok) => {
+      const fresh = forceData && !state.net.aborted;
+      if (forceData && !fresh) ok = await loadData();   // abgebrochen: das gespeicherte Wetter öffnen
       state.net.boot = false;
-      state.net.radar = state.radarOn && !forceData;   // ohne Bilder nachfragen, sonst sähe es nach „kein Regen" aus
-      if (ok && forceData) {   // Start nach „Wetter"
+      state.net.radar = state.radarOn && !fresh;   // ohne Bilder nachfragen, sonst sähe es nach „kein Regen" aus
+      if (ok && fresh) {   // Start nach „Wetter"
         if (!state.route) showTokens(tokenize(el.route.value));
         loadExtras();
         setRadar(true);
