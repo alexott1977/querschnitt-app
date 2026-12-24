@@ -384,7 +384,7 @@
     .topbtns button { min-height: 42px; font-weight: 600; }
     #dataStamp { margin: 0; font-size: 11.5px; }
     .embedded .brand { display: none; }
-    .routeline { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+    .routeline { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 15px; }
     .routeline b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .linkbtn, html.light button.linkbtn.linkbtn { flex: none; background: none; border: 0; padding: 6px 2px; font-size: 13px; color: #7db4ff; text-decoration: underline; }
     html.light button.linkbtn.linkbtn:not(.on):not(.vtab):not(.fsbtn):not(.primary):not(.legendtab):not(.helpclose):not(.safetyclose):not(.data-fresh):not(.data-stale):not(.routedone) { background: none; border: 0; color: #0b57b7; }
@@ -1094,23 +1094,28 @@ function terrainAt(lat, lon) {
   return sampleGrid(field('HSURF'), lat, lon, m.grids.coarse);
 }
 
-/* ---------- Hochauflösendes Gelände entlang der Strecke (Mapterhorn, Zoom 13 ≈ 6 m) ---------- */
-// Streifen 3 km links und rechts der Strecke, Punkte alle 25 m. Wird beim Klick auf „Daten“
-// für die aktuelle Strecke geladen und in IndexedDB gespeichert (Kacheln: tiles.mapterhorn.com).
+/* ---------- Genaues Gelände entlang der Strecke (Mapterhorn) ----------
+   Streifen 15 km links und rechts der Strecke, Felder von 25 m. Je Feld gilt der höchste Bildpunkt, sonst fehlen Grate
+   und Gipfel, die zwischen zwei Punkten liegen. Geladen wird beim Klick auf „Wetter" oder über „Gelände: …" in der
+   Kopfzeile, gespeichert in IndexedDB (Kacheln: tiles.mapterhorn.com).
+   hoch: Zoom 14, 3 m je Bildpunkt. mittel: Zoom 12, 13 m je Bildpunkt, ein Dreizehntel der Datenmenge.
+   Gemessen in fünf Alpen- und Vorlandgebieten gegen Zoom 14: Gipfel höchstens 24 m (hoch) und 37 m (mittel) zu niedrig. */
 // Quelle: Mapterhorn, Lizenzen unter mapterhorn.com/attribution
-const HIRES_ZOOM = 14, HIRES_STEP_M = 25, HIRES_HALF_M = 15000, HIRES_TILE_PX = 512;
+const TERR = { hoch: { z: 14, pool: 8, low: 25 }, mittel: { z: 12, pool: 2, low: 40 } };   // pool: Bildpunkte je Feld, low: so viel höher kann ein Gipfel sein (m)
+const terrName = (z) => (z === TERR.mittel.z ? 'mittel' : 'hoch');
+const HIRES_STEP_M = 25, HIRES_HALF_M = 15000, HIRES_TILE_PX = 512;
 // Speicherschlüssel je Kachel: mit Zoom, damit alte Kacheln anderer Stufen nicht gelesen werden
-function tileDbKey(key) { return `hires${HIRES_ZOOM}:${key}`; }
-const HIRES_TILE_MB = 0.11, HIRES_ASK_MB = 5; // gemessen auf EDMG–LIPB: im Mittel 110 KB je Kachel
+function tileDbKey(z, key) { return `hires${z}:${key}`; }
+const HIRES_TILE_MB = 0.11, HIRES_ASK_MB = 5; // gemessen auf EDMG–LIPB: im Mittel 115 KB je Kachel, in beiden Stufen gleich
 const HIRES_TILE_URL = 'https://tiles.mapterhorn.com';
-let HIRES = null; // {sig, nA, nX, data: Float32Array}, Zeile = Strecke (s), Spalte = Querversatz
+let HIRES = null; // {sig, z, nA, nX, data: Float32Array}, Zeile = Strecke (s), Spalte = Querversatz
 const hiresTileCache = new Map(); // Kachel-Schlüssel -> Höhen (Float32Array), begrenzt auf 40 Kacheln
 
-function routeSig(route) {
+function routeSig(route, z) {
   const a = route.samples[0], b = route.samples[route.samples.length - 1];
-  return [a.lat.toFixed(5), a.lon.toFixed(5), b.lat.toFixed(5), b.lon.toFixed(5), route.length.toFixed(2), `z${HIRES_ZOOM}`, `h${HIRES_HALF_M}`].join('|');
+  return [a.lat.toFixed(5), a.lon.toFixed(5), b.lat.toFixed(5), b.lon.toFixed(5), route.length.toFixed(2), `z${z}`, `h${HIRES_HALF_M}`].join('|');
 }
-function hiresValid() { return !!(HIRES && state.route && HIRES.sig === routeSig(state.route)); }
+function hiresValid() { return !!(HIRES && state.route && HIRES.sig === routeSig(state.route, HIRES.z)); }
 
 // Streifen-Zeile bei Bogenlänge s (km): Position und Querrichtung (östlich/nördlich, pro km)
 function rowFrame(s) {
@@ -1125,8 +1130,8 @@ function rowFrame(s) {
 function hiresPoint(f, dKm) {
   return { lat: f.lat + (dKm * f.pn) / 111.2, lon: f.lon + (dKm * f.pe) / (111.2 * f.cl) };
 }
-function tileXY(lat, lon) {
-  const n = 2 ** HIRES_ZOOM;
+function tileXY(lat, lon, z) {
+  const n = 2 ** z;
   const xf = (lon + 180) / 360 * n;
   const yf = (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n;
   const x = Math.floor(xf), y = Math.floor(yf);
@@ -1136,36 +1141,41 @@ function hiresDims() {
   return { nA: Math.floor(state.route.length * 1000 / HIRES_STEP_M) + 1, nX: Math.floor(2 * HIRES_HALF_M / HIRES_STEP_M) + 1 };
 }
 
-async function fetchHiresTile(key) {
-  const have = await kvGet(tileDbKey(key)).catch(() => null);
-  if (have) return true;
-  const r = await fetch(`${HIRES_TILE_URL}/${HIRES_ZOOM}/${key}.webp`);
+async function fetchHiresTile(z, key, signal) {
+  const r = await fetch(`${HIRES_TILE_URL}/${z}/${key}.webp`, { signal });
   if (!r.ok) return false; // keine Daten für diese Kachel
-  await kvSet(tileDbKey(key), await r.blob());
+  await kvSet(tileDbKey(z, key), await r.blob());
   return true;
 }
 
-// Kachel aus dem Speicher lesen und Höhen (Terrarium-Kodierung) berechnen; begrenzt zwischengespeichert
-async function decodeHiresTile(key) {
-  if (hiresTileCache.has(key)) {
-    const v = hiresTileCache.get(key);
-    hiresTileCache.delete(key);
-    hiresTileCache.set(key, v);
+// Kachel aus dem Speicher lesen: je Feld aus pool x pool Bildpunkten die größte Höhe (Terrarium-Kodierung); begrenzt zwischengespeichert
+async function decodeHiresTile(q, key) {
+  const { z, pool } = TERR[q], id = `${z}/${key}`;
+  if (hiresTileCache.has(id)) {
+    const v = hiresTileCache.get(id);
+    hiresTileCache.delete(id);
+    hiresTileCache.set(id, v);
     return v;
   }
   let v = null;
-  const blob = await kvGet(tileDbKey(key)).catch(() => null);
+  const blob = await kvGet(tileDbKey(z, key)).catch(() => null);
   if (blob) {
     const bmp = await createImageBitmap(blob);
-    const cv = new OffscreenCanvas(bmp.width, bmp.height);
+    const cv = new OffscreenCanvas(HIRES_TILE_PX, HIRES_TILE_PX);
     const cx = cv.getContext('2d');
     cx.drawImage(bmp, 0, 0);
-    const px = cx.getImageData(0, 0, bmp.width, bmp.height).data;
-    v = new Float32Array(bmp.width * bmp.height);
-    for (let p = 0, q = 0; q < v.length; p += 4, q++) v[q] = px[p] * 256 + px[p + 1] + px[p + 2] / 256 - 32768;
+    const px = cx.getImageData(0, 0, HIRES_TILE_PX, HIRES_TILE_PX).data, n = HIRES_TILE_PX / pool;
+    v = new Float32Array(n * n).fill(-32768);
+    for (let y = 0, p = 0; y < HIRES_TILE_PX; y++) {
+      const row = Math.floor(y / pool) * n;
+      for (let x = 0; x < HIRES_TILE_PX; x++, p += 4) {
+        const h = px[p] * 256 + px[p + 1] + px[p + 2] / 256 - 32768, i = row + Math.floor(x / pool);
+        if (h > v[i]) v[i] = h;
+      }
+    }
     bmp.close();
   }
-  hiresTileCache.set(key, v);
+  hiresTileCache.set(id, v);
   if (hiresTileCache.size > 40) hiresTileCache.delete(hiresTileCache.keys().next().value);
   return v;
 }
@@ -1177,70 +1187,101 @@ function hiresAt(sKm, dKm) {
   return HIRES.data[row * HIRES.nX + col];
 }
 
-async function buildHires() {
-  if (!state.route) return;
-  const sig = routeSig(state.route);
+// Kopfzeile: welche Geländequalität gerade gilt
+function showTerr() {
+  const b = document.getElementById('terrBtn');
+  if (!b) return;
+  const q = hiresValid() ? terrName(HIRES.z) : 'grob';
+  b.textContent = `Gelände: ${q}`;
+  b.title = q === 'grob' ? 'Normales Höhenmodell, Punkte alle 110 bis 280 m. Antippen für genaueres Gelände.' : `Felder von 25 m, einzelne Gipfel können bis ${TERR[q].low} m höher sein. Antippen zum Ändern.`;
+}
+let terrBusy = false;
+// ask: auf jeden Fall fragen (Antippen der Kopfzeile), sonst nur bei größeren Downloads
+async function buildHires(ask = false) {
+  if (!state.route || terrBusy) return;
+  terrBusy = true;
+  try { await buildHiresNow(ask); } finally { terrBusy = false; showTerr(); }
+}
+async function buildHiresNow(ask) {
   const { nA, nX } = hiresDims();
-  const total = state.route.length;
-  // 1. Kacheln, die der Streifen braucht
-  const keys = new Set();
+  const total = state.route.length, route = state.route;
+  // 1. Kacheln, die der Streifen braucht: feine Stufe zählen, die gröbere ergibt sich daraus
+  const fine = new Set();
   for (let i = 0; i < nA; i++) {
     const f = rowFrame(Math.min(total, (i * HIRES_STEP_M) / 1000));
     for (let k = 0; k < nX; k++) {
       const p = hiresPoint(f, ((k * HIRES_STEP_M) - HIRES_HALF_M) / 1000);
-      const t = tileXY(p.lat, p.lon);
-      keys.add(`${t.x}/${t.y}`);
+      const t = tileXY(p.lat, p.lon, TERR.hoch.z);
+      fine.add(`${t.x}/${t.y}`);
     }
   }
-  const list = [...keys];
+  const lists = { hoch: [...fine], mittel: [...new Set([...fine].map((k) => k.split('/').map((v) => v >> (TERR.hoch.z - TERR.mittel.z)).join('/')))] };
   const stored = await kvKeys().catch(() => new Set());
-  const mb = list.filter((k) => !stored.has(tileDbKey(k))).length * HIRES_TILE_MB;
+  const open = {}, mb = {};
+  for (const n in lists) { open[n] = lists[n].filter((k) => !stored.has(tileDbKey(TERR[n].z, k))); mb[n] = open[n].length * HIRES_TILE_MB; }
+  const pref = localStorage.getItem('querschnitt.gelaende');
   // Kacheln ohne Daten werden nie gespeichert; wegen weniger davon nicht bei jedem Neuladen fragen
-  if (mb >= HIRES_ASK_MB) {
-    const size = fmtInt(mb < 100 ? Math.round(mb) : Math.round(mb / 10) * 10);
-    const ok = await askChoice(`Hochauflösendes Gelände für diese Strecke laden? Das sind rund ${size} MB. Am besten im WLAN. Danach ist es gespeichert.`,
-      [{ value: 'laden', label: 'Laden', hint: `rund ${size} MB`, primary: true }], 'Nicht jetzt');
-    if (!ok) { setStatus('Hochauflösendes Gelände nicht geladen. Es gilt das normale Höhenmodell.'); return; }
+  let q = mb.hoch < HIRES_ASK_MB ? 'hoch' : pref === 'mittel' && mb.mittel < HIRES_ASK_MB ? 'mittel' : null;
+  if (ask || !q) {
+    const size = (n) => (!open[n].length ? 'schon gespeichert' : `rund ${fmtInt(mb[n] < 1 ? 1 : mb[n] < 100 ? Math.round(mb[n]) : Math.round(mb[n] / 10) * 10)} MB`);
+    const net = navigator.connection || {}, first = pref || (net.type === 'cellular' || net.saveData ? 'mittel' : 'hoch');
+    q = await askChoice(`Genaueres Gelände für diese Strecke laden, 15 km links und rechts? Jetzt gilt: ${hiresValid() ? terrName(HIRES.z) : 'grob'}. Geladenes bleibt auf dem Gerät.`, [
+      { value: 'hoch', label: 'Hoch', hint: `${size('hoch')}${open.hoch.length ? ', für WLAN' : ''}. Gipfel auf ${TERR.hoch.low} m genau`, primary: first === 'hoch' },
+      { value: 'mittel', label: 'Mittel', hint: `${size('mittel')}${open.mittel.length ? ', für unterwegs' : ''}. Gipfel auf ${TERR.mittel.low} m genau`, primary: first === 'mittel' }], 'Nicht jetzt');
+    if (!q) { if (!hiresValid()) setStatus('Genaueres Gelände nicht geladen. Es gilt das normale Höhenmodell.'); return; }
+    localStorage.setItem('querschnitt.gelaende', q);
   }
-  let next = 0, got = 0, missing = 0;
-  setStatus(`Lade hochauflösendes Gelände: ${list.length} Kacheln …`);
-  await Promise.all(Array.from({ length: 6 }, async () => {
-    while (next < list.length) {
-      const key = list[next++];
-      if (await fetchHiresTile(key)) got++; else missing++;
-      if ((got + missing) % 25 === 0) setStatus(`Lade hochauflösendes Gelände: ${got + missing} von ${list.length} Kacheln …`);
-    }
-  }));
-  // 2. Höhen je Punkt des Streifens
-  const data = new Float32Array(nA * nX).fill(NaN);
+  const { z, pool } = TERR[q], list = open[q], sig = routeSig(route, z);
+  if (list.length) {
+    const ctl = loadAbort = new AbortController(), all = list.length * HIRES_TILE_MB;
+    const show = (n) => loadBar(`Gelände laden (${q}): ${Math.floor((100 * n) / list.length)} % (${fmtNum(n * HIRES_TILE_MB, 0)} von rund ${fmtNum(Math.max(1, all), 0)} MB)`, (100 * n) / list.length);
+    let next = 0, done = 0;
+    show(0);
+    try {
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (next < list.length) {
+          await fetchHiresTile(z, list[next++], ctl.signal);
+          if (++done % 5 === 0) show(done);
+        }
+      }));
+    } catch (e) {
+      const stop = ctl.signal.aborted;
+      ctl.abort();   // die anderen Downloads nicht im Hintergrund weiterlaufen lassen
+      const rest = hiresValid() ? `Es gilt weiter: ${terrName(HIRES.z)}.` : 'Es gilt das normale Höhenmodell.';
+      setStatus(`${stop ? 'Gelände abgebrochen' : 'Gelände ließ sich nicht laden, keine Verbindung'}. Schon Geladenes bleibt gespeichert. ${rest}`, !stop);
+      return;
+    } finally { loadAbort = null; loadBar(null); }
+  }
+  if (route !== state.route) return;   // Strecke inzwischen geändert
+  setStatus('Gelände wird berechnet …');
+  // 2. Höhen je Feld des Streifens
+  const data = new Float32Array(nA * nX).fill(NaN), n = HIRES_TILE_PX / pool, used = new Set(), empty = new Set();
   for (let i = 0; i < nA; i++) {
     const f = rowFrame(Math.min(total, (i * HIRES_STEP_M) / 1000));
     const pts = [];
     const rowTiles = new Map();
     for (let k = 0; k < nX; k++) {
       const p = hiresPoint(f, ((k * HIRES_STEP_M) - HIRES_HALF_M) / 1000);
-      const t = tileXY(p.lat, p.lon);
+      const t = tileXY(p.lat, p.lon, z);
       const key = `${t.x}/${t.y}`;
       pts.push({ key, t });
-      if (!rowTiles.has(key)) rowTiles.set(key, await decodeHiresTile(key));
+      if (!rowTiles.has(key)) { const v = await decodeHiresTile(q, key); rowTiles.set(key, v); (v ? used : empty).add(key); }
     }
+    if (route !== state.route) return;
     for (let k = 0; k < nX; k++) {
       const { key, t } = pts[k];
       const v = rowTiles.get(key);
       if (!v) continue;
-      const px = clamp(Math.floor(t.fx * HIRES_TILE_PX), 0, HIRES_TILE_PX - 1);
-      const py = clamp(Math.floor(t.fy * HIRES_TILE_PX), 0, HIRES_TILE_PX - 1);
-      data[i * nX + k] = v[py * HIRES_TILE_PX + px];
+      data[i * nX + k] = v[clamp(Math.floor(t.fy * n), 0, n - 1) * n + clamp(Math.floor(t.fx * n), 0, n - 1)];
     }
   }
-  const finite = data.reduce((c, h) => c + (Number.isFinite(h) ? 1 : 0), 0);
-  if (finite === 0) throw new Error('Keine hochauflösenden Geländedaten für diese Strecke gefunden.');
-  HIRES = { sig, nA, nX, data };
-  await kvSet('hires', { sig, nA, nX, buffer: data.buffer });
+  if (!used.size) throw new Error('Für diese Strecke gibt es keine genaueren Geländedaten.');
+  HIRES = { sig, z, nA, nX, data };
+  await kvSet('hires', { sig, z, nA, nX, buffer: data.buffer });
   hiresTileCache.clear();
   state.stepCache.clear();
   if (typeof view3d !== 'undefined') view3d.routeRef = null;
-  setStatus(`Hochauflösendes Gelände geladen: ${got} Kacheln${missing ? `, ${missing} ohne Daten (dort Höhenmodell)` : ''}.`);
+  setStatus(`Gelände geladen: ${q}${empty.size ? `, ${empty.size} Kacheln ohne Daten (dort Höhenmodell)` : ''}. Einzelne Gipfel können bis ${TERR[q].low} m höher sein.`);
   drawSection();
   if (typeof update3d === 'function') update3d();
 }
@@ -1255,7 +1296,7 @@ async function purgeOldHiresTiles() {
       const c = req.result;
       if (!c) return;
       const k = String(c.key);
-      if (k.startsWith('hires') && k !== 'hires' && !k.startsWith(`hires${HIRES_ZOOM}:`)) c.delete();
+      if (k.startsWith('hires') && k !== 'hires' && !Object.values(TERR).some((q) => k.startsWith(tileDbKey(q.z, '')))) c.delete();
       c.continue();
     };
     tx.oncomplete = () => resolve();
@@ -1266,7 +1307,8 @@ async function purgeOldHiresTiles() {
 async function loadHiresCache() {
   purgeOldHiresTiles().catch((e) => console.warn('Alte Kacheln:', e.message));
   const e = await kvGet('hires').catch(() => null);
-  HIRES = e ? { sig: e.sig, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
+  HIRES = e ? { sig: e.sig, z: e.z || TERR.hoch.z, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
+  showTerr();
 }
 
 // Städte für die Beschriftung (web/places.json, GeoNames); offline aus dem Speicher
@@ -2205,8 +2247,12 @@ function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
 function renderChips() {
   el.chips.innerHTML = '';
   const rl = document.getElementById('routeLine');
-  rl.innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> <button type="button" class="linkbtn">${routeLocked() ? 'Zur Karte' : 'Route ändern'}</button>` : '';
-  if (state.route) rl.lastChild.addEventListener('click', () => setActiveView('map'));
+  rl.innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> <button type="button" class="linkbtn">${routeLocked() ? 'Zur Karte' : 'Route ändern'}</button> <button type="button" class="linkbtn" id="terrBtn"></button>` : '';
+  if (state.route) {
+    rl.children[1].addEventListener('click', () => setActiveView('map'));
+    rl.children[2].addEventListener('click', () => buildHires(true).catch((e) => setStatus(`Gelände: ${errText(e)}`, true)));
+    showTerr();
+  }
   legsSoon();
   const list = state.route ? state.route.waypoints : state.tokens.map((t) => ({ code: tokenName(t), s: 0 }));
   list.forEach((wp, k) => {
@@ -9817,9 +9863,9 @@ function init() {
       checkNet();
       if (oaKeyWanted()) askOaKey();
     })
-    // Beim Klick auf „Daten“: hochauflösendes Gelände für die aktuelle Strecke holen
+    // Beim Klick auf „Wetter“: genaues Gelände für die aktuelle Strecke holen
     .then(() => (forceData && state.manifest ? buildHires() : null))
-    .catch((e) => setStatus(`Hochauflösendes Gelände: ${e.message}`, true));
+    .catch((e) => setStatus(`Gelände: ${errText(e)}`, true));
 }
 
 try {
