@@ -16,15 +16,15 @@
     html, body { margin: 0; }
     body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
     header.top { background: var(--glass); border-bottom: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
-    details.settings { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: linear-gradient(rgba(22,34,64,.72), rgba(14,22,44,.6)); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
-    details.settings summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); padding: 10px 12px; list-style: none; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.03); }
-    details.settings summary::-webkit-details-marker { display: none; }
-    details.settings summary::before { content: "⚙"; opacity: .65; font-size: 14px; }
-    details.settings summary::after { content: "▾"; margin-left: auto; opacity: .55; transition: transform .2s; }
-    details.settings[open] summary { border-bottom: 1px solid var(--line); }
-    details.settings[open] summary::after { transform: rotate(180deg); }
-    details.settings > .row, details.settings > .chips { margin: 0; padding: 10px 12px; }
-    details.settings > .row + .chips { padding-top: 0; }
+    details.fold { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: linear-gradient(rgba(22,34,64,.72), rgba(14,22,44,.6)); overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+    details.fold > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); padding: 10px 12px; list-style: none; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.03); }
+    details.fold > summary::-webkit-details-marker { display: none; }
+    details.settings > summary::before { content: "⚙"; opacity: .65; font-size: 14px; }
+    details.fold > summary::after { content: "▾"; margin-left: auto; opacity: .55; transition: transform .2s; }
+    details.fold[open] > summary { border-bottom: 1px solid var(--line); }
+    details.fold[open] > summary::after { transform: rotate(180deg); }
+    details.fold > .row, details.fold > .chips { margin: 0; padding: 10px 12px; }
+    details.fold > .row + .chips { padding-top: 0; }
     .brand { font-weight: 800; font-size: 15px; letter-spacing: .2px; }
     .brand span { color: #7cc4ff; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -137,7 +137,7 @@
     .fcrow select { min-height: 40px; }
     #map.vector { background: transparent; }
     .view3d { margin: 10px 0 4px; }
-    .view3dcanvas { position: relative; width: 100%; height: 340px; border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
+    .view3dcanvas { position: relative; width: 100%; height: clamp(320px, 56vh, 640px); height: clamp(320px, 56svh, 640px); border-radius: 12px; overflow: hidden; background: #070d1c; border: 1px solid var(--line); }
     .view3dcanvas canvas { display: block; width: 100%; height: 100%; }
     /* Vollbild-Knopf unten rechts für Karte, Querschnitt und 3D/Synthetic Vision */
     .fsbtn { position: absolute; z-index: 1200; bottom: 8px; right: 8px; width: 36px; height: 36px; border-radius: 9px; border: 1px solid #5a74b4; background: rgba(12,20,40,0.82); color: #fff; font-size: 17px; line-height: 1; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
@@ -336,15 +336,15 @@
     .legs button { margin-top: 6px; }
     .legs .legsug { margin-top: 6px; }
       /* Hellmodus (von der LSVGZ-App gesetzt): dunkle Flächen und helle Schrift umstellen */
-    html.light button:not(.routedone):not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab):not(.vtab),
-    html.light .chipbtn, html.light input[type=text], html.light input[type=number], html.light input[type=password], html.light select,
+    html.light button:not(.on):not([aria-pressed=true]):not(.routedone):not(.primary):not(.data-fresh):not(.data-stale):not(.fsbtn):not(.safetyclose):not(.helpclose):not(.legendtab):not(.vtab),
+    html.light .chipbtn:not([aria-pressed=true]), html.light input[type=text], html.light input[type=number], html.light input[type=password], html.light select,
     html.light .row label:has(> input[type=checkbox]) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .vtab:not(.on) { background: #ffffff; color: #13213d; border-color: #b9c7e4; }
     html.light .apsug, html.light .suggest, html.light .asinfo, html.light .legend, html.light #info, html.light .helpbox { background: rgba(255,255,255,0.96); border-color: #c7d3ea; color: #13213d; }
     html.light .chartwrap > .legend h3, html.light #map > .legend h3 { background: rgba(255,255,255,0.98); color: #13213d; }
     html.light .apsug button { color: #13213d; border-bottom-color: #d5deef; background: transparent; }
     html.light .apsug button.sel, html.light .apsug button:hover { background: #e6eefb; }
-    html.light .lrow, html.light .lblock, html.light .timectl #timeInfo, html.light .timectl #fcInfo, html.light details.settings summary { color: #13213d; }
+    html.light .lrow, html.light .lblock, html.light .timectl #timeInfo, html.light .timectl #fcInfo, html.light details.fold > summary { color: #13213d; }
     html.light #chart, html.light .elev { background: #eef3fb; }
     html.light .safetybanner { background: #fff4df; color: #3d2400; border-color: #e8c88f; }
     html.light .safetybanner strong, html.light .safetybanner summary, html.light .sigitem .haz { color: #7a4300; }
@@ -353,13 +353,103 @@
     html.light .brand span { color: #0b4f9c; }
     html.light .safetyclose { color: #7a4300; }
     html.light header.top { background: linear-gradient(#ffffff, #f3f7fd); border-bottom-color: #c7d3ea; }
-    html.light details.settings { background: rgba(255,255,255,0.96); }
+    html.light details.fold { background: rgba(255,255,255,0.96); }
     html.light .chip { background: #ffffff; border-color: #b9c7e4; color: #13213d; }
     html.light .chip.start { border-left-color: #c62828; }
     html.light .chip.end { border-left-color: #ffd600; }
     html.light .hint, html.light #cloudSrc { color: #4f6287; }
     html.light #status:not(.error) { color: #1a6b2f; }
     html.light .legendtab { background: rgba(255,255,255,0.96); color: #13213d; border-color: #c7d3ea; }
+
+    /* ---------- Aufbau: Kacheln mit Überschrift; jede Ansicht zeigt nur, was sie braucht (data-v) ---------- */
+    :root { --card: rgba(18,28,54,.92); --acc: linear-gradient(#3b6fc4, #28509a); --accline: #7aa8ff; }
+    html.light { --card: #ffffff; }
+    body[data-view="map"] [data-v]:not([data-v~="map"]), body[data-view="xs"] [data-v]:not([data-v~="xs"]), body[data-view="3d"] [data-v]:not([data-v~="3d"]) { display: none; }
+    main, #viewXs, #view3dSection { display: flex; flex-direction: column; gap: 10px; }
+    main > *, main > #view3dSection, #viewXs > *, #view3dSection > * { margin: 0; min-width: 0; }
+    .card { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 10px 12px; }
+    .cap { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+    .toprow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+    .topbtns { display: flex; gap: 6px; }
+    .topbtns button { min-height: 42px; font-weight: 600; }
+    #dataStamp { margin: 0; font-size: 11.5px; }
+    .embedded .brand { display: none; }
+    .routeline { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; }
+    .routeline b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .linkbtn, html.light button.linkbtn.linkbtn { flex: none; background: none; border: 0; padding: 6px 2px; font-size: 13px; color: #7db4ff; text-decoration: underline; }
+    html.light button.linkbtn.linkbtn:not(.on):not(.vtab):not(.fsbtn):not(.primary):not(.legendtab):not(.helpclose):not(.safetyclose):not(.data-fresh):not(.data-stale):not(.routedone) { background: none; border: 0; color: #0b57b7; }
+    .routeedit #routeClear, .row > button { min-height: 42px; }
+    .viewtabs { position: sticky; top: 0; z-index: 1300; padding: 8px 10px; background: var(--bg); }
+    .vtab { min-height: 42px; font-size: 13px; }
+    #status { margin: 0; padding: 6px 12px 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #status.error, #status.auf { white-space: normal; }
+    #status:empty { display: none; }
+    #viewMap { padding-top: 6px; }
+    #drawRow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 0 10px 8px; }
+    #drawRow button { min-height: 46px; padding: 4px 2px; font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+    #drawRow small { display: block; font-size: 11px; font-weight: 400; opacity: .75; }
+    #drawRow i { font-style: normal; }
+    @media (max-width: 480px) { #drawRow i { display: none; } }
+    @media (min-width: 700px) { #drawRow { justify-content: start; grid-auto-columns: auto; } #drawRow button { padding: 6px 14px; } }
+    .maphint { margin: 8px 12px 0; }
+    #map { height: 58vh; height: 58svh; min-height: 300px; }
+    .flightbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; }
+    .flightbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+    .flightbar input { width: 74px; min-height: 40px; padding: 6px 8px; font-size: 16px; font-weight: 700; }
+    .flightbar #tas { width: 60px; }
+    .flightbar button { min-height: 40px; margin-left: auto; font-size: 13px; font-weight: 600; }
+    @media (max-width: 420px) { .flightbar { gap: 8px 10px; padding: 8px 10px; } .flightbar button { padding: 6px 8px; } }
+    body.nowx #suggest { display: none; }
+    body.noroute:not([data-view="map"]) #flightBar { display: none; }
+    .timerow { display: flex; gap: 6px; align-items: stretch; }
+    .timerow #timePlay { flex: 0 0 46px; padding: 0; font-size: 16px; }
+    .timerow .steps { flex: 1 1 0; min-width: 0; padding: 0; }
+    .steps button { min-height: 46px; }
+    .steps button.on span { color: #dbe7ff; }
+    @media (pointer: coarse) { .steps { scrollbar-width: none; } .steps::-webkit-scrollbar { display: none; } }
+    @media (max-width: 699px) { #timeCtl { display: none; } }   /* am Handy genügen die Zeit-Knöpfe */
+    .seg { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+    .seg button, html.light .seg button:not([aria-pressed=true]) { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
+    .seg button + button { border-left: 1px solid var(--line); }
+    .seg button[aria-pressed=true], .chipbtn[aria-pressed=true], .steps button.on, .vtab.on { background: var(--acc); border-color: var(--accline); color: #fff; }
+    .zoombar button { min-height: 40px; min-width: 44px; }
+    .foldbtn { width: 100%; min-height: 46px; text-align: left; font-size: 14px; font-weight: 600; padding: 10px 12px; border-radius: 12px; border-color: var(--line); background: var(--card); color: var(--text); }
+    .foldbtn::after { content: "▾"; float: right; opacity: .55; }
+    .foldbtn[aria-expanded=true]::after { content: "▴"; }
+    details.fold { background: var(--card); }
+    details.fold > summary { min-height: 46px; font-size: 14px; color: var(--text); padding: 10px 12px; }
+    details.fold > :not(summary) { padding: 10px 12px; }
+    details.fold:has(> #legs[hidden]), details.fold:has(> #info:empty), .suggest:empty { display: none; }
+    details.fold > #info { border: 0; background: none; border-radius: 0; }
+    details.hint.fold > p { margin: 0; padding: 8px 12px; }
+    details.hint.fold > p[data-for] { padding-bottom: 0; }
+    .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+    .checks label { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; line-height: 1.25; cursor: pointer; }
+    .checks label[data-v] { display: flex; }
+    body[data-view="map"] .checks label[data-v]:not([data-v~="map"]), body[data-view="xs"] .checks label[data-v]:not([data-v~="xs"]) { display: none; }
+    .checks label:has(> input:checked) { border-color: var(--accline); background: rgba(80,130,230,.14); }
+    .checks input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: #3f7ae0; }
+    .checks small { display: block; font-size: 11.5px; color: var(--muted); }
+    .flyline { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; min-height: 24px; }
+    .flyctl { margin: 0; flex-wrap: nowrap; } .flyctl button { min-height: 44px; white-space: nowrap; font-weight: 600; }
+    .flyctl input[type=range] { flex: 1 1 60px; min-width: 60px; }
+    .rainplay .timectl { margin: 0 0 8px; } .rainplay .timectl button { min-height: 44px; font-weight: 600; }
+    .fcrow { display: grid; grid-template-columns: 1fr 1fr .8fr; gap: 8px; }
+    .fcrow label { display: block; min-width: 0; font-size: 12px; color: var(--muted); } .fcrow select { width: 100%; min-height: 40px; margin-top: 2px; font-size: 13px; padding: 6px; }
+    .cloudsrc:not(:empty) { display: block; margin-top: 8px; }
+    .elev { margin-top: 8px; }
+    .legs { margin: 0; } .legs th, .legs td { padding: 4px 6px; } .legs th { white-space: normal; } .legs button { min-height: 40px; }
+    @media (min-width: 1000px) {
+      main { max-width: 1500px; }
+      #view3dSection { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+      #view3dSection > :not(.card) { grid-column: 1 / -1; }
+    }
+    /* Ladebalken: oben die Leiste, unten was gerade kommt */
+    .netprog { position: fixed; left: 0; right: 0; top: 0; z-index: 10060; height: 5px; background: rgba(63,140,255,.25); overflow: hidden; pointer-events: none; }
+    .netprog i { display: block; height: 100%; width: 0; background: #2f86ff; box-shadow: 0 0 8px #2f86ff; transition: width .25s; }
+    .netprog.indet i { transition: none; animation: netlauf 1.1s linear infinite; }
+    @keyframes netlauf { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+    .nettip { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9980; max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: #14203d; color: #fff; border: 1px solid #5a74b4; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
     </style>
 </head>
 <body>
@@ -384,6 +474,8 @@
 </div>
 <div id="staleWarn" class="stalewarn" role="alert" hidden></div>
 <div id="loadBar" class="netbar" role="group" aria-label="Download" hidden><span id="loadText"></span><progress id="loadProg" max="100" value="0" aria-label="Fortschritt"></progress><button id="loadStop" type="button">Abbrechen</button></div>
+<div id="netProg" class="netprog" role="progressbar" aria-label="Daten werden geladen" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+<div id="netTip" class="nettip" hidden></div>
 <div id="netBar" class="netbar" role="status" hidden><span id="netText"></span><button id="netYes" class="primary" type="button">Ja</button><button id="netNo" type="button">Nein</button></div>
 <div id="helpOverlay" class="helpov" hidden role="dialog" aria-modal="true" aria-label="Hilfe: Bedienung und Symbole">
   <div class="helpbox">
@@ -399,18 +491,20 @@
       <li><b>Wegpunkt verschieben:</b> auf der Karte am Griff ziehen. Die <b>Reihenfolge</b> änderst du in der Liste oben: am Griff ⠿ ziehen. Antippen öffnet ein Menü mit Früher, Später und Löschen.</li>
       <li>Jeder Wegpunkt <b>behält seinen Namen</b>, auch wenn andere gelöscht oder verschoben werden.</li>
       <li><b>Weiterer Punkt:</b> Karte oder Flugplatz antippen. Er kommt an die passende Stelle <b>zwischen Start und Ziel</b>, das Ziel bleibt dein Landeplatz. Bei einer GAFOR-Strecke wählst du in der Leiste, ob die ganze Strecke oder nur der Punkt in die Route soll. Ist das Wetter schon geladen, fragt die App vor dem Einfügen.</li>
-      <li><b>Neue Route</b> über der Karte beginnt von vorn, „Abbrechen“ holt die alte zurück. <b>Rückgängig</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
-      <li><b>SkyDemon:</b> „SkyDemon laden“ übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „SkyDemon speichern“ schreibt eine und fragt nach Name und Speicherort. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
+      <li><b>✚ Neu</b> über der Karte beginnt von vorn, „Abbruch“ holt die alte zurück. <b>↶ Zurück</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
+      <li><b>SkyDemon:</b> „📂 Laden“ über der Karte übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „💾 Speichern“ schreibt eine und fragt nach Name und Speicherort. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
       <li><b>GPX:</b> „GPX exportieren“ unter der Karte speichert die Route für Navigationsgeräte und andere Apps. Name und, wo der Browser es zulässt, Speicherort wählst du selbst.</li>
       <li><b>MSFS 2024:</b> „MSFS 2024 exportieren“ neben dem GPX-Export schreibt die Route mit der Plan-Höhe als <code>.pln</code>-Datei. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei laden.</li>
       <li><b>Wetter laden:</b> Beim Planen lädt und rechnet die App kein Wetter, dadurch reagiert sie schnell. Kurs, Strecke und Zeit (ohne Wind) stehen sofort da. Ist die Planung fertig, tippe auf der Karte auf <b>☁ Wetter laden</b>. Unten siehst du den Fortschritt in Prozent, <b>Abbrechen</b> behält das bisherige Wetter. Danach siehst du Wind, Wolken und die Einstufung der GAFOR-Strecken. Änderst du die Route, erscheint der Knopf wieder. Ist das Wetter älter als 2 Stunden, fragt die App nach.</li>
       <li>Ein Tipp auf die freie <b>Karte</b> markiert die Stelle auch im Querschnitt, sobald das Wetter geladen ist.</li>
-      <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) oben unter „Flug, Karte und Ebenen" ein-/ausschalten.</li>
+      <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) unter der Karte und unter dem Querschnitt im Klappfach „Ebenen und Karte“ ein-/ausschalten. Dort steht nur, was für die offene Ansicht gilt.</li>
+      <li><b>Ladebalken:</b> Lädt die App etwas aus dem Internet, läuft oben ein blauer Balken und unten steht, was gerade kommt.</li>
     </ul>
     <h4>Querschnitt</h4>
     <ul>
       <li><b>Zoomen:</b> zwei Finger oder Strg + Mausrad – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Das Mausrad allein und ein Finger scrollen die Seite, im Vollbild zoomt das Mausrad direkt. Doppeltippen setzt zurück.</li>
       <li><b>Gelbe Linie:</b> deine Position auf der Strecke. Am Griff ◂▸ oder an der Linie seitlich ziehen, Karte und 3D-Sicht gehen mit. Im Flugmodus folgt sie dem GPS.</li>
+      <li><b>Plan-Höhe:</b> das <b>lila Schild</b> am linken Rand (z. B. FL075) nach oben oder unten ziehen, oder oben unter „Höhe“ eintippen. Mit der Maus lässt sich auch die ganze Linie ziehen.</li>
       <li><b>Kurz antippen:</b> markiert die Stelle – als Punkt auf der Karte und (ohne laufende Synthetic Vision) auch in der 3D-Ansicht. Läuft die Synthetic Vision gerade mit GPS, bleibt deren Live-Anzeige unberührt; es erscheint nur der Punkt auf der Karte.</li>
       <li><b>1 Sekunde drücken:</b> Fenster mit dem Wetter auf deiner Flughöhe und auf der gedrückten Höhe, darunter Gefahren, Lufträume und Warnungen an dieser Stelle.</li>
       <li><b>Luftraum antippen:</b> Kurzinfo (Klasse, Unter-/Obergrenze, Frequenz).</li>
@@ -419,11 +513,13 @@
     <h4>3D-Sicht &amp; Flugmodus</h4>
     <ul>
       <li><b>GPS an</b> startet den Flugmodus: aktive Route ab deiner Position bis zum nächsten Wegpunkt, Synthetic Vision folgt dir live – auch wenn im Querschnitt zwischendurch eine Stelle angetippt wird. Lädt dabei auch „Karte/Straßen (online)" fürs Gelände nach (die Strecke sowie ein Umkreis von 30 km um die aktuelle GPS-Position, die laufend nachgeführt wird), falls noch nicht geschehen – praktisch bei einem Funkloch unterwegs oder beim Abweichen von der Strecke. Schlägt das Nachladen fehl, bleibt die zuletzt geladene Karte stehen.</li>
-      <li><b>Position verschieben:</b> im Höhenprofil unter der 3D-Sicht die <b>gelbe Linie</b> seitlich ziehen oder eine Stelle antippen. Die lila Linie nach oben oder unten ziehen ändert die Plan-Höhe.</li>
+      <li><b>Position verschieben:</b> im Höhenprofil unter der 3D-Sicht die <b>gelbe Linie</b> seitlich ziehen oder eine Stelle antippen. Das lila Schild am linken Rand nach oben oder unten ziehen ändert die Plan-Höhe.</li>
       <li><b>Vorhersage:</b> Mit dem Schieber wählst du die Zeit der 3D-Sicht. „Vorhersage abspielen“ läuft im Zeitraum, den du unter <b>von</b> und <b>bis</b> einstellst, im gewählten Tempo.</li>
+      <li><b>Blickwinkel:</b> über dem Bild zwischen Außenansicht, Synthetic Vision (Cockpit) und Übersicht wählen.</li>
+      <li><b>Horizont:</b> Beim Einschalten der Synthetic Vision gilt deine Haltung des Geräts als gerade. „Horizont 0“ stellt sie neu ein. Liegt die Höhe unter dem Gelände oder stehst du am Boden, bleibt die Kamera 30 m darüber; die Anzeigen zeigen weiter die echte Höhe.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
       <li><b>Wolken:</b> auch links und rechts der Strecke (bis 50 km, am Handy 35 km) stehen sie so, wie das Modell sie dort vorhersagt: Bedeckung, Unter- und Obergrenze.</li>
-      <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
+      <li>Wolken, Lufträume, Orte und Karte/Straßen unter „Im Bild zeigen“ ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
       <li><b>Simulation (fs2ff):</b> zeigt in der Synthetic Vision statt des echten GPS die Position aus dem Microsoft Flight Simulator (MSFS 2024). Beim Anhaken öffnet sich eine Anleitung mit allen Schritten. Nötig sind auf demselben PC <a href="https://github.com/jeffdamp-wave/fs2ff/releases" target="_blank" rel="noopener">fs2ff</a> ab Version 1.8.5 und die kleine Brücke <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python), weil Browser die Daten von fs2ff nicht direkt empfangen können. „GPS an“ und Simulation schließen sich gegenseitig aus. Mit einem laufenden MSFS noch nicht getestet.</li>
     </ul>
     <h4>Niederschlags-Symbole (3D, Schätzung)</h4>
@@ -443,25 +539,23 @@
   </div>
 </div>
 <header class="top">
-  <div class="row" style="justify-content:space-between">
+  <div class="toprow">
     <div class="brand">Test <span>3D-Flight</span>-Cross-Section</div>
-    <div class="row">
+    <div class="topbtns">
       <button id="gps" type="button">GPS an</button>
       <button id="refresh" type="button">Wetter</button>
       <button id="helpBtn" type="button" title="Hilfe: Bedienung &amp; Symbole" aria-label="Hilfe: Bedienung und Symbole">? Hilfe</button>
       <button id="safetyInfo" type="button" title="Sicherheitshinweis zeigen" aria-label="Sicherheitshinweis zeigen" hidden>ⓘ</button>
-      <span id="dataStamp" class="flyhint" style="margin:0" aria-live="polite"></span>
     </div>
   </div>
   <div class="row routeedit">
-    <input id="route" type="text" placeholder="Start und Ziel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
-    <button id="go" class="primary" type="button">Route</button>
-    <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
     <input id="wpIn" class="wide" type="text" placeholder="Flugplatz suchen (Name/ICAO) oder 47.52N,11.20E" autocomplete="off" aria-label="Flugplatz suchen oder Wegpunkt hinzufügen" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="apSuggest">
+    <button id="routeClear" type="button" title="Route leeren">✕ Leeren</button>
   </div>
   <div id="apSuggest" class="apsug routeedit" role="listbox" aria-label="Flugplatz-Vorschläge" hidden></div>
   <div class="chips routeedit" id="chips"></div>
   <p class="routeline" id="routeLine"></p>
+  <span id="dataStamp" class="flyhint" aria-live="polite"></span>
 </header>
 
 <div class="viewtabs" id="viewTabs" role="group" aria-label="Ansicht">
@@ -469,15 +563,16 @@
   <button id="vtXs" type="button" class="vtab" aria-pressed="false">📈 Cross-Section</button>
   <button id="vt3d" type="button" class="vtab" aria-pressed="false">🛩 3D-Sicht</button>
 </div>
+<div id="status" role="status" title="Antippen zeigt den ganzen Text">Starte …</div>
 
 <div id="viewMap" class="qview">
-<div class="row" id="drawRow">
-  <button id="drawBtn" type="button" title="Beginnt von vorn. Mit „Abbrechen“ kommt die alte Route zurück.">✚ Neue Route</button>
-  <button id="drawUndo" type="button" hidden>↶ Rückgängig</button>
-  <button id="routeReverse" type="button" title="Start und Ziel tauschen, z. B. für den Rückflug" hidden>⇄ Umkehren</button>
+<div id="drawRow">
+  <button id="drawBtn" type="button" title="Beginnt von vorn. Mit „Abbruch“ kommt die alte Route zurück."><i>✚ </i>Neu<small>Route</small></button>
+  <button id="drawUndo" type="button" hidden><i>↶ </i>Zurück<small>rückgängig</small></button>
+  <button id="routeReverse" type="button" title="Start und Ziel tauschen, z. B. für den Rückflug" hidden><i>⇄ </i>Umkehren<small>Hin / zurück</small></button>
   <button id="drawClear" type="button" hidden>Leeren</button>
-  <button id="sdLoad" type="button" title="Route aus einer SkyDemon-Datei (.flightplan) laden">📂 SkyDemon laden</button>
-  <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden>💾 SkyDemon speichern</button>
+  <button id="sdLoad" type="button" title="Route aus einer SkyDemon-Datei (.flightplan) laden"><i>📂 </i>Laden<small>SkyDemon</small></button>
+  <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden><i>💾 </i>Speichern<small>SkyDemon</small></button>
   <input id="sdFile" type="file" aria-label="SkyDemon-Datei wählen" hidden>
 </div>
 <div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone wxload" type="button" title="Planung fertig: Wetter für diese Route laden" hidden>☁ Wetter laden</button><button id="mapLegendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="mapLegend">Legende ‹</button><div id="mapLegend" class="legend" hidden></div><div id="pickBar" class="netbar pickbar" role="group" aria-label="Angetippten Punkt übernehmen" hidden></div></div>
@@ -490,66 +585,26 @@
 </div>
 
 <main>
-  <details class="settings" open>
-  <summary>Flug, Karte und Ebenen</summary>
-  <div class="row">
-    <label>TAS <input id="tas" type="number" min="30" max="250" step="5" value="120" inputmode="numeric"> kt</label>
-    <label>Plan <input id="alt" type="number" min="0" max="25000" step="500" value="7500" inputmode="numeric"> ft</label>
-    <label style="display:none">Modus <select id="mode">
-      <option value="Motorflug">Motorflug</option>
-    </select></label>
-    <label>Karte <select id="base">
-      <option value="topo">Topo (OpenTopoMap)</option>
-      <option value="openaip">Luftfahrt (OpenAIP)</option>
-    </select></label>
+  <!-- Flughöhe und Fahrt gelten für alle drei Ansichten und stehen immer an derselben Stelle -->
+  <div class="card flightbar" id="flightBar">
+    <label>Höhe <input id="alt" type="number" min="0" max="25000" step="500" value="7500" inputmode="numeric" aria-label="Plan-Höhe in Fuß"> ft</label>
+    <label>TAS <input id="tas" type="number" min="30" max="250" step="5" value="120" inputmode="numeric" aria-label="Wahre Eigengeschwindigkeit in Knoten"> kt</label>
+    <button id="suggest" type="button" title="Sucht eine Höhe mit wenig Wolken, gutem Wind und Abstand zum Gelände">Vorschlag</button>
   </div>
-  <div class="laygroup">
-    <span class="laygroup-h">Karten-Ebenen</span>
-    <label><input id="asOn" type="checkbox"> Lufträume</label>
-    <label title="Mit GPS, Simulation und beim Abspielen in der 3D-Sicht: Name, Klasse und Frequenz des nächsten Luftraums"><input id="asWarnOn" type="checkbox"> Luftraumwarnung 2 min vorher</label>
-    <label><input id="navOn" type="checkbox"> IFR-Navaids (VOR/NDB, braucht openAIP-Schlüssel)</label>
-    <label><input id="gaforOn" type="checkbox"> GAFOR-Routen</label>
-    <label><input id="wcOn" type="checkbox"> Webcams</label>
-  </div>
-  <div class="laygroup">
-    <span class="laygroup-h">Wetter-Ebenen</span>
-    <label><input id="wxOn" type="checkbox"> Wetter: Nebel, Regen, Schnee, Hagel, Gewitter, Sicht, Föhn</label>
-    <label><input id="radarOn" type="checkbox"> Regenradar (RainViewer + ICON-D2 bis +6 h, abspielbar)</label>
-    <label><input id="rainMapOn" type="checkbox"> Niederschlag-Vorhersage (Karte, ICON-D2)</label>
-  </div>
-  <div class="laygroup">
-    <span class="laygroup-h">Planung</span>
-    <label><input id="sunOn" type="checkbox"> Tageslicht / VFR-Tag (Sonnenauf-/untergang, Dämmerung)</label>
-  </div>
-  <span id="oaWrap" class="row" hidden>
-    <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
-    <button id="oaSave" type="button">Speichern</button>
-  </span>
-  <div class="chips" id="layers" role="group" aria-label="Ebenen"></div>
-  </details>
+  <div id="suggestOut" class="suggest" hidden></div>
   <div id="viewXs" class="qview">
 <div class="noroutemsg">Noch keine Route. Unter „Karte“ Start und Ziel antippen.</div>
 <div class="wxneed" role="status" hidden><span></span><button type="button" class="wxload primary">☁ Wetter laden</button></div>
-  <div class="zoombar" role="group" aria-label="Zoom Strecke">
-    <button id="zOut" type="button" aria-label="Herauszoomen">−</button>
-    <button id="zIn" type="button" aria-label="Hineinzoomen">+</button>
-    <button id="zAll" type="button">Ganze Strecke</button>
-    <button id="suggest" type="button">Flughöhe vorschlagen</button>
-    <span id="zInfo"></span>
-  </div>
-  <div id="suggestOut" class="suggest" hidden></div>
-  <div class="row" style="margin-top:6px">
-    <button id="wxBrief" type="button">Flugwetter: METAR / TAF / SIGMET</button>
-  </div>
-  <div id="wxOut" class="suggest wxout" hidden></div>
-  <div id="sunOut" class="suggest" hidden></div>
-  <!-- Vorhersage-Zeitlinie: oberhalb des Querschnitts -->
-  <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
-  <div class="timectl" id="timeCtl">
+  <!-- Reihenfolge: Zeit wählen, Ebene wählen, Querschnitt lesen -->
+  <div class="timerow">
     <button id="timePlay" type="button" aria-label="Vorhersage abspielen">▶</button>
+    <div class="steps" id="steps" role="group" aria-label="Zeitpunkt"></div>
+  </div>
+  <div class="timectl" id="timeCtl">
     <input id="timeSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Vorhersagezeit (Zeitstrahl)">
     <span id="timeInfo"></span>
   </div>
+  <div class="seg" id="layers" role="group" aria-label="Darstellung im Querschnitt"></div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Strg+Mausrad = Strecke · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
     <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
@@ -558,27 +613,35 @@
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
     <div id="legend" class="legend" hidden></div>
   </div>
+  <div class="zoombar" role="group" aria-label="Zoom Strecke">
+    <button id="zOut" type="button" aria-label="Herauszoomen">−</button>
+    <button id="zIn" type="button" aria-label="Hineinzoomen">+</button>
+    <button id="zAll" type="button">Ganze Strecke</button>
+    <span id="zInfo"></span>
+  </div>
+  <div id="sunOut" class="suggest" hidden></div>
+  <button id="wxBrief" class="foldbtn" type="button" aria-expanded="false">Flugwetter: METAR / TAF / SIGMET</button>
+  <div id="wxOut" class="suggest wxout" hidden></div>
   </div>
   <section class="view3d qview" id="view3dSection" aria-label="3D-Ansicht der Strecke">
 <div class="noroutemsg">Noch keine Route. Unter „Karte“ Start und Ziel antippen.</div>
 <div class="wxneed" role="status" hidden><span></span><button type="button" class="wxload primary">☁ Wetter laden</button></div>
-    <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
-    <div class="flyctl">
-      <button id="flyPlay" type="button">▶ Abspielen</button>
-      <button id="flyOver" type="button" aria-pressed="false">Übersicht</button>
-      <label class="flytog"><input id="flyCloud" type="checkbox"> Wolken</label>
-      <label class="flytog"><input id="flyAs" type="checkbox"> Lufträume</label>
-      <label class="flytog"><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
-      <label class="flytog"><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
-      <label class="flytog"><input id="flySV" type="checkbox"> Synthetic Vision</label>
-      <label class="flytog"><input id="flySim" type="checkbox" title="Position aus dem Microsoft Flight Simulator (MSFS 2024) über fs2ff. Beim Anhaken erscheint die Anleitung."> Simulation (fs2ff)</label>
-      <button id="tiltCal" type="button" title="Gerät ruhig in Flughaltung halten und tippen – setzt Quer- und Längsneigung auf Null" hidden>Horizont 0</button>
-      <label class="flytog" title="Nur zur Planung, solange weder GPS noch Simulation läuft – sonst kommt die Fahrt aus GPS/Simulator">TAS <input id="flyTas" type="number" min="30" max="250" step="5" style="width:52px"> kt</label>
-      <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke">
-      <span id="flyInfo"></span>
-      <span id="cloudSrc" class="cloudsrc"></span>
+    <div class="seg" id="camSeg" role="group" aria-label="Blickwinkel">
+      <button type="button" data-cam="chase">Außenansicht</button>
+      <button type="button" data-cam="sv">Synthetic Vision</button>
+      <button type="button" data-cam="over">Übersicht</button>
     </div>
-    <div class="rainplay">
+    <div id="view3d" class="view3dcanvas"><p class="view3dmsg">3D-Ansicht lädt …</p></div>
+    <div class="flyline"><span id="flyInfo"></span><button id="tiltCal" type="button" title="Gerät ruhig in Flughaltung halten und tippen – diese Haltung gilt dann als gerade" hidden>Horizont 0</button></div>
+    <div class="card">
+      <div class="cap">Strecke abfliegen</div>
+      <div class="flyctl"><button id="flyPlay" type="button">▶ Abspielen</button>
+        <input id="flyPos" type="range" min="0" max="1000" value="0" aria-label="Position auf der Strecke"></div>
+    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die gelbe Linie seitlich ziehen, um die Position zu ändern, das lila Schild links nach oben oder unten für die Plan-Höhe."></canvas>
+    <p class="elevinfo" id="elevInfo"></p>
+    </div>
+    <div class="card rainplay">
+      <div class="cap">Wetter im Zeitverlauf</div>
       <div class="timectl"><button id="playRain" type="button">▶ Vorhersage abspielen</button>
         <input id="fcSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Vorhersagezeit der 3D-Sicht">
         <span id="fcInfo"></span></div>
@@ -586,17 +649,65 @@
         <label>Tempo <select id="fcSpeed"><option value="2500">langsam</option><option value="1200">normal</option><option value="600">schnell</option></select></label></div>
       <span id="rainInfo" class="flyhint" style="margin:0"></span>
     </div>
-    <canvas id="elev" class="elev" role="img" aria-label="Höhenprofil: Gelände entlang der Strecke und Plan-Höhe. Die gelbe Linie seitlich ziehen, um die Position zu ändern, die lila gestrichelte Linie nach oben oder unten für die Plan-Höhe."></canvas>
-    <p class="elevinfo" id="elevInfo"></p>
+    <div class="card">
+      <div class="cap">Im Bild zeigen</div>
+      <div class="checks">
+        <label><input id="flyCloud" type="checkbox"> Wolken</label>
+        <label><input id="flyAs" type="checkbox"> Lufträume</label>
+        <label><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
+        <label><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
+        <label title="Mit GPS, Simulation und beim Abspielen: Name, Klasse und Frequenz des nächsten Luftraums"><input id="asWarnOn" type="checkbox"> Luftraumwarnung 2 min vorher</label>
+        <label title="Position aus dem Microsoft Flight Simulator (MSFS 2024) über fs2ff. Beim Anhaken erscheint die Anleitung."><input id="flySim" type="checkbox"> Simulation (fs2ff)</label>
+      </div>
+      <span id="cloudSrc" class="cloudsrc"></span>
+    </div>
   </section>
-  <div class="legs" id="legs" hidden></div>
-  <div id="status" role="status">Starte …</div>
-  <div id="info"></div>
-  <details class="hint">
+  <details class="fold settings" data-v="map xs">
+    <summary>Ebenen und Karte</summary>
+    <div class="row" data-v="map">
+      <label style="display:none">Modus <select id="mode">
+        <option value="Motorflug">Motorflug</option>
+      </select></label>
+      <label>Kartenbild <select id="base">
+        <option value="topo">Topo (OpenTopoMap)</option>
+        <option value="openaip">Luftfahrt (OpenAIP)</option>
+      </select></label>
+      <span id="oaWrap" class="row" hidden>
+        <input id="oaKey" type="password" placeholder="OpenAIP-Schlüssel" autocomplete="off" aria-label="OpenAIP-Schlüssel">
+        <button id="oaSave" type="button">Speichern</button>
+      </span>
+    </div>
+    <div class="checks">
+      <label><input id="asOn" type="checkbox"> <span>Lufträume</span></label>
+      <label><input id="navOn" type="checkbox"> <span>IFR-Navaids <small>VOR/NDB, braucht openAIP-Schlüssel</small></span></label>
+      <label data-v="map"><input id="gaforOn" type="checkbox"> <span>GAFOR-Routen</span></label>
+      <label data-v="map"><input id="wcOn" type="checkbox"> <span>Webcams</span></label>
+      <label data-v="map"><input id="radarOn" type="checkbox"> <span>Regenradar <small>RainViewer und ICON-D2 bis +6 h, abspielbar</small></span></label>
+      <label data-v="map"><input id="rainMapOn" type="checkbox"> <span>Niederschlag-Vorhersage <small>ICON-D2</small></span></label>
+      <label data-v="xs"><input id="wxOn" type="checkbox"> <span>Wetter-Symbole <small>Nebel, Regen, Schnee, Hagel, Gewitter, Sicht, Föhn</small></span></label>
+      <label data-v="xs"><input id="sunOn" type="checkbox"> <span>Tageslicht / VFR-Tag <small>Sonnenauf- und -untergang, Dämmerung</small></span></label>
+    </div>
+  </details>
+  <details class="fold" id="legsFold">
+    <summary><span id="legsSum">Strecke und Export</span></summary>
+    <div class="legs" id="legs" hidden></div>
+  </details>
+  <details class="fold" id="infoFold">
+    <summary>Flugdaten im Überblick</summary>
+    <div id="info"></div>
+  </details>
+  <details class="fold" data-v="map">
+    <summary>Route als Text eingeben</summary>
+    <div class="row">
+      <input id="route" type="text" placeholder="Start und Ziel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Route aus ICAO-Codes oder Koordinaten">
+      <button id="go" class="primary" type="button">Route</button>
+    </div>
+  </details>
+  <details class="hint fold">
     <summary>Hinweis</summary>
     <p data-for="map">Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.</p>
     <p data-for="xs">1 Sekunde auf eine Stelle im Querschnitt drücken: Gefahren (Gewitter, Vereisung, Niederschlag, Windscherung, Wolken, Sicht), Wetter auf deiner Flughöhe, Lufträume und amtliche Warnungen. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo. Die Route änderst du unter „Karte“.</p>
-    <p data-for="3d">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf das GPS-Symbol – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Mit <b>„Horizont 0"</b> kalibrierst du die Nulllage: Gerät ruhig in Flughaltung halten und tippen. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
+    <p data-for="3d">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf „GPS an“ – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Beim Einschalten gilt deine Haltung des Geräts als gerade, mit <b>„Horizont 0"</b> stellst du sie neu ein. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <p>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Bewölkung je Höhe: ICON-D2 (DWD Open Data), bei älteren Datenpaketen Live-Bewölkung über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
   </details>
 </main>
@@ -658,6 +769,82 @@ const MODE_LAYERS = {
 };
 
 const $ = (id) => document.getElementById(id);
+/* ---------- Ladebalken: zeigt jeden Abruf aus dem Internet ----------
+   Schmale Leiste am oberen Rand, unten Name und Prozent (fertige von angefangenen Abrufen). Was in 0,3 s
+   fertig ist, bleibt unsichtbar. Das Wetterpaket hat dazu seine eigene Leiste mit „Abbrechen“. */
+const NET_NAMES = [
+  [/opentopomap|openstreetmap|cartocdn|basemaps/, 'Karte'], [/rainviewer/, 'Regenradar'], [/mapterhorn/, 'Gelände'],
+  [/airspace/, 'Lufträume'], [/navaids/, 'Funkfeuer'], [/openaip/, 'Luftfahrtkarte'], [/dem\//, 'Geländehöhen'],
+  [/freq\.json/, 'Funkfrequenzen'], [/gafor/, 'GAFOR-Routen'], [/airports\.json/, 'Flugplätze'], [/places\.json/, 'Orte'],
+  [/manifest\.json/, 'Wetterstand'], [/sigmet/, 'SIGMET'], [/brightsky/, 'Wetterwarnungen'], [/open-meteo/, 'Wolken'],
+  [/three/, '3D-Ansicht'], [/maplibre/, 'Kartenmodul'],
+];
+const netLoad = { act: new Map(), id: 0, done: 0, total: 0, pct: 0, on: false, showT: 0, hideT: 0, raf: 0 };
+function netBegin(url) {
+  const n = netLoad, id = ++n.id, hit = NET_NAMES.find(([re]) => re.test(url));
+  if (!n.act.size && !n.on) { n.done = 0; n.total = 0; n.pct = 0; }
+  n.total++;
+  const end = () => {
+    const a = n.act.get(id);
+    if (!a) return;
+    clearTimeout(a.t);
+    n.act.delete(id);
+    n.done++;
+    netSoon();
+  };
+  n.act.set(id, { name: hit ? hit[1] : 'Daten', t: setTimeout(end, 60e3) });   // Notbremse: hängt ein Abruf, verschwindet die Leiste trotzdem
+  netSoon();
+  return end;
+}
+function netSoon() { if (!netLoad.raf) netLoad.raf = setTimeout(() => { netLoad.raf = 0; netPaint(); }, 40); }
+function netPaint() {
+  const n = netLoad, bar = document.getElementById('netProg'), tip = document.getElementById('netTip');
+  if (!n.act.size) {
+    clearTimeout(n.showT); n.showT = 0;
+    if (!n.on || n.hideT) return;
+    bar.classList.remove('indet');
+    bar.firstChild.style.width = '100%';
+    tip.hidden = true;
+    n.hideT = setTimeout(() => { n.hideT = 0; if (n.act.size) { netPaint(); return; } n.on = false; bar.hidden = true; }, 350);
+    return;
+  }
+  if (!n.on) { if (!n.showT) n.showT = setTimeout(() => { n.showT = 0; n.on = true; n.pct = 0; netPaint(); }, 300); return; }
+  const one = n.total < 2;
+  n.pct = Math.max(n.pct, Math.min(97, Math.round((100 * n.done) / n.total)));   // kommen Abrufe dazu, läuft die Leiste nicht rückwärts
+  bar.hidden = false;
+  bar.classList.toggle('indet', one);
+  bar.firstChild.style.width = one ? '35%' : `${Math.max(4, n.pct)}%`;
+  bar.setAttribute('aria-valuenow', String(n.pct));
+  tip.hidden = !document.getElementById('loadBar').hidden;   // die Leiste des Wetterpakets sagt schon, was lädt
+  const names = [...new Set([...n.act.values()].map((a) => a.name))];
+  tip.textContent = `Lädt: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ' …' : ''}${one ? ' …' : ` ${n.pct} %`}`;
+}
+const fetch0 = window.fetch.bind(window);   // ohne Ladebalken: für das Wetterpaket mit eigener Leiste
+window.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+  if (/^(data|blob):/.test(url)) return fetch0(input, init);
+  const end = netBegin(url);
+  try {
+    const r = await fetch0(input, init);
+    if (!r.ok || !r.body) { end(); return r; }
+    // Fertig ist der Abruf erst, wenn auch der Inhalt da ist
+    let read = false;
+    for (const m of ['json', 'text', 'blob', 'arrayBuffer']) {
+      const f = r[m].bind(r);
+      r[m] = async () => { read = true; try { return await f(); } finally { end(); } };
+    }
+    setTimeout(() => { if (!read) end(); }, 1500);
+    return r;
+  } catch (e) { end(); throw e; }
+};
+if (window.L) {
+  L.GridLayer.addInitHook(function () {
+    const run = new WeakMap(), end = (e) => { const f = run.get(e.tile); if (f) { run.delete(e.tile); f(); } };
+    this.on('tileloadstart', (e) => run.set(e.tile, netBegin(this._url || 'karte openstreetmap')));
+    this.on('tileload tileerror tileabort tileunload', end);
+  });
+}
+
 const el = {
   route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), chips: $('chips'),
   tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
@@ -676,7 +863,7 @@ const state = {
   sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
   net: { on: false, scope: localStorage.getItem('querschnitt.wxScope'), boot: true, note: '', loading: false, reached: false, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
   gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
-  tilt: { roll: 0, pitch: 0, rawRoll: 0, rawPitch: 0, refRoll: 0, refPitch: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
+  tilt: { roll: 0, pitch: 0, q: null, mount: null, zeroAt: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
   drawMode: false,   // Route auf der Karte zeichnen (Klick hängt Wegpunkt an)
   drawHist: [],   // frühere Stände der Route, für „Rückgängig"
   drawPrev: null,   // Route vor dem Zeichnen: kommt zurück, wenn keine neue zustande kommt
@@ -724,6 +911,7 @@ function slerp(a, b, f) {
 function setStatus(text, isError = false) {
   el.status.textContent = text;
   el.status.classList.toggle('error', isError);
+  el.status.classList.remove('auf');
 }
 
 window.addEventListener('error', (e) => {
@@ -1095,13 +1283,14 @@ function loadBar(text, pct) {
   document.getElementById('loadBar').hidden = text == null;
   if (text == null) return;
   document.getElementById('netBar').hidden = true;
+  document.getElementById('netTip').hidden = true;
   document.getElementById('loadText').textContent = text;
   const p = document.getElementById('loadProg');
   if (pct == null) p.removeAttribute('value'); else p.value = pct;
 }
 // Datei stückweise laden, damit die Leiste den Fortschritt zeigen kann
 async function fetchParts(url, onPct, signal) {
-  const r = await fetch(url, { cache: 'no-cache', signal });
+  const r = await fetch0(url, { cache: 'no-cache', signal });
   if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.');
   if (!r.body) return [await r.arrayBuffer()];
   const total = Number(r.headers.get('content-length')) || PACK_MB * 1e6;
@@ -1502,7 +1691,7 @@ function updateRouteUi() {
     d.lastChild.hidden = net.boot && !hasWx();
   }
   wxNote(net.note);
-  document.getElementById('drawBtn').textContent = state.drawMode ? '✕ Abbrechen' : '✚ Neue Route';
+  document.getElementById('drawBtn').innerHTML = state.drawMode ? '<i>✕ </i>Abbruch<small>alte Route</small>' : '<i>✚ </i>Neu<small>Route</small>';
   document.getElementById('mapHint').textContent = n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
     : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
       : `Karte, Flugplatz oder GAFOR-Strecke antippen: kommt zwischen Start und Ziel. Wegpunkt ziehen: verschieben, antippen: Menü.${plan ? ' Planung fertig? Dann „Wetter laden“.' : ''}`;
@@ -1664,6 +1853,7 @@ function renderLegs() {
     sumNM += nm; sumMin += min;
     rows.push(`<tr><td>${escHtml(a.code)} → ${escHtml(b.code)}</td><td>${fmtInt(bearingDeg(a.lat, a.lon, b.lat, b.lon))}°</td><td>${fmtNum(nm, 1)}</td><td>${fmtInt(min)}</td><td>${fmtNum(sumNM, 1)}</td><td>${fmtInt(sumMin)}</td></tr>`);
   }
+  document.getElementById('legsSum').textContent = `Strecke und Export · ${fmtInt(sumNM)} NM · ${hm(sumMin / 60)}`;
   box.innerHTML = `<table><thead><tr><th>Abschnitt</th><th>Kurs</th><th>NM</th><th>min</th><th>Summe NM</th><th>Summe min</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
     + `<div class="legnote">${eta ? 'Zeit mit Wind aus dem Modell (Plan-Höhe)' : `Zeit ohne Wind, mit ${tas} kt TAS`} · Kurs rechtweisend${eta ? ` · Ø Wind längs Strecke ${meanComp(eta.comp) >= 0 ? '+' : ''}${fmtNum(meanComp(eta.comp), 0)} kt (+ = Rückenwind)` : ''} · gestrichelt: Steig-/Sinkflug 500 ft/min</div>`
     + (() => {
@@ -1937,7 +2127,9 @@ function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
 }
 function renderChips() {
   el.chips.innerHTML = '';
-  document.getElementById('routeLine').innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> · Route ändern: unter „Karte“` : '';
+  const rl = document.getElementById('routeLine');
+  rl.innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> <button type="button" class="linkbtn">Route ändern</button>` : '';
+  if (state.route) rl.lastChild.addEventListener('click', () => setActiveView('map'));
   legsSoon();
   const list = state.route ? state.route.waypoints : state.tokens.map((t) => ({ code: tokenName(t), s: 0 }));
   list.forEach((wp, k) => {
@@ -2019,7 +2211,7 @@ function deleteWaypoint(k) {
   const { seg, at } = splitGafor(t);
   t.splice(k, 1);
   editRoute(t, seg.filter((_, i) => at + i !== k));
-  setStatus(`${name} gelöscht. „Rückgängig“ holt den Punkt zurück.`);
+  setStatus(`${name} gelöscht. „↶ Zurück“ holt den Punkt zurück.`);
 }
 async function waypointMenu(k) {
   const t = state.tokens, n = t.length, name = tokenName(t[k]);
@@ -3863,7 +4055,6 @@ function updateZoomInfo() {
 // lässt sich nicht ziehen, sonst schon. Finger brauchen mehr Spielraum als die Maus.
 const POS_GRIP_Y = 14;   // Mitte des Griffs unter der Oberkante des Diagramms (px)
 const posFree = () => !(view3d.flight && view3d.sv);
-const grabTol = (e) => (e.pointerType === 'mouse' ? 10 : 20);
 function drawPosLine(ctx, x, y0, y1) {
   ctx.save();
   ctx.beginPath();
@@ -3891,11 +4082,46 @@ function drawPosLine(ctx, x, y0, y1) {
   }
   ctx.restore();
 }
-// Was fasst der Zeiger an? 'pos' (gelbe Linie), 'plan' (Plan-Höhe) oder 'wahl' am Kreuzungspunkt: dort entscheidet die Richtung
-function grabAt(e, canvas, x, top, planY) {
+// Griff der Plan-Höhe am linken Rand: lila Schild mit der Höhe. Nur dort hält der Finger die Seite fest.
+function drawPlanGrip(ctx, y, padL, h) {
+  const w = padL - 3, top = clamp(y, 12, h - 12);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(4, top - 11);
+  ctx.lineTo(w - 6, top - 11);
+  ctx.lineTo(w + 3, top);
+  ctx.lineTo(w - 6, top + 11);
+  ctx.lineTo(4, top + 11);
+  ctx.closePath();
+  ctx.fillStyle = '#c026d3';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  for (const d of [-1, 1]) { ctx.moveTo(w / 2 - 6, top + d * 14); ctx.lineTo(w / 2 + 6, top + d * 14); ctx.lineTo(w / 2, top + d * 20); ctx.closePath(); }
+  ctx.fillStyle = '#c026d3';
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(flLabel(Number(el.alt.value) || 0), w / 2, top + 0.5, w - 6);
+  ctx.restore();
+}
+// Was fasst der Zeiger an? 'pos' (gelbe Linie), 'plan' (Plan-Höhe) oder 'wahl' am Kreuzungspunkt: dort entscheidet die Richtung.
+// Die Maus greift die Linien überall. Der Finger hält die Seite nur an den Griffen fest, sonst scrollt er sie weiter;
+// 'linie' = Finger auf der gelben Linie: seitlich ziehen verschiebt die Position, senkrecht scrollt.
+function grabAt(e, canvas, x, L, planY) {
   const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-  const pos = posFree() && x != null && Math.abs(px - x) <= grabTol(e), plan = planY != null && Math.abs(py - planY) <= 14;
-  if (pos && plan && Math.abs(py - top - POS_GRIP_Y) > 16) return 'wahl';
+  const mouse = e.pointerType === 'mouse', atTop = Math.abs(py - L.padT - POS_GRIP_Y), dx = x == null || !posFree() ? Infinity : Math.abs(px - x);
+  if (!mouse) {
+    const dp = planY == null || px > L.padL + 8 ? Infinity : Math.abs(py - planY);
+    if (dx <= 24 && atTop <= 26 && atTop <= dp) return 'pos';
+    return dp <= 24 ? 'plan' : dx <= 20 ? 'linie' : null;
+  }
+  const pos = dx <= 10, plan = planY != null && Math.abs(py - planY) <= 14;
+  if (pos && plan && atTop > 16) return 'wahl';
   return pos ? 'pos' : plan ? 'plan' : null;
 }
 const grabCursor = (g) => (g === 'pos' ? 'ew-resize' : g === 'plan' ? 'ns-resize' : g ? 'move' : '');
@@ -3907,7 +4133,7 @@ function initElevDrag() {
   const c = document.getElementById('elev');
   if (!c) return;
   let mode = null, start = null;
-  const grab = (e) => (state.route && state.elevLayout ? grabAt(e, c, state.elevFlyX, state.elevLayout.padT, state.elevPlanY) : null);
+  const grab = (e) => (state.route && state.elevLayout ? grabAt(e, c, state.elevFlyX, state.elevLayout, state.elevPlanY) : null);
   const setPos = (e) => {
     const L = state.elevLayout;
     if (L) setPosS(((e.clientX - c.getBoundingClientRect().left - L.padL) / L.W) * state.route.length);
@@ -3926,11 +4152,13 @@ function initElevDrag() {
   // Ob ein Touch scrollt, entscheidet der Browser schon beim Aufsetzen: touch-action erst im pointerdown
   // zu setzen kommt zu spät. Abseits der Linien bleibt die Seite senkrecht scrollbar.
   c.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 1 && grab(e.touches[0])) e.preventDefault();
+    const g = e.touches.length === 1 ? grab(e.touches[0]) : null;
+    if (g && g !== 'linie') e.preventDefault();
   }, { passive: false });
   c.addEventListener('pointerdown', (e) => {
     if (!state.route) return;
     mode = grab(e) || (posFree() ? 'frei' : null);
+    if (mode === 'linie') mode = 'frei';
     start = { x: e.clientX, y: e.clientY };
     if (mode) c.setPointerCapture(e.pointerId);
   });
@@ -3959,7 +4187,7 @@ function initZoom() {
   const ptrs = new Map();
   let drag = null, pinch = null, planDrag = false, planRaf = 0, posDrag = false, cross = null;
   let lpTimer = 0, lpStart = null, longPressed = false;   // 1-Sekunden-Druck für das Info-Popup
-  const grab = (e) => (state.layout ? grabAt(e, c, state.flyX, state.layout.padT, state.planY) : null);
+  const grab = (e) => (state.layout ? grabAt(e, c, state.flyX, state.layout, state.planY) : null);
   const setPosFromX = (clientX) => {
     const v = viewNow();
     setPosS(v.a + fracOf(clientX) * (v.b - v.a));
@@ -3983,7 +4211,8 @@ function initZoom() {
   // Finger: senkrecht scrollt die Seite, waagerecht verschiebt den Ausschnitt. Zwei Finger und die Griffe (Flughöhe,
   // Position) behält der Querschnitt; das muss schon beim Aufsetzen feststehen.
   c.addEventListener('touchstart', (e) => {
-    if (state.route && (e.touches.length > 1 || grab(e.touches[0]))) e.preventDefault();
+    const g = state.route && e.touches.length === 1 ? grab(e.touches[0]) : null;
+    if (state.route && (e.touches.length > 1 || (g && g !== 'linie'))) e.preventDefault();
   }, { passive: false });
   c.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
   c.addEventListener('wheel', (e) => {
@@ -4003,7 +4232,7 @@ function initZoom() {
     const g = ptrs.size === 1 ? grab(e) : null;
     planDrag = g === 'plan';
     posDrag = g === 'pos';
-    cross = g === 'wahl' ? { x: e.clientX, y: e.clientY } : null;
+    cross = g === 'wahl' || g === 'linie' ? { x: e.clientX, y: e.clientY, line: g === 'linie' } : null;
     if (g) {
       drag = null;
       pinch = null;
@@ -4030,7 +4259,7 @@ function initZoom() {
     if (cross && ptrs.size === 1) {   // Kreuzung der gelben und der lila Linie: seitlich Position, senkrecht Höhe
       const dx = Math.abs(p.x - cross.x), dy = Math.abs(p.y - cross.y);
       if (Math.max(dx, dy) < 5) return;
-      if (dx >= dy) posDrag = true; else planDrag = true;
+      if (dx >= dy) posDrag = true; else if (!cross.line) planDrag = true;
       cross = null;
     }
     if (planDrag && ptrs.size === 1) { setPlanFromY(e.clientY); return; }
@@ -4129,9 +4358,41 @@ const V3_VEX = 1;
 
 function load3d() {
   if (!view3d.loading) {
-    view3d.loading = import('./vendor/three/three.module.min.js').then((T) => { view3d.THREE = T; return T; });
+    const end = netBegin('three');
+    view3d.loading = import('./vendor/three/three.module.min.js').then((T) => { view3d.THREE = T; return T; }).finally(end);
+    view3d.loading.catch(() => { view3d.loading = null; });   // beim nächsten Mal neu versuchen
   }
   return view3d.loading;
+}
+
+// Himmel und Boden rundum: oben blau, unter dem Horizont immer Erdfarbe, auch dort, wo kein Gelände geladen ist.
+// Die Kugel wandert mit der Kamera und liegt hinter allem.
+function skyDome(T) {
+  const stops = [[-90, 0x6f7d58], [-12, 0x86986c], [-0.01, 0xa6b795], [0.01, 0xdcebf7], [6, 0xb4d3ee], [20, 0x86b6e2], [50, 0x4f8ccb], [90, 0x2f6cb0]];
+  const colAt = (deg) => {
+    let i = 1;
+    while (i < stops.length - 1 && deg > stops[i][0]) i++;
+    const [a, ca] = stops[i - 1], [b, cb] = stops[i];
+    return new T.Color(ca).lerp(new T.Color(cb), clamp((deg - a) / (b - a), 0, 1));
+  };
+  const rings = [90, 70, 50, 35, 20, 12, 6, 3, 0.01, -0.01, -3, -6, -12, -30, -60, -90], SEG = 24, pos = [], col = [], idx = [];
+  rings.forEach((deg, k) => {
+    const y = Math.sin(toRad(deg)), rr = Math.cos(toRad(deg)), c = colAt(deg);
+    for (let q = 0; q <= SEG; q++) {
+      const w = (q / SEG) * Math.PI * 2;
+      pos.push(rr * Math.cos(w) * 1000, y * 1000, rr * Math.sin(w) * 1000);
+      col.push(c.r, c.g, c.b);
+      if (k && q) { const i = k * (SEG + 1) + q, u = i - SEG - 1; idx.push(u - 1, u, i, u - 1, i, i - 1); }
+    }
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, fog: false, depthTest: false, depthWrite: false }));
+  m.renderOrder = -1000;
+  m.frustumCulled = false;
+  return m;
 }
 
 function init3d(T) {
@@ -4143,6 +4404,8 @@ function init3d(T) {
   host.appendChild(renderer.domElement);
   const scene = new T.Scene();
   scene.background = new T.Color(0x9fc3e6);
+  const sky = skyDome(T);
+  scene.add(sky);
   // Dunst in der Ferne wie in Luftbildern (Fernsicht bleibt blass)
   scene.fog = new T.Fog(0x9fc3e6, 15, 140);
   scene.add(new T.AmbientLight(0xffffff, 0.6));
@@ -4158,8 +4421,17 @@ function init3d(T) {
   hud.className = 'v3hud';
   host.appendChild(hud);
   if (view3d.fsBtn) host.appendChild(view3d.fsBtn);   // Vollbild-Knopf nach dem Leeren wieder einhängen
-  Object.assign(view3d, { renderer, scene, camera, host, labelBox, hud, labels: [], asLabels: [] });
+  Object.assign(view3d, { renderer, scene, camera, host, labelBox, hud, sky, labels: [], asLabels: [] });
   new ResizeObserver(() => resize3d()).observe(host);
+  // Aus dem Bild gescrollt: nicht zeichnen, das hält das Scrollen flüssig
+  if (window.IntersectionObserver) {
+    new IntersectionObserver((list) => {
+      const on = list[list.length - 1].isIntersecting;
+      if (on === view3d.inView) return;
+      view3d.inView = on;
+      if (on) render3d();
+    }, { rootMargin: '60px' }).observe(host);
+  }
   resize3d();
 }
 
@@ -4174,7 +4446,8 @@ function resize3d() {
 }
 
 function render3d() {
-  if (!view3d.renderer) return;
+  if (!view3d.renderer || view3d.inView === false) return;
+  view3d.sky.position.copy(view3d.camera.position);
   sortClouds();
   view3d.renderer.render(view3d.scene, view3d.camera);
   placeLabels3d();
@@ -4296,12 +4569,16 @@ function placeLabels3d() {
   const T = v.THREE, w = v.host.clientWidth, h = v.host.clientHeight;
   const q = new T.Vector3();
   const placed = []; // belegte Rechtecke: überlappende Namen werden ausgeblendet (Reihenfolge = Priorität)
+  const sv = v.labelBox.classList.contains('svmode'), pl = v.labelBox.classList.contains('svplaces');
   for (const L of [...v.labels, ...(v.asLabels || [])]) {
+    const k = L.el.classList;
+    if (sv && !k.contains('as') && !(pl && (k.contains('city') || k.contains('ap')))) continue;   // per CSS ausgeblendet
     q.set(L.x, L.g * V3_VEX + 0.01, L.z).project(v.camera);
     const ok = q.z < 1 && Math.abs(q.x) <= 1.05 && Math.abs(q.y) <= 1.05;
     if (!ok) { L.el.style.display = 'none'; continue; }
     const px = (q.x + 1) / 2 * w, py = (1 - q.y) / 2 * h;
-    const bw = L.el.offsetWidth / 2 + 1, bh = L.el.offsetHeight;
+    if (!L.w) { L.el.style.display = ''; L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }   // einmal messen genügt
+    const bw = L.w / 2 + 1, bh = L.h;
     const r = { x0: px - bw, x1: px + bw, y0: py - bh, y1: py };
     if (placed.some((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0)) { L.el.style.display = 'none'; continue; }
     placed.push(r);
@@ -4431,6 +4708,7 @@ function buildTerrain(T) {
   for (let k = 0; k < 30; k++) offs.push(5.5 + k * 0.5);
   const NX = offs.length;
   const nA = Math.ceil(total / DS) + 1;
+  const rows = new Float32Array(nA * 4);   // je Reihe: Mitte und Richtung der Strecke, siehe meshTopAt()
   const col = new Float32Array(nA * NX * 3);
   const pos = new Float32Array(nA * NX * 3);
   const hgt = new Float32Array(nA * NX);
@@ -4442,6 +4720,7 @@ function buildTerrain(T) {
     const tl = Math.hypot(tx, tz) || 1;
     tx /= tl; tz /= tl;
     const px = -tz, pz = tx; // quer zur Strecke
+    rows.set([c.x, c.z, tx, tz], a * 4);
     for (let q = 0; q < NX; q++) {
       const d = offs[q];
       const x = c.x + px * d, z = c.z + pz * d;
@@ -4494,6 +4773,8 @@ function buildTerrain(T) {
   if (v.terrainTex) { try { v.terrainTex.dispose(); } catch (e) {} v.terrainTex = null; }
   v.terrainTexKey = null;
   if (v.terrainTexOn) applyTerrainTexture();
+  v.grid = { rows, offs, NX, nA, pos };
+  v.groundMax = null;
   // Ausdehnung für die Übersicht
   let xmin = Infinity, xmax = -Infinity, zmin = Infinity, zmax = -Infinity;
   for (const p of v.xz) { xmin = Math.min(xmin, p.x); xmax = Math.max(xmax, p.x); zmin = Math.min(zmin, p.z); zmax = Math.max(zmax, p.z); }
@@ -4522,6 +4803,38 @@ function buildTerrain(T) {
   };
 }
 
+// Höhe des gezeichneten Geländes an einer Stelle (Szenen-Einheit); -Infinity, wo keins ist.
+// Das Netz besteht aus Reihen quer zur Strecke: gesucht sind die Nachbarreihen, zwischen denen der Punkt liegt.
+function meshTopAt(x, z) {
+  const g = view3d.grid;
+  if (!g) return -Infinity;
+  const { rows, offs, NX, nA, pos } = g;
+  let top = -Infinity, s0 = NaN, h0 = NaN;
+  for (let a = 0; a < nA; a++) {
+    const i = a * 4, dx = x - rows[i], dz = z - rows[i + 1], tx = rows[i + 2], tz = rows[i + 3];
+    const s = dx * tx + dz * tz, d = -dx * tz + dz * tx;
+    let h = NaN;
+    if (Math.abs(s) < 3 && d >= offs[0] && d <= offs[NX - 1]) {
+      let q = 0;
+      while (q < NX - 2 && offs[q + 1] < d) q++;
+      const f = (d - offs[q]) / (offs[q + 1] - offs[q]), k = (a * NX + q) * 3 + 1;
+      h = pos[k] + (pos[k + 3] - pos[k]) * f;
+      if (Number.isFinite(h0) && s * s0 <= 0) top = Math.max(top, h, h0);   // die höhere der beiden Reihen: sicher darüber
+    }
+    s0 = s; h0 = h;
+  }
+  return top;
+}
+// Höchste Stelle direkt um die Kamera. Darunter dürfte sie nie sein: man sähe das Gelände von unten, also den Boden im Himmel.
+function camFloor(x, z) {
+  const c = view3d.floor;
+  if (c && c.grid === view3d.grid && Math.abs(c.x - x) + Math.abs(c.z - z) < 0.01) return c.y;
+  let y = meshTopAt(x, z);
+  for (let k = 0; k < 8; k++) y = Math.max(y, meshTopAt(x + 0.05 * Math.cos(k * Math.PI / 4), z + 0.05 * Math.sin(k * Math.PI / 4)));
+  view3d.floor = { grid: view3d.grid, x, z, y };
+  return y;
+}
+
 function disposeGroup(group) {
   if (!group) return;
   group.traverse((o) => {
@@ -4542,7 +4855,8 @@ function latToTileY(lat, z) { const r = lat * Math.PI / 180; return (1 - Math.lo
 function loadTile(url) {
   return new Promise((res) => {
     const img = new Image(); img.crossOrigin = 'anonymous';
-    img.onload = () => res(img); img.onerror = () => res(null); img.src = url;
+    const end = netBegin(url);
+    img.onload = () => { end(); res(img); }; img.onerror = () => { end(); res(null); }; img.src = url;
   });
 }
 
@@ -4676,6 +4990,10 @@ function buildTrack(T, planKm) {
   const curve = new T.CatmullRomCurve3(pts);
   const tube = new T.Mesh(new T.TubeGeometry(curve, Math.min(1200, pts.length * 4), 0.03, 6, false), new T.MeshBasicMaterial({ color: 0xe040fb, transparent: true, opacity: 0.6, depthWrite: false }));
   v.trackGroup.add(tube);
+  // In der Übersicht wäre der Flugweg nur ein Haar: dort eine breite Linie, die auch vor Bergen sichtbar bleibt
+  v.trackWide = new T.Mesh(new T.TubeGeometry(curve, Math.min(600, pts.length), Math.max(0.15, v.extent.size * 0.004), 6, false), new T.MeshBasicMaterial({ color: 0xe040fb, depthTest: false }));
+  v.trackWide.renderOrder = 5;
+  v.trackGroup.add(v.trackWide);
   const pillarMat = new T.MeshBasicMaterial({ color: 0xffeb3b, transparent: true, opacity: 0.75 });
   for (const wp of state.route.waypoints) {
     const xz = toXY(wp.lat, wp.lon);
@@ -4702,6 +5020,15 @@ function update3d(opts = {}) {
   const v = view3d;
   if (!v.THREE || !v.renderer || !state.route || !hasWx()) return;
   const T = v.THREE;
+  // Andere Ansicht offen: nur Position und Querschnitt nachführen, nichts Unsichtbares zeichnen
+  if (!show3d()) {
+    const s = state.pos && state.gpsInfo && !v.posOverride ? state.gpsInfo.s : clamp(v.s, 0, state.route.length);
+    state.fly3dS = s;
+    state.flyS = s;
+    drawPosition();
+    if (!opts.light) scheduleSection();
+    return;
+  }
   if (v.routeRef !== state.route) {
     v.routeRef = state.route;
     v.sS = state.route.samples.map((p) => p.s);
@@ -4716,7 +5043,8 @@ function update3d(opts = {}) {
     v.markKey = '';
   }
   const planFt = Number(el.alt.value);
-  const groundMax = Math.max(...state.route.samples.map((p) => v.groundAt(p.lat, p.lon)));
+  if (v.groundMax == null) v.groundMax = Math.max(...state.route.samples.map((p) => v.groundAt(p.lat, p.lon)));
+  const groundMax = v.groundMax;
   const planKm = Number.isFinite(planFt) && planFt >= 0 ? planFt / FT_PER_M / 1000 : groundMax + 0.5;
   if (v.trackKey !== String(planKm)) buildTrack(T, planKm);
   if (v.ovKey !== overlayKey()) rebuildOverlays(T);
@@ -4739,12 +5067,13 @@ function update3d(opts = {}) {
   v.marker.scale.setScalar(v.over ? 3 : 1.8);
   // Position: gelbe Vertikale im Querschnitt und Punkt auf der Karte
   state.flyS = s;
-  drawPosition();
+  if (!opts.att) drawPosition();
   // Beim Abspielen (light) nicht jeden Frame den teuren 2D-Querschnitt neu zeichnen – sonst ruckelt
   // es und der Stopp-Klick kommt kaum durch. Der Querschnitt wird dann nur gedrosselt aktualisiert.
   if (!opts.light) scheduleSection();
   const svOn = !!v.sv && !v.over;
   v.marker.visible = !svOn;
+  v.trackWide.visible = v.over;
   // In der Synthetic Vision bleiben die Luftraum-Labels sichtbar (Orte/Wolken werden per CSS ausgeblendet);
   // mit „Orte & Plätze" werden Städte und Flugplätze auch in der SV gezeigt
   if (v.labelBox) {
@@ -4763,13 +5092,17 @@ function update3d(opts = {}) {
     // Gier-Winkel: mit Gerätekompass folgt der Blick dem Kompasskurs (x=Ost, z=Süd; Nord=−z),
     // sonst der Streckentangente. Das Gelände liegt im Korridor ±15 km um die Strecke.
     let lx = tx, lz = tz;
-    if (state.tilt && state.tilt.active && Number.isFinite(state.tilt.heading)) {
-      const hr = state.tilt.heading * Math.PI / 180;
+    const hd = svHeading(useGps);
+    if (hd) {
+      const hr = hd.deg * Math.PI / 180;
       lx = Math.sin(hr); lz = -Math.cos(hr);
     }
+    // Kamera immer mindestens 30 m über dem Gelände, auch am Boden oder wenn die Plan-Höhe unter einem Berg liegt.
+    // Sonst sieht man das Gelände von unten und Himmel und Boden wirken vertauscht. Die Anzeigen zeigen die echte Höhe.
+    const camY = Math.max(flyKm * V3_VEX, camFloor(eye.x, eye.z) + 0.03);
     v.camera.up.set(0, 1, 0);
-    v.camera.position.set(eye.x, flyKm * V3_VEX, eye.z);
-    v.camera.lookAt(eye.x + lx * 2, flyKm * V3_VEX, eye.z + lz * 2);
+    v.camera.position.set(eye.x, camY, eye.z);
+    v.camera.lookAt(eye.x + lx * 2, camY, eye.z + lz * 2);
     // Lage aus dem Lagesensor: Querneigung um die Blickachse, Längsneigung um die (gerollte) Querachse
     if (state.tilt && state.tilt.active) {
       const D2R = Math.PI / 180;
@@ -4791,7 +5124,7 @@ function update3d(opts = {}) {
       const sj = state.route.samples[j].s;
       if (sj >= s - 1 && sj <= s + 8) aheadM = Math.max(aheadM, sd3.terrain[j]);
     }
-    const camY = Math.max(flyKm * V3_VEX + 0.1, (aheadM / 1000) * V3_VEX + 0.15);
+    const camY = Math.max(flyKm * V3_VEX + 0.1, (aheadM / 1000) * V3_VEX + 0.15, camFloor(back.x, back.z) + 0.05);
     v.camera.position.set(back.x, camY, back.z);
     v.camera.lookAt(ahead.x, Math.min(flyKm * V3_VEX, camY) - 0.05, ahead.z);
   }
@@ -4800,11 +5133,12 @@ function update3d(opts = {}) {
   if (v.scene.fog) { v.scene.fog.near = v.over ? 300 : 15; v.scene.fog.far = v.over ? 1200 : 140; }
   if (v.clouds) { v.clouds.mat.uniforms.uNear.value = v.scene.fog.near; v.clouds.mat.uniforms.uFar.value = v.scene.fog.far; }
   render3d();
-  drawElev(s);
+  if (opts.att) return;   // nur die Lage hat sich geändert
+  if (!opts.light || (v.elevN = (v.elevN || 0) + 1) % 4 === 0) drawElev(s);
   // Schieber und Info
   const slider = document.getElementById('flyPos');
   if (document.activeElement !== slider) slider.value = String(Math.round((s / total) * 1000));
-  const near = nearestSampleAt(s);
+  const near = useGps ? state.pos : nearestSampleAt(s);   // mit GPS das Gelände unter dem Flugzeug, nicht das auf der Strecke
   const aglFt = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
   const flying = v.flight && gpsAltKm != null;
   // Im Flugmodus ohne GPS-Höhe keine Plan-Höhe als echte Höhe ausgeben
@@ -4938,6 +5272,7 @@ function drawElev(s) {
   ctx.fillText('0 NM', padL, h - 6);
   ctx.fillText(`${fmtNum(total * NM_PER_KM / 2)} NM`, padL + W / 2, h - 6);
   ctx.fillText(`${fmtNum(total * NM_PER_KM)} NM`, padL + W, h - 6);
+  drawPlanGrip(ctx, state.elevPlanY, padL, h);
   document.getElementById('elevInfo').textContent =
     `Höchstes Gelände ${fmtInt(maxT * FT_PER_M)} ft · Plan ${flLabel(planM * FT_PER_M)} · Gelände an der Position ${fmtInt(gnd * FT_PER_M)} ft · Mindestabstand über Gelände ${fmtInt(minClear * FT_PER_M)} ft`;
 }
@@ -4951,6 +5286,13 @@ function routeHeading(s) {
 
 // Synthetic-Vision-Anzeigen: Horizont, Pitch-Leiter, Querneigung, Flugbahnmarker, Kurs, Fahrt, Höhe, Geländewarnung
 // Fahrt/Kurs/Höhe kommen im Flugmodus aus den Gerätesensoren (GPS); die Querneigung aus dem Lagesensor.
+// Kurs für Blick und Anzeige: im Flug der GPS-Kurs über Grund (der Kompass spinnt im Cockpit gern), sonst der Kompass
+function svHeading(useGps) {
+  if (useGps && !state.sim.on && Number.isFinite(state.pos.heading) && state.pos.speed > 5) return { deg: state.pos.heading, src: 'GPS' };
+  if (state.tilt.active && Number.isFinite(state.tilt.heading)) return { deg: state.tilt.heading, src: state.sim.on ? 'SIM' : 'MAG' };
+  if (useGps && Number.isFinite(state.pos.heading) && state.pos.speed > 5) return { deg: state.pos.heading, src: state.sim.on ? 'SIM' : 'GPS' };
+  return null;
+}
 function drawHud3d(s, flyKm, on) {
   const v = view3d;
   if (!v.hud) return;
@@ -4996,9 +5338,8 @@ function drawHud3d(s, flyKm, on) {
   o += `<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy - 16}" stroke="${AMBER}" stroke-width="2"/>`;
   // Kurs oben: im Flug GPS-Kurs über Grund (nur in Bewegung), sonst Gerätekompass, sonst Routenkurs
   let hdg, hsrc;
-  if (useGps && Number.isFinite(state.pos.heading) && (!Number.isFinite(state.pos.speed) || state.pos.speed > 1)) { hdg = state.pos.heading; hsrc = state.sim.on ? 'SIM' : 'GPS'; }
-  else if (state.tilt && Number.isFinite(state.tilt.heading)) { hdg = state.tilt.heading; hsrc = state.sim.on ? 'SIM' : 'MAG'; }
-  else { hdg = routeHeading(s); hsrc = 'RTE'; }
+  const hd = svHeading(useGps);
+  if (hd) { hdg = hd.deg; hsrc = hd.src; } else { hdg = routeHeading(s); hsrc = 'RTE'; }
   hdg = ((Math.round(hdg) % 360) + 360) % 360;
   o += `<rect x="${cx - 34}" y="6" width="68" height="30" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
   o += `<text x="${cx}" y="22" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${String(hdg).padStart(3, '0')}°</text>`;
@@ -5015,14 +5356,16 @@ function drawHud3d(s, flyKm, on) {
   const gpsAlt = useGps && Number.isFinite(state.gpsInfo.alt);
   const altReal = !v.flight || gpsAlt;
   const altFt = Math.round(flyKm * 1000 * FT_PER_M);
-  const near = nearestSampleAt(s);
+  const near = useGps ? state.pos : nearestSampleAt(s);
   const agl = near ? (flyKm - v.groundAt(near.lat, near.lon)) * 1000 * FT_PER_M : NaN;
-  const low = Number.isFinite(agl) && agl < 500;
+  // Am Boden (langsam und nah am Gelände, GPS-Höhe streut): keine Geländewarnung
+  const ground = gpsAlt && Number.isFinite(agl) && agl < 200 && agl > -400 && Number.isFinite(state.pos.speed) && state.pos.speed < 15;
+  const low = Number.isFinite(agl) && agl < 500 && !ground;
   o += `<rect x="${w - 84}" y="${cy - 16}" width="78" height="32" rx="4" fill="rgba(0,0,0,0.45)" stroke="${GREEN}"/>`;
   o += `<text x="${w - 45}" y="${cy - 2}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">${altReal ? fmtInt(altFt) : '—'}</text>`;
   o += `<text x="${w - 45}" y="${cy + 12}" text-anchor="middle" fill="${altReal ? GREEN : AMBER}" font-size="10">${gpsAlt ? (state.sim.on ? 'SIM ft' : 'GPS ft') : (v.flight ? 'keine GPS-Höhe' : 'ft')}</text>`;
   if (Number.isFinite(agl) && altReal) {
-    o += `<text x="${w - 45}" y="${cy + 29}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${fmtInt(agl)} ft AGL</text>`;
+    o += `<text x="${w - 45}" y="${cy + 29}" text-anchor="middle" fill="${low ? RED : GREEN}" font-size="12">${ground ? 'am Boden' : `${fmtInt(agl)} ft AGL`}</text>`;
   }
   // Geländewarnung: Gelände über der Flughöhe voraus
   let warn = false;
@@ -5030,7 +5373,9 @@ function drawHud3d(s, flyKm, on) {
     const sj = state.route.samples[j].s;
     if (sj >= s && sj <= s + 3 && stepData(state.stepIdx).terrain[j] > flyKm * 1000) { warn = true; break; }
   }
-  if (warn) o += `<text x="${cx}" y="${h - 14}" text-anchor="middle" fill="${RED}" font-size="18" font-weight="800">GELÄNDE VORAUS</text>`;
+  const under = altReal && Number.isFinite(agl) && agl < 0;
+  const msg = ground ? '' : under ? (v.flight ? 'HÖHE UNTER GELÄNDE' : 'PLAN-HÖHE UNTER GELÄNDE') : warn ? 'GELÄNDE VORAUS' : '';
+  if (msg) o += `<text x="${cx}" y="${h - 14}" text-anchor="middle" fill="${RED}" stroke="#fff" stroke-width="3" paint-order="stroke" font-size="17" font-weight="800">${msg}</text>`;
   o += `</svg>`;
   v.hud.innerHTML = o;
 }
@@ -5694,7 +6039,7 @@ function nearestSampleAt(s) {
 }
 
 function schedule3d() {
-  if (view3d.raf) return;
+  if (view3d.raf || !show3d()) return;   // die 3D-Sicht baut sich auf, wenn man sie öffnet
   view3d.raf = requestAnimationFrame(() => {
     view3d.raf = 0;
     load3d()
@@ -5832,7 +6177,7 @@ function drawSection(opts = {}) {
   const fsChart = canvas.parentElement && canvas.parentElement.classList.contains('fsview');
   const cssH = fsChart
     ? Math.max(300, (window.innerHeight || 600) - 6)
-    : Math.round(clamp(cssW * 0.8, 420, 820));
+    : Math.round(clamp(cssW * 0.8, 400, Math.max(420, window.innerHeight * 0.74)));   // passt mit der Zeitleiste auf den Bildschirm
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   canvas.style.height = `${cssH}px`;
@@ -5859,6 +6204,7 @@ function drawSection(opts = {}) {
   const vA = view.a, len = view.b - view.a;
   const xOf = (s) => padL + ((s - vA) / len) * W;
   state.layout = { padL, W, padT, H, vA, len, top: topRealM() };
+  state.planY = null;
   updateZoomInfo();
   // Gleiche Überhöhung wie in der 3D-Ansicht: Höhen werden mit V3_VEX gestreckt, die Beschriftung bleibt real
   const yOf = (m) => padT + (1 - m / topRealM()) * H;
@@ -6409,6 +6755,7 @@ function drawSection(opts = {}) {
   state.flyS = clamp(state.flyS == null ? view3d.s || 0 : state.flyS, 0, state.route.length);
   const flyX = xOf(state.flyS);
   if (flyX >= padL - 1 && flyX <= padL + W + 1) { state.flyX = flyX; drawPosLine(ctx, flyX, padT, padT + H); }
+  if (state.planY != null && state.planY > padT - 2) drawPlanGrip(ctx, state.planY, padL, cssH);
   // Wind-Animation: Overlay nur in der Ebene „Wind" speisen, sonst anhalten
   setWindFx(layer === 'wind'
     ? { sd, hg: getHg(sd), samples, vA, len, total, padL, W, padT, H, cssW, cssH, dpr, topM: topRealM() }
@@ -6466,7 +6813,7 @@ function startWindFx() {
   const PXPS_PER_KT = 3.2;
   const tick = (now) => {
     const W = state.windCtx;
-    if (!W) { state.windRaf = 0; return; }
+    if (!W || !el.windfx.offsetParent) { state.windRaf = 0; return; }   // ausgeblendet: anhalten, drawSection() startet neu
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const c = el.windfx.getContext('2d');
     c.globalCompositeOperation = 'destination-out';
@@ -6503,7 +6850,7 @@ function renderLegend(sd) {
   const row = (sw, label) => `<div class="lrow"><span class="sw">${sw}</span><span>${label}</span></div>`;
   const rows = [];
   rows.push(row('<i class="terr"></i>', 'Gelände, braun: Höhe aus dem Datenpaket. Die Zahlen sind Gipfelhöhen'));
-  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL. Die Linie mit dem Finger oder der Maus ziehen, um die Plan-Höhe zu ändern'));
+  rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL. Das lila Schild am linken Rand ziehen, um die Plan-Höhe zu ändern'));
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
   if (state.layer !== 'over' && state.asOn !== false && state.airspacesAll) {
     rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
@@ -6697,8 +7044,9 @@ function loadMaplibre() {
       document.head.appendChild(css);
       const s = document.createElement('script');
       s.src = 'vendor/maplibre/maplibre-gl.js';
-      s.onload = () => resolve();
-      s.onerror = () => { mlLoading = null; reject(new Error('MapLibre nicht geladen')); };
+      const end = netBegin('maplibre');
+      s.onload = () => { end(); resolve(); };
+      s.onerror = () => { end(); mlLoading = null; reject(new Error('MapLibre nicht geladen')); };
       document.head.appendChild(s);
     });
   }
@@ -6743,6 +7091,9 @@ async function showVectorBase() {
           return { url: `${url}${url.includes('?') ? '&' : '?'}apiKey=${encodeURIComponent(key)}` };
         },
       });
+      let mlEnd = null;
+      state.ml.on('dataloading', () => { if (!mlEnd) mlEnd = netBegin('openstreetmap'); });
+      state.ml.on('idle', () => { if (mlEnd) { mlEnd(); mlEnd = null; } });
       state.map.on('move', syncVectorBase);
       state.map.on('resize', () => { if (state.ml) state.ml.resize(); });
     }
@@ -7387,7 +7738,7 @@ function insertTokenOnLeg(k, tok) {
   const inSeg = at >= 0 && k + 1 > at && k + 1 < at + seg.length;
   t.splice(k + 1, 0, tok);
   editRoute(t, inSeg ? [...seg.slice(0, k + 1 - at), tok, ...seg.slice(k + 1 - at)] : seg);
-  setStatus(`${tokenName(tok)} zwischen ${tokenName(t[k])} und ${tokenName(t[k + 2])} eingefügt. „Rückgängig“ nimmt den Punkt zurück.`);
+  setStatus(`${tokenName(tok)} zwischen ${tokenName(t[k])} und ${tokenName(t[k + 2])} eingefügt. „↶ Zurück“ nimmt den Punkt zurück.`);
 }
 function moveWaypoint(k, latlng) {
   const near = routeTargetNear(latlng);
@@ -7783,8 +8134,11 @@ function geoidUndulation(lat, lon) {
        + at(i0 + 1, j0) * a * (1 - b) + at(i0 + 1, j0 + 1) * a * b;
 }
 // GPS-Höhe (WGS84-Ellipsoid) → Meereshöhe (MSL) = h − N. Ohne Höhe oder ohne Raster: unverändert/null.
+// iPhone und iPad (WebKit) liefern die Höhe schon über dem Meer (CLLocation.altitude), Android über dem WGS84-Ellipsoid
+const ALT_IS_MSL = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent);
 function gpsAltToMsl(altEllipsoid, lat, lon) {
   if (!Number.isFinite(altEllipsoid)) return null;
+  if (ALT_IS_MSL) return altEllipsoid;
   const N = geoidUndulation(lat, lon);
   return Number.isFinite(N) ? altEllipsoid - N : altEllipsoid;
 }
@@ -7826,25 +8180,35 @@ function onFix(pos) {
 // Lage aus dem Gerät: Querneigung (roll) und Längsneigung (pitch) für die Synthetic Vision.
 // Wichtig: Roll/Pitch werden aus der Rotationsmatrix (Quaternion) abgeleitet, nicht aus den rohen
 // Euler-Winkeln. Dadurch gibt es am Horizont (Gimbal-Lock bei beta≈90°, wo alpha/gamma um 180°
-// springen) keinen 180°-Sprung mehr. Die Rohwerte werden gegen die Kalibrier-Referenz verrechnet.
+// springen) keinen 180°-Sprung mehr. Die Haltung beim Einschalten (oder bei „Horizont 0“) gilt als gerade:
+// tilt.mount dreht sie auf den Horizont. So stimmt das Bild auch, wenn das Gerät flach oder schräg liegt.
+const screenAngle = () => ((screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0));
+// Lage des Bildschirms im Raum (x Ost, y oben, z Süd), null solange Three.js fehlt
+function deviceQuat(e) {
+  const T = view3d.THREE, D2R = Math.PI / 180;
+  if (!T) return null;
+  // Gerätequaternion nach W3C/Three.js: Euler (beta,alpha,-gamma) in 'YXZ', Kamera blickt aus der
+  // Geräterückseite (−90° um X), dann Korrektur um die Bildschirmausrichtung.
+  const q = new T.Quaternion().setFromEuler(new T.Euler((e.beta || 0) * D2R, (e.alpha || 0) * D2R, -(e.gamma || 0) * D2R, 'YXZ'));
+  q.multiply(new T.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));
+  return q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -screenAngle() * D2R));
+}
 function tiltAnglesFrom(e) {
   const beta = Number.isFinite(e.beta) ? e.beta : 0;     // Vor-/Rückneigung (Grad)
   const gamma = Number.isFinite(e.gamma) ? e.gamma : 0;  // Links-/Rechtsneigung (Grad)
-  const alpha = Number.isFinite(e.alpha) ? e.alpha : 0;  // Kompassdrehung (Grad)
-  const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  const ang = screenAngle();
   const T = view3d.THREE;
   if (T) {
     const D2R = Math.PI / 180;
-    // Gerätequaternion nach W3C/Three.js: Euler (beta,alpha,-gamma) in 'YXZ', Kamera blickt aus der
-    // Geräterückseite (−90° um X), dann Korrektur um die Bildschirmausrichtung.
-    const q = new T.Quaternion().setFromEuler(new T.Euler(beta * D2R, alpha * D2R, -gamma * D2R, 'YXZ'));
-    q.multiply(new T.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2));
-    q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -ang * D2R));
+    const q = deviceQuat(e);
+    state.tilt.q = q.clone();
+    if (state.tilt.mount) q.multiply(state.tilt.mount);
     const fwd = new T.Vector3(0, 0, -1).applyQuaternion(q);
     const up = new T.Vector3(0, 1, 0).applyQuaternion(q);
     const right = new T.Vector3(1, 0, 0).applyQuaternion(q);
     const pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y))) / D2R;   // Blick über/unter Horizont
-    const roll = -Math.atan2(right.y, up.y) / D2R;                      // Neigen nach rechts → positiv
+    // Fast senkrechter Blick: dort ist die Querneigung nicht bestimmt, die letzte gilt weiter
+    const roll = Math.abs(fwd.y) > 0.94 ? state.tilt.roll || 0 : -Math.atan2(right.y, up.y) / D2R;   // Neigen nach rechts → positiv
     return { roll, pitch };
   }
   // Fallback, solange Three.js noch lädt: einfache Euler-Zuordnung je Ausrichtung
@@ -7855,11 +8219,34 @@ function tiltAnglesFrom(e) {
   else { roll = gamma; pitch = beta - 90; }
   return { roll, pitch };
 }
+// Höchstens 30 Bilder je Sekunde und nur, wenn sich die Lage sichtbar ändert und die 3D-Sicht zu sehen ist.
+// Sonst rechnet das Handy ununterbrochen und das Scrollen bleibt hängen.
 function scheduleTilt() {
-  if (view3d.THREE && view3d.sv && !view3d.tiltRaf) {
-    view3d.tiltRaf = requestAnimationFrame(() => { view3d.tiltRaf = 0; update3d({ light: true }); });
-  }
+  const v = view3d, t = state.tilt, c = v.tiltShown;
+  if (!v.renderer || !v.sv || v.over || v.tiltRaf || v.inView === false || document.hidden || !show3d()) return;
+  if (c && Math.abs(t.roll - c.roll) < 0.25 && Math.abs(t.pitch - c.pitch) < 0.25 && Math.abs((t.heading || 0) - (c.heading || 0)) < 0.4) return;
+  if (performance.now() - (v.tiltAt || 0) < 30) { if (!v.tiltT) v.tiltT = setTimeout(() => { v.tiltT = 0; scheduleTilt(); }, 35); return; }
+  v.tiltRaf = requestAnimationFrame(() => {
+    v.tiltRaf = 0;
+    v.tiltAt = performance.now();
+    v.tiltShown = { roll: t.roll, pitch: t.pitch, heading: t.heading };
+    update3d({ light: true, att: true });
+  });
 }
+// Die Haltung des Geräts gilt ab jetzt als gerade
+function tiltZero() {
+  const T = view3d.THREE, q = state.tilt.q;
+  if (!T || !q) return false;
+  const f = new T.Vector3(0, 0, -1).applyQuaternion(q), u = new T.Vector3(0, 1, 0).applyQuaternion(q);
+  const d = f.y < -0.7 ? u : f;   // liegt das Gerät flach, zeigt seine Oberkante nach vorn
+  const level = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.atan2(-d.x, -d.z));
+  state.tilt.mount = q.clone().invert().multiply(level);
+  state.tilt.roll = 0; state.tilt.pitch = 0;
+  view3d.tiltShown = null;
+  return true;
+}
+// Beim Einschalten der Synthetic Vision: kurz warten, bis das Gerät ruhig ist, dann diese Haltung nehmen
+function tiltZeroSoon() { state.tilt.zeroAt = performance.now() + 700; }
 // Kompasskurs stabil bestimmen. Problem am Horizont (beta≈90°): der rohe alpha-Wert springt dort
 // um 180° (Gimbal-Lock) und würde die mitdrehende Ansicht herumreißen. Lösung:
 //  - Android (absoluter alpha): Kurs aus der Geräte-Rotationsmatrix (Rückkamera-Richtung) ableiten –
@@ -7878,10 +8265,14 @@ function matrixHeading(alpha, beta, gamma) {
   return _norm360(Math.atan2(east, north) / D2R);
 }
 function headingFromEvent(e) {
-  if (e.absolute && Number.isFinite(e.alpha)) return matrixHeading(e.alpha, e.beta || 0, e.gamma || 0);
+  if (e.absolute && Number.isFinite(e.alpha)) {
+    const q = state.tilt.mount && deviceQuat(e);
+    if (!q) return matrixHeading(e.alpha, e.beta || 0, e.gamma || 0);
+    const f = new view3d.THREE.Vector3(0, 0, -1).applyQuaternion(q.multiply(state.tilt.mount));   // gleiche Nulllage wie das Bild
+    return _norm360(Math.atan2(f.x, -f.z) * 180 / Math.PI);
+  }
   if (Number.isFinite(e.webkitCompassHeading)) return e.webkitCompassHeading;
-  if (Number.isFinite(e.alpha)) return matrixHeading(e.alpha, e.beta || 0, e.gamma || 0);
-  return NaN;
+  return NaN;   // ein alpha ohne „absolute“ zählt ab einer beliebigen Richtung und ist kein Kompass
 }
 function setHeading(h) {
   if (!Number.isFinite(h)) return;
@@ -7889,29 +8280,33 @@ function setHeading(h) {
   const cur = state.tilt.heading;
   if (!Number.isFinite(cur)) { state.tilt.heading = h; return; }
   const d = ((h - cur + 540) % 360) - 180;        // kürzeste Differenz, −180..180
-  if (Math.abs(d) > 150) return;                   // plötzlicher ~180°-Sprung (Gimbal-Artefakt): verwerfen
+  if (Math.abs(d) > 150 && (state.tilt.jump = (state.tilt.jump || 0) + 1) < 20) return;   // plötzlicher ~180°-Sprung (Gimbal-Artefakt): verwerfen
+  state.tilt.jump = 0;
   if (Math.abs(d) < 1) return;                     // Totzone: Sensor-Rauschen (±1°) ignorieren, wenn das Gerät ruht
   state.tilt.heading = _norm360(cur + 0.2 * d);    // kräftige Glättung gegen Zittern (Tiefpass)
 }
 function onTilt(e) {
-  if (e.beta == null && e.gamma == null) return;
+  if ((e.beta == null && e.gamma == null) || state.sim.on) return;   // in der Simulation kommt die Lage aus dem Simulator
+  const t = state.tilt;
   const a = tiltAnglesFrom(e);
-  state.tilt.rawRoll = a.roll; state.tilt.rawPitch = a.pitch;
-  state.tilt.roll = clamp(a.roll - (state.tilt.refRoll || 0), -80, 80);
-  state.tilt.pitch = clamp(a.pitch - (state.tilt.refPitch || 0), -45, 45);
-  state.tilt.active = true;
+  if (t.zeroAt) {   // bis die Nulllage feststeht, bleibt der Horizont gerade
+    a.roll = 0; a.pitch = 0;
+    if (performance.now() > t.zeroAt && tiltZero()) t.zeroAt = 0;
+  }
+  const k = t.active ? 0.35 : 1;   // leicht glätten, sonst zittert das Bild
+  t.roll = clamp(t.roll + k * (a.roll - t.roll), -80, 80);
+  t.pitch = clamp(t.pitch + k * (a.pitch - t.pitch), -45, 45);
+  t.active = true;
   setHeading(headingFromEvent(e));
   scheduleTilt();
 }
 function onHeading(e) {   // deviceorientationabsolute (Android): nur der Kompasskurs
+  if (state.sim.on) return;
   setHeading(headingFromEvent(e));
   scheduleTilt();
 }
 function calibrateTilt() {
-  if (!state.tilt.active) { setStatus('Kalibrierung: erst Synthetic Vision einschalten und den Lagesensor freigeben.', true); return; }
-  state.tilt.refRoll = state.tilt.rawRoll || 0;
-  state.tilt.refPitch = state.tilt.rawPitch || 0;
-  state.tilt.roll = 0; state.tilt.pitch = 0;
+  if (!state.tilt.active || !tiltZero()) { setStatus('Kalibrierung: erst Synthetic Vision einschalten und den Lagesensor freigeben.', true); return; }
   setStatus('Horizont kalibriert: die aktuelle Haltung gilt jetzt als „gerade“.');
   if (view3d.THREE && view3d.sv) update3d({ light: true });
 }
@@ -7927,7 +8322,7 @@ async function enableTilt() {
     window.addEventListener('deviceorientation', onTilt);
     window.addEventListener('deviceorientationabsolute', onHeading);   // Kompasskurs (Android)
     state.tilt.listening = true;
-    const btn = document.getElementById('tiltCal'); if (btn) btn.hidden = false;
+    syncCam();
   } catch (e) { /* Sensor nicht nutzbar – ohne Lagesensor weiter */ }
 }
 
@@ -7945,15 +8340,34 @@ function stopFlyPlay() {
 
 // Flugmodus: Synthetic Vision folgt der GPS-Position und der echten GPS-Höhe
 function setFlightMode(on) {
-  const v = view3d, cb = document.getElementById('flySV');
+  const v = view3d;
   if (on) {
     if (!v.flight) v.svBeforeFlight = v.sv;
-    v.flight = true; v.sv = true;
+    v.flight = true; v.sv = true; v.over = false;
+    tiltZeroSoon();
   } else {
     v.flight = false;
     if (v.svBeforeFlight !== null) { v.sv = v.svBeforeFlight; v.svBeforeFlight = null; }
   }
-  if (cb) cb.checked = v.sv;
+  syncCam();
+}
+// Blickwinkel der 3D-Sicht: von außen, aus dem Cockpit (Synthetic Vision) oder die ganze Strecke von oben
+function syncCam() {
+  const v = view3d, now = v.over ? 'over' : v.sv ? 'sv' : 'chase';
+  for (const b of document.querySelectorAll('#camSeg button')) {
+    const on = b.dataset.cam === now;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  document.getElementById('tiltCal').hidden = !(now === 'sv' && state.tilt.listening && !state.sim.on);
+}
+function setCam(cam) {
+  const v = view3d;
+  v.over = cam === 'over';
+  if (!v.over) { v.sv = cam === 'sv'; localStorage.setItem('querschnitt.sv', v.sv ? '1' : '0'); }
+  if (cam === 'sv') { tiltZeroSoon(); enableTilt(); }   // Lagesensor + Kompass (Freigabe per dieser Nutzergeste)
+  syncCam();
+  if (v.THREE) update3d();
 }
 
 // Simulation (fs2ff): simulierte GPS-Position aus MSFS statt echtem Geräte-GPS.
@@ -7988,7 +8402,7 @@ function onSimAtt(d) {
   state.tilt.pitch = clamp(d.pitch_deg, -45, 45);
   if (Number.isFinite(d.heading_deg)) state.tilt.heading = d.heading_deg;
   state.tilt.active = true;
-  if (view3d.THREE && view3d.sv) update3d({ light: true });
+  scheduleTilt();
 }
 // Anleitung beim Einschalten der Simulation. Die Einstellungen sind am Quelltext von fs2ff 1.8.6 geprüft
 // (github.com/jeffdamp-wave/fs2ff): „Use GDL90 Protocol“ ist dort voreingestellt, die Brücke versteht aber nur
@@ -8111,7 +8525,7 @@ function toggleGps() {
   if (view3d.terrainMesh) applyTerrainTexture();
   enableTilt();                     // Querneigung aus dem Lagesensor (Freigabe per dieser Nutzergeste)
   setStatus(state.route
-    ? 'Flugmodus: Synthetic Vision folgt deiner GPS-Position und echten GPS-Höhe. Wolken und Wetter lassen sich in der 3D-Leiste ein-/ausblenden.'
+    ? 'Flugmodus: Synthetic Vision folgt deiner GPS-Position und echten GPS-Höhe. Wolken und Wetter lassen sich unter dem Bild ein-/ausblenden.'
     : 'GPS an. Für den Flugmodus (Synthetic Vision) bitte eine Route eingeben.');
   // Flugmodus ist die 3D-Synthetic-Vision: auf deren Ansicht umschalten, falls gerade Karte oder
   // Cross-Section aktiv ist, und dort hinscrollen.
@@ -8287,7 +8701,14 @@ function hasAppTabs() {
   try { return window.parent !== window && !!window.parent.document.getElementById('xs-subnav'); } catch (e) { return false; }
 }
 function setActiveView(name) {
-  document.getElementById('viewTabs').hidden = hasAppTabs();   // die LSVGZ-App hat dieselbe Leiste schon oben
+  const embedded = hasAppTabs();
+  document.getElementById('viewTabs').hidden = embedded;   // die LSVGZ-App hat dieselbe Leiste schon oben
+  document.body.classList.toggle('embedded', embedded);
+  // Ein Vollbild der alten Ansicht beenden: sonst bleibt die Seite für das Scrollen gesperrt
+  const fs = document.querySelector('.fsview'), fsPane = VIEW_TABS.find((t) => t.name === name);
+  if (fs && !(fsPane && document.getElementById(fsPane.pane).contains(fs))) fsExit();
+  if (name !== 'xs') stopWindFx();
+  if (document.body.dataset.view && document.body.dataset.view !== name) window.scrollTo(0, 0);
   document.body.dataset.view = name;   // Route ändern und Hinweise hängen davon ab
   hideSectionPop();
   // Verlässt man die 3D-Ansicht, lohnt es nicht, unsichtbar weiterzurendern: „Abspielen" anhalten.
@@ -8307,7 +8728,8 @@ function setActiveView(name) {
       if (!state.airspacesAll) loadAirspaces();
       if (name === 'xs' || state.secFor !== state.route) drawSection();
     }
-    if (name === '3d' && view3d.THREE) { resize3d(); update3d(); if (view3d.terrainTexOn) applyTerrainTexture(); }
+    if (name === '3d' && view3d.renderer) { resize3d(); update3d(); if (view3d.terrainTexOn) applyTerrainTexture(); }
+    else if (name === '3d' && state.route && hasWx()) schedule3d();
     checkNet();
   });
   // Läuft diese Seite in der LSVGZ-App eingebettet, bekommt deren eigene Karte/Cross-Section/
@@ -8492,7 +8914,8 @@ async function loadData(net = false, force = false) {
     const loaded = state.fetchedAt ? ` · zuletzt aktualisiert ${new Date(state.fetchedAt).toLocaleString('de-DE')}` : '';
     const stamp = document.getElementById('dataStamp');
     if (stamp) stamp.textContent = `Stand Lauf ${state.manifest.run}${loaded.replace(' · zuletzt aktualisiert', ' · geladen')}`;
-    setStatus(`Datenstand: Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}${online}`);
+    setStatus(online ? 'Offline: es gilt das gespeicherte Wetter.' : 'Wetter bereit.');
+    if (stamp) stamp.title = `Lauf ${state.manifest.run} · erzeugt ${gen}${loaded}`;
     updateStaleWarn();
     if (state.route) sectionSoon();
     return true;
@@ -8820,16 +9243,7 @@ function init() {
       else addWaypointFromInput();
     }
   });
-  // TAS lässt sich auch direkt in der 3D-Leiste einstellen (flyTas), ohne die Einstellungen aufzuklappen –
-  // beide Felder bleiben synchron.
-  const flyTasEl = document.getElementById('flyTas');
-  if (flyTasEl) flyTasEl.value = el.tas.value;
-  el.tas.addEventListener('input', () => { if (flyTasEl) flyTasEl.value = el.tas.value; });
   el.tas.addEventListener('change', () => { localStorage.setItem('querschnitt.tas', el.tas.value); drawSection(); if (view3d.THREE) update3d(); });
-  if (flyTasEl) {
-    flyTasEl.addEventListener('input', () => { el.tas.value = flyTasEl.value; });
-    flyTasEl.addEventListener('change', () => { el.tas.value = flyTasEl.value; el.tas.dispatchEvent(new Event('change')); });
-  }
   el.alt.addEventListener('change', () => { localStorage.setItem('querschnitt.alt', el.alt.value); drawSection(); if (view3d.THREE) update3d(); });
   initZoom();
   initElevDrag();
@@ -8853,18 +9267,10 @@ function init() {
   flyAs.addEventListener('change', () => { asCb.checked = flyAs.checked; asCb.dispatchEvent(new Event('change')); });
   asCb.addEventListener('change', () => { flyAs.checked = asCb.checked; });
   // Synthetic Vision: Cockpit-Ansicht mit Anzeigen, die Wahl wird gemerkt
-  const flySV = document.getElementById('flySV');
   view3d.sv = localStorage.getItem('querschnitt.sv') === '1';
-  flySV.checked = view3d.sv;
-  flySV.addEventListener('change', () => {
-    view3d.sv = flySV.checked;
-    localStorage.setItem('querschnitt.sv', view3d.sv ? '1' : '0');
-    if (view3d.sv) enableTilt();     // Lagesensor + Kompass (Freigabe per dieser Nutzergeste)
-    else { const b = document.getElementById('tiltCal'); if (b) b.hidden = true; }
-    if (view3d.THREE) update3d();
-  });
-  const tiltCalBtn = document.getElementById('tiltCal');
-  if (tiltCalBtn) tiltCalBtn.addEventListener('click', calibrateTilt);
+  for (const b of document.querySelectorAll('#camSeg button')) b.addEventListener('click', () => setCam(b.dataset.cam));
+  syncCam();
+  document.getElementById('tiltCal').addEventListener('click', calibrateTilt);
   // Simulation (fs2ff): simulierte GPS-/Lagedaten aus MSFS statt echtem GPS/Lagesensor
   const flySimCb = document.getElementById('flySim');
   if (flySimCb) flySimCb.addEventListener('change', () => setSimMode(flySimCb.checked));
@@ -8887,6 +9293,7 @@ function init() {
   // Flugwetter-Panel (METAR/TAF/SIGMET) auf- und zuklappen
   el.wxBrief.addEventListener('click', () => {
     if (el.wxOut.hidden) renderWx(); else el.wxOut.hidden = true;
+    el.wxBrief.setAttribute('aria-expanded', String(!el.wxOut.hidden));
   });
   // Kartentextur (Straßen/Orte) über das 3D-Gelände, nur online; Wahl wird gemerkt
   const flyMap = document.getElementById('flyMap');
@@ -8934,12 +9341,6 @@ function init() {
     if (!state.route) return;
     view3d.s = (Number(flyPos.value) / 1000) * state.route.length;
     checkRouteAhead(true);
-    update3d();
-  });
-  document.getElementById('flyOver').addEventListener('click', (e) => {
-    view3d.over = !view3d.over;
-    e.currentTarget.setAttribute('aria-pressed', String(view3d.over));
-    e.currentTarget.classList.toggle('on', view3d.over);
     update3d();
   });
   document.getElementById('flyPlay').addEventListener('click', (e) => {
@@ -9043,9 +9444,9 @@ function init() {
   el.oaKey.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveOaKey(); });
   // Ein früher gespeicherter Mapbox-Token wird entfernt (Mapbox ist nicht mehr Teil der App)
   localStorage.removeItem('querschnitt.mbKey');
-  // Auf Handys sind die Einstellungen zugeklappt, damit das Diagramm oben steht
-  const settingsEl = document.querySelector('details.settings');
-  if (settingsEl && window.innerWidth < 700) settingsEl.open = false;
+  // Auf breiten Bildschirmen sind die Klappfächer offen, auf dem Handy zu
+  if (window.innerWidth >= 1000) for (const d of document.querySelectorAll('details.settings, #legsFold, #infoFold')) d.open = true;
+  el.status.addEventListener('click', () => el.status.classList.toggle('auf'));
   // Legenden als ausklappbare Lasche am rechten Rand (standardmäßig eingeklappt)
   const legendTab = (btn, box, fill) => btn.addEventListener('click', () => {
     const open = box.hidden;
