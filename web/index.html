@@ -1739,6 +1739,10 @@ function updateRouteUi() {
       : `Karte, Flugplatz oder GAFOR-Strecke antippen: kommt zwischen Start und Ziel. Wegpunkt ziehen: verschieben, antippen: Menü. Routenlinie ziehen: neuer Wegpunkt. Planung fertig? Dann „✓ Route fertig“: Die Route ist danach gesperrt und das Wetter lädt.`;
 }
 // Beschriftung der „Wetter laden"-Knöpfe: Fortschritt beim Laden, sonst der Name
+function notamUrl(pts) {
+  const la = pts.map((p) => p.lat), lo = pts.map((p) => p.lon), dy = 15 / 111.2, dx = dy / Math.cos(toRad((Math.min(...la) + Math.max(...la)) / 2));
+  return `https://notambriefing.com/?bbox=${[Math.min(...lo) - dx, Math.min(...la) - dy, Math.max(...lo) + dx, Math.max(...la) + dy].map((v) => v.toFixed(4)).join(',')}`;
+}
 function wxNote(text) {
   const n = state.net;
   n.note = text;
@@ -1920,7 +1924,7 @@ function renderLegs() {
       return `<div class="legsug"><b>Ausweichplätze (≤ 15 km zur Strecke):</b> ${alts.length ? alts.slice(0, 12).map((a) => `${escHtml(a.code)} bei ${fmtNum(a.s * NM_PER_KM, 0)} NM`).join(' · ') : 'keine'}</div>`;
     })()
     + '<div class="legnote">Tipp: Route auf der Karte zeichnen oder Flugplatz eintippen und Enter. 1 s auf den Querschnitt drücken zeigt Gefahren, Wetter und Lufträume an dieser Stelle.</div>'
-    + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="msfsBtn">MSFS 2024 exportieren (.pln)</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button>';
+    + '<button type="button" id="gpxBtn">GPX exportieren</button> <button type="button" id="msfsBtn">MSFS 2024 exportieren (.pln)</button> <button type="button" id="sdBtn">SkyDemon exportieren (.flightplan)</button> <button type="button" id="notamBtn">NOTAMs der Strecke ansehen ↗</button>';
   box.hidden = false;
   const sb = box.querySelector('#sugBtn');
   if (sb) sb.addEventListener('click', () => {
@@ -1943,6 +1947,8 @@ function renderLegs() {
     lazy.lastChild.innerHTML = text;
   });
   box.querySelector('#gpxBtn').addEventListener('click', exportGpx);
+  // NOTAM-Karte im Ausschnitt der Strecke, mit 15 km Rand. Übergeben wird nur der Ausschnitt.
+  box.querySelector('#notamBtn').addEventListener('click', () => window.open(notamUrl(state.route.samples), '_blank', 'noopener'));
   box.querySelector('#msfsBtn').addEventListener('click', exportMsfs);
   box.querySelector('#sdBtn').addEventListener('click', exportFlightplan);
 }
