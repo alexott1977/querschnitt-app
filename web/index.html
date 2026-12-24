@@ -354,6 +354,23 @@
     html.light #status:not(.error) { color: #1a6b2f; }
     html.light .legendtab { background: rgba(255,255,255,0.96); color: #13213d; border-color: #c7d3ea; }
 
+    /* ---------- NOTAMs der Strecke ---------- */
+    .ntitem { border: 1px solid var(--line); border-left: 4px solid #ec407a; border-radius: 10px; margin: 6px 0; }
+    .ntitem.ntfern { border-left-color: #8a93a8; }
+    .ntitem > summary { cursor: pointer; padding: 8px 10px; min-height: 44px; font-size: 14px; line-height: 1.35; }
+    .ntitem > summary small { display: block; font-size: 12px; opacity: .8; }
+    .ntitem p { margin: 0; padding: 0 10px 8px; }
+    .ntitem .nttext { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.45; }
+    #ntBox .small { font-size: 12px; opacity: .85; }
+    #ntBox button { min-height: 44px; }
+    #ntBox .ntitem a, .ntpop a { display: inline-block; padding: 10px 0; }
+    #ntBox a, .ntpop a { color: #8fbcff; }
+    html.light #ntBox a, .ntpop a { color: #0b57d0; }
+    .ntic { position: relative; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: 2px; border-radius: 50%; background: #d81b60; color: #fff; border: 2px solid #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+    .ntic.fern { background: #7a8296; }
+    .ntic i { position: absolute; right: -8px; top: -8px; min-width: 16px; padding: 2px 3px; border-radius: 9px; background: #fff; color: #a3124a; font: 800 10px/1.1 system-ui, sans-serif; text-align: center; }
+    .ntpop { max-height: 260px; overflow-y: auto; color: #13213d; }
+    .ntpop .ntitem { border-color: #c9d2e3; border-left-color: #d81b60; }
     /* ---------- Aufbau: Kacheln mit Überschrift; jede Ansicht zeigt nur, was sie braucht (data-v) ---------- */
     :root { --card: rgba(18,28,54,.92); --acc: linear-gradient(#3b6fc4, #28509a); --accline: #7aa8ff; }
     html.light { --card: #ffffff; }
@@ -459,7 +476,7 @@
       <li>Wind, Temperatur, Feuchte und Vereisung nur alle 3&nbsp;h; Zwischenzeiten genähert. Wolken und Niederschlag stündlich.</li>
       <li>Höhen der Druckflächen aus den echten geopotentiellen Modellhöhen; bei noch nicht aktualisiertem Datenpaket näherungsweise nach Standardatmosphäre.</li>
       <li>Vereisung, Sicht, Flugkategorie und Föhn sind Schätzungen aus dem Modell, keine amtlichen Produkte.</li>
-      <li>Keine Turbulenz/CAT, keine NOTAM. METAR/TAF über amtliche Links; SIGMET (airportmap.de, Stand des Datenpakets) nur als Ergänzung – amtliches Briefing bleibt maßgeblich.</li>
+      <li>Keine Turbulenz/CAT, NOTAMs nur als Ergänzung über notambriefing.com. METAR/TAF über amtliche Links; SIGMET (airportmap.de, Stand des Datenpakets) nur als Ergänzung – amtliches Briefing bleibt maßgeblich.</li>
       <li>Im Flugmodus ist die Höhe die GPS-Höhe, umgerechnet auf Meereshöhe (Geoid EGM96). Sie kann von der barometrischen Höhe/QNH um einige Zehner&nbsp;Meter abweichen – kein Ersatz für Bordinstrumente.</li>
       <li>Nur so gut wie der zuletzt geladene Lauf – Datum und Uhrzeit oben prüfen.</li>
     </ul>
@@ -674,6 +691,7 @@
       <label><input id="asOn" type="checkbox"> <span>Lufträume</span></label>
       <label><input id="navOn" type="checkbox"> <span>IFR-Navaids <small>VOR/NDB, braucht openAIP-Schlüssel</small></span></label>
       <label data-v="map"><input id="gaforOn" type="checkbox"> <span>GAFOR-Routen</span></label>
+      <label data-v="map" id="ntRow" style="display:none"><input id="notamOn" type="checkbox"> <span>NOTAMs der Strecke <small>notambriefing.com, mit kostenloser Anmeldung, nur heute (UTC)</small></span></label>
       <label data-v="map"><input id="wcOn" type="checkbox"> <span>Webcams</span></label>
       <label data-v="map"><input id="radarOn" type="checkbox"> <span>Regenradar <small>RainViewer und ICON-D2 bis +6 h, abspielbar</small></span></label>
       <label data-v="map"><input id="rainMapOn" type="checkbox"> <span>Niederschlag-Vorhersage <small>ICON-D2</small></span></label>
@@ -684,6 +702,10 @@
   <details class="fold" id="legsFold" data-v="map">
     <summary><span id="legsSum">Strecke und Export</span></summary>
     <div class="legs" id="legs" hidden></div>
+  </details>
+  <details class="fold" id="ntFold" data-v="map" hidden>
+    <summary><span id="ntHead">NOTAMs der Strecke</span></summary>
+    <div id="ntBox"></div>
   </details>
   <details class="fold" id="infoFold">
     <summary>Flugdaten im Überblick</summary>
@@ -1716,6 +1738,7 @@ function editRoute(tokens, seg) {
 }
 function updateRouteUi() {
   const n = (state.tokens || []).length;
+  ntSync();
   document.body.classList.toggle('noroute', !state.route);
   document.getElementById('drawUndo').hidden = !state.drawHist.length;
   document.getElementById('routeReverse').hidden = n < 2;
@@ -1738,11 +1761,12 @@ function updateRouteUi() {
     : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
       : `Karte, Flugplatz oder GAFOR-Strecke antippen: kommt zwischen Start und Ziel. Wegpunkt ziehen: verschieben, antippen: Menü. Routenlinie ziehen: neuer Wegpunkt. Planung fertig? Dann „✓ Route fertig“: Die Route ist danach gesperrt und das Wetter lädt.`;
 }
-// Beschriftung der „Wetter laden"-Knöpfe: Fortschritt beim Laden, sonst der Name
+// NOTAM-Karte im Ausschnitt der Strecke
 function notamUrl(pts) {
   const la = pts.map((p) => p.lat), lo = pts.map((p) => p.lon), dy = 15 / 111.2, dx = dy / Math.cos(toRad((Math.min(...la) + Math.max(...la)) / 2));
   return `https://notambriefing.com/?bbox=${[Math.min(...lo) - dx, Math.min(...la) - dy, Math.max(...lo) + dx, Math.max(...la) + dy].map((v) => v.toFixed(4)).join(',')}`;
 }
+// Beschriftung der „Wetter laden"-Knöpfe: Fortschritt beim Laden, sonst der Name
 function wxNote(text) {
   const n = state.net;
   n.note = text;
@@ -8669,8 +8693,286 @@ function initViewTabs() {
 // Prüft alle 10 min (und bei Rückkehr in den Tab) nur das Alter der Daten. Geladen wird erst auf Wunsch.
 const DATA_CHECK_MS = 10 * 60e3;
 function checkDataUpdate() {
+  ntSync();   // neuer Tag (UTC): alte NOTAMs weg
   updateStaleWarn();
   checkNet();
+}
+
+/* ---------- NOTAMs der Strecke (notambriefing.com, DYNAM Data API) ----------
+   Jeder Nutzer meldet sich mit seinem eigenen, kostenlosen EasyVFR-Konto an (OAuth mit PKCE, kein Geheimnis in der App).
+   Geladen wird nur auf Wunsch und nur für den heutigen Tag (UTC). Es gilt: alles oder nichts, eine unvollständige Liste
+   zeigt die App nie. Die NOTAMs werden nicht auf dem Gerät gespeichert. client leer = Funktion ausgeblendet. */
+const NOTAM = { client: '', auth: 'https://auth.easyvfr.app', api: 'https://dynam.easyvfr.stream/api/public/v1', corridorNm: 5 };
+const NT = { on: false, busy: false, key: '', at: 0, alt: 0, raw: [], items: [], err: '', needLogin: false, attr: null, layer: null };
+const NT_TOK = 'querschnitt.notamTok', NT_PEND = 'querschnitt.notamLogin';
+const ntRead = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const ntB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const ntDay = (t) => new Date(t).toISOString().slice(0, 10);
+const ntRouteKey = () => (state.route ? `${state.tokens.join(' ')}|${ntDay(Date.now())}` : '');
+function ntFail(text, login) { const e = new Error(text); e.login = !!login; return e; }
+
+// Anmelden: eigenes Fenster, damit die Planung offen bleibt. Auf dem iPhone als installierte App im selben Fenster.
+async function ntLogin() {
+  const solo = navigator.standalone === true, win = solo ? null : window.open('', '_blank');
+  const rnd = () => ntB64(crypto.getRandomValues(new Uint8Array(32))), verifier = rnd(), st = rnd();
+  const redirect = new URL(location.pathname.includes('/cross-section/') ? '../notam-login.html' : 'notam-login.html', location.origin + location.pathname).href;
+  const challenge = ntB64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  let back = redirect.replace(/notam-login\.html$/, '');
+  try { back = window.top.location.origin + window.top.location.pathname; } catch (e) { /* fremder Rahmen */ }
+  localStorage.setItem(NT_PEND, JSON.stringify({ verifier, state: st, redirect, client: NOTAM.client, auth: NOTAM.auth, back, solo: solo || !win, at: Date.now() }));
+  const q = new URLSearchParams({ response_type: 'code', client_id: NOTAM.client, redirect_uri: redirect, scope: 'static offline_access', state: st, code_challenge: challenge, code_challenge_method: 'S256' });
+  const url = `${NOTAM.auth}/oauth/authorize?${q}`;
+  if (win) win.location.href = url; else window.top.location.href = url;
+}
+async function ntLogout() {
+  const t = ntRead(NT_TOK);
+  localStorage.removeItem(NT_TOK);
+  ntClear();
+  ntShow();
+  if (t && t.refresh) fetch(`${NOTAM.auth}/oauth/revoke`, { method: 'POST', credentials: 'omit', body: new URLSearchParams({ token: t.refresh, client_id: NOTAM.client }) }).catch(() => { /* lokal ist die Anmeldung schon weg */ });
+}
+// Gültiges Zugriffstoken. Beim Erneuern wechselt auch das Refresh-Token, deshalb darf das nur einer gleichzeitig tun.
+async function ntToken(force) {
+  const good = (t) => t && t.exp - Date.now() > 60e3;
+  const old = ntRead(NT_TOK);
+  if (!old) throw ntFail('Du bist nicht angemeldet.', true);
+  if (good(old) && !force) return old.access;
+  const renew = async () => {
+    const t = ntRead(NT_TOK);
+    if (!t) throw ntFail('Du bist nicht angemeldet.', true);
+    if (good(t) && t.access !== old.access) return t.access;   // ein anderes Fenster war schneller
+    if (!t.refresh) throw ntFail('Die Anmeldung ist abgelaufen.', true);
+    const r = await inTime(fetch(`${NOTAM.auth}/oauth/token`, { method: 'POST', credentials: 'omit', body: new URLSearchParams({ grant_type: 'refresh_token', client_id: NOTAM.client, refresh_token: t.refresh }) }), 20e3, 'Die Anmeldung antwortet nicht.');
+    if (r.status === 429 || r.status >= 500) throw new Error('Die Anmeldung ist gerade nicht erreichbar. Bitte in einer Minute noch einmal.');
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) { localStorage.removeItem(NT_TOK); throw ntFail('Die Anmeldung ist abgelaufen.', true); }
+    localStorage.setItem(NT_TOK, JSON.stringify({ access: j.access_token, refresh: j.refresh_token || t.refresh, exp: Date.now() + (j.expires_in || 600) * 1000 }));
+    return j.access_token;
+  };
+  return navigator.locks ? navigator.locks.request('querschnitt-notam', renew) : renew();
+}
+async function ntPost(path, body) {
+  for (let n = 0; ; n++) {
+    const tok = await ntToken(n > 0);
+    const r = await inTime(fetch(NOTAM.api + path, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), 30e3, 'Der NOTAM-Server antwortet nicht.');
+    if (r.ok) return inTime(r.json(), 30e3, 'Der NOTAM-Server antwortet nicht.');
+    const p = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      if (!n && p.code !== 'reauthentication_required') continue;
+      localStorage.removeItem(NT_TOK);
+      throw ntFail('Die Anmeldung ist abgelaufen.', true);
+    }
+    const e = new Error(r.status === 429 ? `Zu viele Abfragen. Wieder möglich in ${ntWait(p.retryAfter || Number(r.headers.get('retry-after')) || 60)}.`
+      : r.status === 413 ? 'Die Strecke ist für eine Abfrage zu lang.' : r.status === 403 ? 'Dein EasyVFR-Konto darf diese Daten nicht abrufen.' : `Der NOTAM-Server meldet Fehler ${r.status}.`);
+    e.status = r.status;
+    throw e;
+  }
+}
+const ntWait = (s) => (s < 90 ? `${s} Sekunden` : s < 5400 ? `${Math.round(s / 60)} Minuten` : s < 129600 ? `${Math.round(s / 3600)} Stunden` : `${Math.round(s / 86400)} Tagen`);
+
+// Höchstens 25 Punkte für die Abfrage. Weicht die vereinfachte Linie ab, wird der Korridor um genau das breiter.
+function ntWaypoints(sm) {
+  const keep = [0, sm.length - 1], dev = (a, b, i) => {
+    const f = (sm[i].s - sm[a].s) / ((sm[b].s - sm[a].s) || 1), k = Math.cos(toRad(sm[i].lat));
+    const ax = (sm[a].lon - sm[i].lon) * k, ay = sm[a].lat - sm[i].lat, bx = (sm[b].lon - sm[i].lon) * k, by = sm[b].lat - sm[i].lat;
+    const l2 = (bx - ax) ** 2 + (by - ay) ** 2, t = l2 ? clamp(-(ax * (bx - ax) + ay * (by - ay)) / l2, 0, 1) : f;
+    return Math.hypot(ax + (bx - ax) * t, ay + (by - ay) * t) * 111.2;
+  };
+  for (;;) {
+    let worst = 0, at = -1;
+    for (let n = 1; n < keep.length; n++) for (let i = keep[n - 1] + 1; i < keep[n]; i++) { const d = dev(keep[n - 1], keep[n], i); if (d > worst) { worst = d; at = i; } }
+    if (worst < 0.3 || keep.length >= 25) return { pts: keep.map((i) => ({ lat: +sm[i].lat.toFixed(5), lon: +sm[i].lon.toFixed(5) })), devKm: worst };
+    keep.push(at);
+    keep.sort((x, y) => x - y);
+  }
+}
+// Alle Seiten abholen. Wechselt der Datenstand mittendrin, von vorn, sonst könnte etwas fehlen.
+async function ntQuery(sm) {
+  const w = ntWaypoints(sm), area = { type: 'route', waypoints: w.pts, corridorNm: +Math.min(50, NOTAM.corridorNm + w.devKm / KM_PER_KT).toFixed(2) };
+  let last = null;
+  for (const [limit, geo] of [[100, true], [25, true], [100, false]]) {
+    try {
+      for (let turn = 0; turn < 3; turn++) {
+        const body = { area, includeGeometry: geo, filters: { kinds: ['notam'] }, limit }, all = new Map();
+        let gen = null, cursor = null, changed = false, meta = null;
+        for (let page = 0; page < 60; page++) {
+          const j = await ntPost('/features/query?scope=static', cursor ? { ...body, cursor } : body);
+          if (!j || !Array.isArray(j.data) || !j.page || !j.meta) throw new Error('Die Antwort des NOTAM-Servers ist unvollständig.');
+          if (gen && j.meta.generation !== gen) { changed = true; break; }
+          gen = j.meta.generation; meta = j.meta;
+          for (const r of j.data) if (r && r.easyvfr && r.easyvfr.kind !== 'airspace') all.set(r._id, r);
+          cursor = j.page.nextCursor || null;
+          NT.got = all.size;
+          ntShow();
+          if (!cursor) return { recs: [...all.values()], meta };
+        }
+        if (!changed) throw new Error('Es sind zu viele NOTAMs für eine Abfrage.');
+      }
+      throw new Error('Die NOTAMs werden gerade erneuert. Bitte gleich noch einmal laden.');
+    } catch (e) {
+      if (e.status !== 413) throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
+
+const ntFt = (l) => (!l || !Number.isFinite(l.value) ? null : l.unit === 6 ? l.value * 100 : l.unit === 0 ? l.value * FT_PER_M : l.value);
+const ntLimit = (l, text) => text || (!l ? '?' : l.unit === 6 ? `FL${String(l.value).padStart(3, '0')}` : l.value === 0 && l.referenceDatum === 0 ? 'GND' : `${fmtInt(l.value)} ${l.unit === 0 ? 'm' : 'ft'} ${l.referenceDatum === 0 ? 'über Grund' : 'MSL'}`);
+function ntCoords(g) {   // alle Stützpunkte einer Geometrie als [lon, lat]
+  if (!g) return [];
+  if (g.type === 'GeometryCollection') return (g.geometries || []).flatMap(ntCoords);
+  const out = [], walk = (c) => { if (typeof c[0] === 'number') out.push(c); else c.forEach(walk); };
+  if (Array.isArray(g.coordinates) && g.coordinates.length) walk(g.coordinates);
+  return out;
+}
+// Aufbereiten: Lage, Entfernung entlang der Strecke, Höhe zur Plan-Höhe
+function ntPrepare(recs, sm) {
+  const alt = Number(el.alt.value) || 0, out = [];
+  for (const r of recs) {
+    const e = r.easyvfr, n = e.notam || {}, box = e.bbox;
+    if ((e.scopes || []).includes('checklist')) continue;   // nur eine Aufzählung gültiger Nummern
+    let pts = ntCoords(r.geometry);
+    const area = pts.length > 2 ? r.geometry : null;
+    if (!pts.length && e.position) pts = [e.position];
+    if (!pts.length && box) pts = [[(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]];
+    const apt = (n.locations || []).map((c) => state.airports.get(c)).find(Boolean);
+    if (!pts.length && apt) pts = [[apt.lon, apt.lat]];
+    let s = Infinity, best = Infinity;
+    for (const p of pts) for (let i = 0; i < sm.length; i += 4) { const d = haversineKm(p[1], p[0], sm[i].lat, sm[i].lon); if (d < best) { best = d; s = sm[i].s; } }
+    const at = apt && e.format === 'airport' ? [apt.lon, apt.lat] : pts.length ? (area && box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : pts[0]) : null;
+    const lo = r.lowerLimit && r.lowerLimit.referenceDatum !== 0 ? ntFt(r.lowerLimit) : null, up = r.upperLimit && r.upperLimit.referenceDatum !== 0 ? ntFt(r.upperLimit) : null;
+    const len = sm[sm.length - 1].s, ends = s < 20 || s > len - 20, off = e.format === 'airport' || (ends && lo === null) || (ends && lo <= alt + 1000) ? '' : lo !== null && lo > alt + 1000 ? 'über' : up !== null && up < alt - 1000 ? 'unter' : '';
+    out.push({ id: r._id, no: n.number || r._id, loc: (n.locations || []).join(', ') || e.fir || '', apt: apt ? apt.name : '', format: e.format || '', area, at, s, off,
+      ifr: (e.topics || []).includes('ifr-only'), lim: e.format === 'airport' ? '' : `${ntLimit(r.lowerLimit, e.lowerLimitText)} bis ${ntLimit(r.upperLimit, e.upperLimitText)}`,
+      from: e.validFrom, until: e.validUntil, perm: !!e.permanent, est: !!e.estimated, plan: n.itemD || '', text: n.itemEReadable || n.itemE || r.remarks || '', link: (e.links && e.links.map) || '' });
+  }
+  const rank = (x) => (x.ifr ? 2 : x.off ? 1 : 0);
+  return out.sort((a, b) => rank(a) - rank(b) || a.s - b.s || (a.no < b.no ? -1 : 1));
+}
+
+async function ntLoad() {
+  if (!NOTAM.client || NT.busy || !state.route) return;
+  if (!navigator.onLine) { NT.err = 'Kein Internet.'; NT.needLogin = false; ntClear(); ntShow(); return; }
+  const key = ntRouteKey(), sm = state.route.samples;
+  ntClear();
+  NT.busy = true; NT.err = ''; NT.needLogin = false; NT.got = 0;
+  ntShow();
+  try {
+    const { recs, meta } = await ntQuery(sm);
+    if (key !== ntRouteKey()) throw new Error('Die Strecke hat sich geändert. Bitte neu laden.');
+    NT.raw = recs; NT.items = ntPrepare(recs, sm); NT.alt = Number(el.alt.value);
+    NT.key = key; NT.at = Date.now(); NT.attr = meta.attribution || null;
+  } catch (e) {
+    ntClear();
+    NT.err = errText(e); NT.needLogin = !!e.login;
+  } finally {
+    NT.busy = false;
+    ntShow();
+    ntDraw();
+  }
+}
+function ntClear() { NT.items = []; NT.raw = []; NT.key = ''; NT.at = 0; if (NT.layer) NT.layer.clearLayers(); }
+// Passt das Geladene noch zu Strecke und Tag? Sonst weg damit.
+function ntSync() {
+  if (!NOTAM.client || NT.busy) return;
+  if (NT.key && NT.key !== ntRouteKey()) ntClear();
+  else if (NT.key && NT.alt !== Number(el.alt.value)) { NT.alt = Number(el.alt.value); NT.items = ntPrepare(NT.raw, state.route.samples); ntDraw(); }
+  ntShow();
+}
+
+const ntTime = (t) => { const d = new Date(t); return `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })}`; };
+function ntValid(x) {
+  const a = x.from ? `${ntTime(x.from)} bis ` : 'bis ';
+  if (x.perm || !x.until) return `${a}auf Dauer`;
+  return `${a}${ntTime(x.until)} UTC${x.est ? (Date.parse(x.until) < Date.now() ? ', geschätztes Ende ist vorbei' : ', Ende geschätzt') : ''}`;
+}
+const ntItem = (x) => `<details class="ntitem${x.off || x.ifr ? ' ntfern' : ''}" data-id="${esc(x.id)}"><summary><b>${esc(x.no)}</b> ${esc(x.loc)}${x.apt ? ` ${esc(x.apt)}` : ''}`
+  + `<small>${Number.isFinite(x.s) ? `bei ${fmtInt(x.s / KM_PER_KT)} NM` : 'ohne Lage auf der Karte'}${x.lim ? ` · ${esc(x.lim)}` : ''}${x.off ? ` · ${x.off} deiner Plan-Höhe` : ''}${x.ifr ? ' · nur IFR' : ''}</small></summary>`
+  + `<p class="nttext">${esc(x.text) || 'Kein Text übermittelt.'}</p><p class="small">Gültig: ${esc(ntValid(x))}${x.plan ? `<br>Zeiten: ${esc(x.plan)}` : ''}</p>`
+  + `<p>${x.at ? `<button type="button" data-zeig="${esc(x.id)}">Auf der Karte zeigen</button> ` : ''}${/^https:\/\/notambriefing\.com\//.test(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Bei notambriefing.com ↗</a>` : ''}</p></details>`;
+function ntShow() {
+  const fold = document.getElementById('ntFold');
+  if (!fold) return;
+  fold.hidden = !NOTAM.client || !NT.on || !state.route;
+  if (fold.hidden) return;
+  const head = document.getElementById('ntHead'), box = document.getElementById('ntBox'), btn = (t) => `<p><button type="button" id="ntGo">${t}</button></p>`, open = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.id));
+  if (NT.busy) { head.textContent = 'NOTAMs der Strecke · lädt …'; box.innerHTML = `<p role="status">NOTAMs werden geladen${NT.got ? `, bisher ${NT.got}` : ''} …</p>`; return; }
+  if (NT.err) {
+    head.textContent = NT.needLogin ? 'NOTAMs der Strecke · Anmeldung nötig' : 'NOTAMs der Strecke · nicht geladen';
+    box.innerHTML = `<p role="alert"><b>${esc(NT.err)}</b> Es werden keine NOTAMs angezeigt.</p>${btn(NT.needLogin ? 'Anmelden' : 'Noch einmal laden')}`;
+  } else if (!NT.key) {
+    head.textContent = 'NOTAMs der Strecke · nicht geladen';
+    box.innerHTML = `<p>Für diese Strecke sind noch keine NOTAMs geladen.</p>${btn('NOTAMs laden')}`;
+  } else {
+    const nah = NT.items.filter((x) => !x.off && !x.ifr), fern = NT.items.filter((x) => x.off || x.ifr), min = Math.round((Date.now() - NT.at) / 60e3);
+    head.textContent = `NOTAMs der Strecke · ${NT.items.length}`;
+    box.innerHTML = `<p class="small">${NOTAM.corridorNm} NM links und rechts der Strecke, gültig heute bis 24:00 UTC. Geladen ${min < 1 ? 'gerade eben' : `vor ${min} min`}. Kein amtliches Briefing.</p>`
+      + (NT.items.length ? nah.map(ntItem).join('') + (fern.length ? `<p><b>Andere Höhe oder nur IFR (${fern.length})</b></p>${fern.map(ntItem).join('')}` : '') : '<p>Für diese Strecke ist heute kein NOTAM gemeldet.</p>')
+      + `<p class="small">${NT.attr ? `<a href="${/^https:/.test(NT.attr.url) ? esc(NT.attr.url) : 'https://notambriefing.com'}" target="_blank" rel="noopener">${esc(NT.attr.text)}</a>` : ''}</p>${btn('Neu laden')}`;
+    for (const d of box.querySelectorAll('details')) if (open.has(d.dataset.id)) d.open = true;
+  }
+  if (ntRead(NT_TOK)) box.insertAdjacentHTML('beforeend', '<p><button type="button" id="ntOut">Bei EasyVFR abmelden</button></p>');
+  const go = document.getElementById('ntGo'), out = document.getElementById('ntOut');
+  if (go) go.addEventListener('click', () => (ntRead(NT_TOK) ? ntLoad() : ntLogin()));
+  if (out) out.addEventListener('click', ntLogout);
+  for (const b of box.querySelectorAll('[data-zeig]')) b.addEventListener('click', () => ntGoto(b.dataset.zeig));
+}
+function ntDraw() {
+  if (!state.map) return;
+  if (!NT.layer) NT.layer = L.layerGroup();
+  NT.layer.clearLayers();
+  if (!NT.on) { NT.layer.remove(); return; }
+  NT.layer.addTo(state.map);
+  const spots = new Map();
+  for (const x of NT.items) {
+    if (x.area) L.geoJSON({ type: 'Feature', properties: {}, geometry: x.area }, { interactive: false, pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 4, interactive: false }), style: { color: '#d81b60', weight: 2, dashArray: x.off || x.ifr ? '4 5' : null, opacity: x.off || x.ifr ? 0.55 : 0.95, fillColor: '#d81b60', fillOpacity: x.off || x.ifr ? 0.03 : 0.12 } }).addTo(NT.layer);
+    if (x.at) { const k = `${x.at[0].toFixed(3)},${x.at[1].toFixed(3)}`; if (!spots.has(k)) spots.set(k, []); spots.get(k).push(x); }
+  }
+  for (const list of spots.values()) {
+    const [lon, lat] = list[0].at, far = list.every((x) => x.off || x.ifr), names = list.map((x) => x.no);
+    // Platz-NOTAMs links neben den Platz: auf dem Platz selbst lägen sie unter Start, Ziel oder Wegpunkt
+    const apt = list.some((x) => x.format === 'airport');
+    L.marker([lat, lon], { icon: L.divIcon({ className: '', html: `<span class="ntic${far ? ' fern' : ''}">N${list.length > 1 ? `<i>${list.length}</i>` : ''}</span>`, iconSize: [30, 30], iconAnchor: apt ? [54, 10] : [15, 15] }), title: `NOTAM ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` und ${names.length - 5} weitere` : ''}`, bubblingMouseEvents: false, zIndexOffset: far ? 200 : 400 })
+      .bindPopup(() => { const d = document.createElement('div'); d.className = 'ntpop'; d.innerHTML = list.map((x) => ntItem({ ...x, at: null })).join(''); if (list.length === 1) d.querySelector('details').open = true; return d; }, { maxWidth: 300, minWidth: 240 })
+      .addTo(NT.layer);
+  }
+}
+function ntGoto(id) {
+  const x = NT.items.find((i) => i.id === id);
+  if (!x || !state.map) return;
+  const b = x.area ? L.geoJSON(x.area).getBounds() : null;
+  if (b && b.isValid()) state.map.fitBounds(b.pad(0.4), { maxZoom: 12 }); else state.map.setView([x.at[1], x.at[0]], 11);
+  document.getElementById('map').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+async function ntToggle(on) {
+  NT.on = on;
+  localStorage.setItem('querschnitt.notamOn', on ? '1' : '0');
+  NT.err = '';
+  ntShow();
+  ntDraw();
+  if (!on) return;
+  if (!ntRead(NT_TOK)) {
+    const a = await askChoice('NOTAMs kommen von notambriefing.com. Dafür meldest du dich mit deinem eigenen EasyVFR-Konto an, das kostenlos ist. Es öffnet sich ein neues Fenster.', [{ label: 'Anmelden', value: 'ja', primary: true }], 'Später');
+    if (a === 'ja') ntLogin();
+    return;
+  }
+  if (!state.route) { setStatus('NOTAMs lassen sich laden, sobald Start und Ziel stehen.'); return; }
+  document.getElementById('ntFold').open = true;
+  ntLoad();
+}
+function ntInit() {
+  const row = document.getElementById('ntRow'), cb = document.getElementById('notamOn');
+  row.style.display = NOTAM.client ? '' : 'none';
+  if (!NOTAM.client) return;
+  NT.on = localStorage.getItem('querschnitt.notamOn') === '1';
+  cb.checked = NT.on;
+  cb.addEventListener('change', () => ntToggle(cb.checked));
+  // Anmeldung im anderen Fenster fertig
+  window.addEventListener('storage', (e) => {
+    if (e.key !== NT_TOK || !NT.on) return;
+    if (e.newValue && !e.oldValue) { NT.err = ''; NT.needLogin = false; document.getElementById('ntFold').open = true; ntShow(); ntLoad(); } else if (!e.newValue) { ntClear(); ntShow(); }
+  });
 }
 
 /* ---------- Online-Daten nur auf Wunsch ----------
@@ -8777,6 +9079,7 @@ function loadExtras() {
   n.tex = netScope();   // gilt auch für die 3D-Landkarte, die erst beim Öffnen der 3D-Sicht lädt
   showWx();
   const jobs = [loadLiveClouds(true), loadNavaids(true), loadWarnings()];
+  if (NT.on && ntRead(NT_TOK)) jobs.push(ntLoad());
   if (view3d.terrainTexOn && view3d.terrainMesh) jobs.push(applyTerrainTexture(true));
   return Promise.allSettled(jobs);
 }
@@ -9446,6 +9749,7 @@ function init() {
   });
   setupFullscreen();
   initViewTabs();
+  ntInit();
   // Nur bei echter Breitenänderung neu zeichnen, und erst im nächsten Frame (sonst Schleife mit der Canvas-Höhe)
   let lastW = 0, raf = 0;
   new ResizeObserver((entries) => {

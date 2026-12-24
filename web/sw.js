@@ -32,6 +32,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Wetterdaten und Höhenmodell liegen in IndexedDB, nicht im Cache der App-Hülle
   if (url.pathname.includes('/data/') || url.pathname.includes('/dem/')) return;
+  // Rücksprung der NOTAM-Anmeldung: trägt einen Einmal-Code in der Adresse, gehört in keinen Speicher
+  if (url.pathname.endsWith('/notam-login.html')) return;
   if (PLAN.test(url.pathname)) { event.respondWith(planFirst(event)); return; }
   event.respondWith(
     fetch(event.request)
