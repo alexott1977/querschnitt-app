@@ -14,6 +14,7 @@ Gitter:
 Felder:
   Motorflug:  U, V, T, RH auf Druckflaechen; HSURF (Gelaende, grob)
   Segelflug:  W (Vertikalwind) auf Hoehen ueber MSL; HBAS, HTOP (Wolkenbasis/-top), CLCT (Bewoelkung)
+  Wolken:     CLC (Bedeckung) und QC (Wolkenwasser, fuer Vereisung) auf Hoehen ueber MSL, aus den Modellebenen
   Gleitschirm: HANG = Wind (U, V) entlang des Gelaendes (Hangaufwind-Schaetzung, m/s)
 
 Beispiel:
@@ -33,6 +34,7 @@ import re
 import sys
 import tempfile
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import unquote
 
@@ -70,13 +72,17 @@ LON0, LON1 = 4.0, 18.0
 PRESSURE_VARS = [("U", "U"), ("V", "V"), ("T", "T"), ("RH", "RELHUM"), ("GH", "FI")]
 PRESSURE_UNITS = {"U": "m/s", "V": "m/s", "T": "K", "RH": "%", "GH": "m"}
 G0 = 9.80665  # Normfallbeschleunigung: FI / G0 = geopotentielle Hoehe
-DEFAULT_LEVELS = [100000, 95000, 85000, 70000, 50000, 40000, 30000, 25000]  # Pa
+DEFAULT_LEVELS = [100000, 95000, 85000, 70000, 60000, 50000, 40000, 30000, 25000]  # Pa
 HANG_LEVELS = [85000, 70000]  # Wind fuer Hangaufwind (ca. 1,5 km und 3 km MSL)
 
 # Segelflug: Vertikalwind auf Modellebenen, dann auf feste Hoehen umgerechnet
 SOAR_MODEL_LEVELS = list(range(24, 67, 2))  # ICON-Modellebenen 24..66 (1 = oben, 66 = bodennah), bis ca. 6,4 km
-HHL_LEVELS = list(range(24, 67))            # Hoehen der Ebenengrenzen (1 = oben)
+HHL_LEVELS = list(range(20, 67))            # Hoehen der Ebenengrenzen (1 = oben)
 HEIGHTS_M = list(range(500, 7001, 500))     # Hoehen ueber MSL im Paket
+# Wolken je Hoehe: Bedeckung (%) und Wolkenwasser (g/kg) aus den Modellebenen; unten dichter wegen Nebel und Stratus
+CLOUD_MODEL_LEVELS = list(range(20, 65, 2)) + [65]
+CLOUD_HEIGHTS_M = list(range(250, 4501, 250)) + list(range(5000, 7501, 500))
+CLOUD_VARS = [("CLC", "CLC", "%", 1.0), ("QC", "QC", "g/kg", 1000.0)]  # (Name, DWD-Ordner, Einheit, Faktor)
 # 2D-Felder: (interner Name, Ordnername bei DWD, Einheit)
 SURFACE_VARS = [
     ("HBAS", "HBAS_SC", "m"), ("HTOP", "HTOP_SC", "m"), ("CLCT", "CLCT", "%"),
@@ -172,11 +178,28 @@ def fetch_grib(url: str, retries: int = 3) -> bytes:
     raise RuntimeError(f"Ungueltige GRIB-Datei: {url}")
 
 
+# Dateien im Voraus und parallel laden: der Download ist der langsame Teil, dekodiert wird nacheinander
+DOWNLOADS = 6
+_pool = ThreadPoolExecutor(DOWNLOADS)
+_waiting: dict[str, Future] = {}
+
+
+def prefetch(urls) -> None:
+    for url in urls:
+        if url not in _waiting:
+            _waiting[url] = _pool.submit(fetch_grib, url)
+
+
+def take_grib(url: str) -> bytes:
+    fut = _waiting.pop(url, None)
+    return fut.result() if fut else fetch_grib(url)
+
+
 def decode_grib(url: str, tmpdir: str) -> np.ndarray:
     """Laedt eine GRIB2-Datei und liefert die Werte als 1D-Array (ICON-Gitter)."""
     path = os.path.join(tmpdir, "field.grib2")
     with open(path, "wb") as f:
-        f.write(fetch_grib(url))
+        f.write(take_grib(url))
     datasets = cfgrib.open_datasets(path, backend_kwargs={"indexpath": ""})
     try:
         ds = datasets[0]
@@ -267,6 +290,30 @@ def heights_from_layers(w_layers: np.ndarray, z_layers: np.ndarray, hsurf: np.nd
                 val = w_layers[k + 1] * (1 - t) + w_layers[k] * t
             out[hi] = np.where(inside, val, out[hi])
         out[hi] = np.where(h < hsurf + 100.0, np.nan, out[hi])
+    return out
+
+
+def cloud_on_heights(layers: np.ndarray, z_mid: np.ndarray, hsurf: np.ndarray, heights: list[int]) -> np.ndarray:
+    """Werte der Modellebenen (K x N, von oben nach unten) auf feste Hoehen ueber MSL.
+
+    Jede Hoehe steht fuer die Schicht bis zur halben Strecke zur Nachbarhoehe: es gilt der groesste Wert der Ebenen
+    darin (duenner Hochnebel geht sonst verloren), ohne Ebene darin der interpolierte. Unter dem Gelaende: NaN.
+    """
+    k_count, n = layers.shape
+    out = np.full((len(heights), n), np.nan)
+    for hi, h in enumerate(heights):
+        lo = (heights[hi - 1] + h) / 2 if hi else 0.0
+        up = (heights[hi + 1] + h) / 2 if hi + 1 < len(heights) else h + 250.0
+        inside = (z_mid >= lo) & (z_mid < up)
+        best = np.where(inside, layers, -np.inf).max(axis=0)
+        val = np.where(h <= z_mid[-1], layers[-1], np.where(h >= z_mid[0], layers[0], np.nan))
+        for k in range(k_count - 1):
+            z_up, z_dn = z_mid[k], z_mid[k + 1]
+            hit = (z_dn <= h) & (h < z_up)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                w = (h - z_dn) / (z_up - z_dn)
+            val = np.where(hit, layers[k + 1] * (1 - w) + layers[k] * w, val)
+        out[hi] = np.where(up <= hsurf, np.nan, np.where(np.isfinite(best), best, val))
     return out
 
 
@@ -395,6 +442,7 @@ def build(args: argparse.Namespace) -> None:
         log("Gelaende und Hangneigung fertig")
 
         # Gelaende-Hoehen der Modellebenen (Segelflug)
+        prefetch(model_level_url("HHL", run, k, 0) for k in HHL_LEVELS)
         hhl = {k: regrid(native(model_level_url("HHL", run, k, 0)), idx_c, w_c) for k in HHL_LEVELS}
         hsurf_c = regrid(hs_nat, idx_c, w_c)
         z_layers = []
@@ -402,12 +450,14 @@ def build(args: argparse.Namespace) -> None:
             lower = hhl[k + 1] if k + 1 in hhl else hsurf_c
             z_layers.append(0.5 * (hhl[k] + lower))
         z_layers = np.vstack(z_layers)  # K x N, Mittelpunkte der Modellebenen
-        log(f"Ebenen-Hoehen fuer Segelflug: {len(SOAR_MODEL_LEVELS)} Ebenen")
+        z_cloud = np.vstack([0.5 * (hhl[k] + hhl[k + 1]) for k in CLOUD_MODEL_LEVELS])
+        log(f"Ebenen-Hoehen: {len(SOAR_MODEL_LEVELS)} fuer Segelflug, {len(CLOUD_MODEL_LEVELS)} fuer Wolken")
 
         # ---- Motorflug: Druckflaechen, Hangaufwind ----
         total = len(steps) * len(PRESSURE_VARS) * len(levels)
         done = 0
         for step in steps:
+            prefetch(level_url(v, run, lv, step) for _, v in PRESSURE_VARS for lv in levels)
             wind_native: dict[tuple[str, int], np.ndarray] = {}
             for name, dwd_var in PRESSURE_VARS:
                 for level in levels:
@@ -428,7 +478,12 @@ def build(args: argparse.Namespace) -> None:
                     regrid(upslope, idx_f, w_f), "m/s", "fine", "u8")
 
         # ---- Segelflug: Vertikalwind auf Hoehen, Wolken ----
+        clouds_ok = True
         for step in steps:
+            prefetch(model_level_url("W", run, k, step) for k in SOAR_MODEL_LEVELS)
+            prefetch(surface_url(v, run, step) for _, v, _ in SURFACE_VARS)
+            if clouds_ok:
+                prefetch(model_level_url(v, run, k, step) for _, v, _, _ in CLOUD_VARS for k in CLOUD_MODEL_LEVELS)
             w_layers = np.vstack([regrid(native(model_level_url("W", run, k, step)), idx_c, w_c)
                                   for k in SOAR_MODEL_LEVELS])
             w_heights = heights_from_layers(w_layers, z_layers, hsurf_c, HEIGHTS_M)
@@ -445,10 +500,22 @@ def build(args: argparse.Namespace) -> None:
                     raise
                 add(name, f"{name}|{step}|-", step, None,
                     regrid(values, ii, ww), unit, "coarse", "u16")
-            log(f"  Segelflug-Felder Schritt +{step} h fertig")
+            for name, dwd_var, unit, factor in CLOUD_VARS if clouds_ok else []:
+                try:
+                    lay = np.vstack([regrid(native(model_level_url(dwd_var, run, k, step)), idx_c, w_c)
+                                     for k in CLOUD_MODEL_LEVELS]) * factor
+                except FileNotFoundError:  # ohne diese Felder schaetzt die App die Wolken aus der Feuchte
+                    log(f"  {name} nicht vorhanden, Wolken je Hoehe ausgelassen")
+                    clouds_ok = False
+                    break
+                on_h = cloud_on_heights(lay, z_cloud, hsurf_c, CLOUD_HEIGHTS_M)
+                for hi, h in enumerate(CLOUD_HEIGHTS_M):
+                    add(name, f"{name}|{step}|{h}", step, h, on_h[hi], unit, "coarse", "u8")
+            log(f"  Segelflug- und Wolkenfelder Schritt +{step} h fertig")
 
         # ---- Stuendlich: Wolkenschichten und Niederschlagsmenge je Stunde ----
         prev_acc = None
+        prefetch(surface_url(v, run, step) for step in hourly for _, v, _ in HOURLY_VARS)
         for step in hourly:
             for name, dwd_var, unit in HOURLY_VARS:
                 if name == "RR":
@@ -460,6 +527,10 @@ def build(args: argparse.Namespace) -> None:
                     values = native(surface_url(dwd_var, run, step))
                 add(name, f"{name}|{step}|-", step, None, regrid(values, idx_c, w_c), unit, "coarse", "u16")
             log(f"  Stündliche Felder +{step} h fertig")
+
+    if not clouds_ok:  # nur vollstaendig mitgeben, sonst wechselt die App zwischen den Zeitpunkten das Verfahren
+        keep = [i for i, m in enumerate(fields_meta) if m["name"] not in {v[0] for v in CLOUD_VARS}]
+        fields_meta, blobs = [fields_meta[i] for i in keep], [blobs[i] for i in keep]
 
     # Bytes schreiben; jedes Feld beginnt auf gerader Byte-Position
     chunks: list[bytes] = []
@@ -492,6 +563,7 @@ def build(args: argparse.Namespace) -> None:
         "levels_pa": levels,
         "hang_levels_pa": HANG_LEVELS,
         "heights_m": HEIGHTS_M,
+        "cloud_heights_m": CLOUD_HEIGHTS_M if clouds_ok else None,
         "encoding": {
             "u16": "value = min + q / 65534 * (max - min); q = 65535 means no value",
             "u8": "value = min + q / 254 * (max - min); q = 255 means no value",
@@ -614,6 +686,7 @@ def main() -> int:
         build(args)
     except Exception as e:  # Fehler klar melden, damit der Workflow rot wird
         log(f"FEHLER: {type(e).__name__}: {e}")
+        _pool.shutdown(wait=False, cancel_futures=True)  # wartende Downloads nicht mehr abarbeiten
         return 1
     return 0
 
