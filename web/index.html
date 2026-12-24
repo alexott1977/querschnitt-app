@@ -470,6 +470,7 @@
 <div id="netProg" class="netprog" role="progressbar" aria-label="Daten werden geladen" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
 <div id="netTip" class="nettip" hidden></div>
 <div id="netBar" class="netbar" role="status" hidden><span id="netText"></span><button id="netYes" class="primary" type="button">Ja</button><button id="netNo" type="button">Nein</button></div>
+<div id="netDone" class="netbar" role="status" hidden><span></span><button id="netRetry" class="primary" type="button">Noch einmal</button><button id="netOk" type="button">OK</button></div>
 <div id="helpOverlay" class="helpov" hidden role="dialog" aria-modal="true" aria-label="Hilfe: Bedienung und Symbole">
   <div class="helpbox">
     <button id="helpClose" class="helpclose" type="button" aria-label="Schließen">×</button>
@@ -1261,12 +1262,29 @@ async function loadPlaces() {
 }
 
 const DATA_BASE = 'data/';
-async function fetchRemoteManifest() {
-  try {
-    const r = await fetch(DATA_BASE + 'manifest.json', { cache: 'no-cache' });
-    if (r.ok) return await r.json();
-  } catch (_) { /* offline */ }
+// Bricht ab, wenn der Server zu lange schweigt: sonst wartet die App ohne Ende
+function inTime(promise, ms, text) {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new Error(text)), ms); })]).finally(() => clearTimeout(t));
+}
+// Wetterstand auf dem Server. null, wenn er nicht zu bekommen ist, der Grund steht dann in state.net.why
+async function fetchRemoteManifest(signal) {
+  for (let n = 0; n < 2 && !(signal && signal.aborted); n++) {
+    try {
+      // v: eigener Abruf, damit kein Zwischenspeicher den alten Stand liefert
+      const r = await inTime(fetch(`${DATA_BASE}manifest.json?v=${Date.now()}`, { cache: 'no-store', signal }), 15e3, 'Der Wetterserver antwortet nicht.');
+      if (r.ok) return await inTime(r.json(), 15e3, 'Der Wetterserver antwortet nicht.');
+      state.net.why = `Der Wetterserver meldet Fehler ${r.status}.`;
+    } catch (e) { state.net.why = errText(e); }
+  }
   return null;
+}
+// Gehören Paket und Verzeichnis zusammen? Das Paket trägt seine Bauzeit im gzip-Kopf, wenige Sekunden vor „generated".
+function packFits(manifest, first) {
+  const b = new Uint8Array(first);
+  if (b.length < 8) return true;
+  const t = b[4] + b[5] * 256 + b[6] * 65536 + b[7] * 16777216, d = Date.parse(manifest.generated) / 1000 - t;
+  return !t || !(d < -60 || d > 900);
 }
 
 // Leiste mit Fortschritt und „Abbrechen" für die großen Downloads; text null blendet sie aus
@@ -1277,19 +1295,21 @@ function loadBar(text, pct) {
   document.getElementById('netBar').hidden = true;
   document.getElementById('netTip').hidden = true;
   document.getElementById('loadText').textContent = text;
+  document.getElementById('netDone').hidden = true;
+  document.getElementById('loadStop').hidden = !loadAbort;
   const p = document.getElementById('loadProg');
   if (pct == null) p.removeAttribute('value'); else p.value = pct;
 }
 // Datei stückweise laden, damit die Leiste den Fortschritt zeigen kann
 async function fetchParts(url, onPct, signal) {
-  const r = await fetch0(url, { cache: 'no-cache', signal });
-  if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.');
+  const r = await inTime(fetch0(url, { cache: 'no-cache', signal }), 30e3, 'Der Server antwortet nicht.');
+  if (!r.ok) throw new Error(`Der Server meldet Fehler ${r.status}.`);
   if (!r.body) return [await r.arrayBuffer()];
   const total = Number(r.headers.get('content-length')) || PACK_MB * 1e6;
   const parts = [], reader = r.body.getReader();
   let got = 0, shown = -1;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await inTime(reader.read(), 30e3, 'Seit 30 Sekunden kommen keine Daten mehr an.').catch((e) => { reader.cancel().catch(() => {}); throw e; });
     if (done) return parts;
     parts.push(value);
     got += value.length;
@@ -1326,7 +1346,7 @@ function useAirports(list) {
 // Zeitpunkt der letzten Prüfung oder des Downloads, was neuer ist
 function fetchedAtOf(entry) {
   let checked = null;
-  try { checked = JSON.parse(localStorage.getItem('querschnitt.checked')); } catch (e) { /* unbrauchbar */ }
+  try { checked = JSON.parse(localStorage.getItem('querschnitt.geprueft')); } catch (e) { /* unbrauchbar */ }
   return entry.fetchedAt ? Math.max(entry.fetchedAt, checked && checked.build === entry.manifest.generated ? checked.at : 0) : null;
 }
 
@@ -1334,8 +1354,14 @@ function fetchedAtOf(entry) {
 async function refreshPack(net = false, force = false) {
   const local = state.pack || await kvGet('pack');
   if (!net) return local || null;
-  const remote = await fetchRemoteManifest();
+  // Die Leiste steht vom ersten Moment an, auch solange nur der Wetterstand geprüft wird
+  const check = loadAbort = new AbortController();
+  loadBar('Es wird geprüft, ob es neueres Wetter gibt …');
+  const remote = await fetchRemoteManifest(check.signal);
+  loadAbort = null;
+  loadBar(null);
   state.net.reached = !!remote;
+  if (check.signal.aborted) { state.net.aborted = true; throw new Error('Abgebrochen'); }
   const sameBuild = local && remote && local.manifest.generated === remote.generated && local.manifest.format === remote.format;
   if (remote && (force || !sameBuild)) {
     setStatus('Lade Datenpaket …');
@@ -1348,9 +1374,10 @@ async function refreshPack(net = false, force = false) {
     try {
       show(0);
       const [parts, airports] = await Promise.all([
-        fetchParts(DATA_BASE + 'pack.bin.gz', show, ctl.signal),
+        fetchParts(`${DATA_BASE}pack.bin.gz?v=${encodeURIComponent(remote.generated)}`, show, ctl.signal),
         fetch(DATA_BASE + 'airports.json', { cache: 'no-cache', signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.'); return r.json(); }),
       ]);
+      if (!packFits(remote, parts[0])) throw new Error('Auf dem Server wird gerade ein neues Wetterpaket veröffentlicht. Bitte in zwei Minuten noch einmal.');
       loadBar('Wetterdaten werden ausgepackt …');
       entry = { manifest: remote, bytes: await gunzip(parts), airports, fetchedAt: Date.now() };
       if (ctl.signal.aborted) throw new Error('Abgebrochen');
@@ -1364,7 +1391,7 @@ async function refreshPack(net = false, force = false) {
       .catch((e) => setStatus(`Das Wetter ist geladen, ließ sich aber nicht speichern (${e.message}). Ohne Internet steht es später nicht bereit.`, true));
     return entry;
   }
-  if (sameBuild) localStorage.setItem('querschnitt.checked', JSON.stringify({ build: local.manifest.generated, at: Date.now() }));   // geprüft: ist der neueste Stand
+  if (sameBuild) localStorage.setItem('querschnitt.geprueft', JSON.stringify({ build: local.manifest.generated, at: Date.now() }));   // geprüft: ist der neueste Stand
   if (local) return local;
   throw new Error('Keine Daten vorhanden. Bitte einmal mit Internetverbindung öffnen.');
 }
@@ -8660,6 +8687,7 @@ function setWxScope(scope) {
   state.net.scope = scope;
   if (scope) localStorage.setItem('querschnitt.wxScope', scope); else localStorage.removeItem('querschnitt.wxScope');
 }
+const altKey = () => Math.floor((Date.now() - (state.fetchedAt || 0)) / DATA_FRESH_MS);
 function netMissing() {
   const n = state.net, list = [];
   if (!navigator.onLine || n.busy || n.boot) return null;
@@ -8675,7 +8703,7 @@ function netMissing() {
       else if (old > RADAR_OLD_MS) list.push({ why: 'radar', key: Math.floor(old / RADAR_OLD_MS) + 1, text: `Die Radarbilder sind ${Math.round(old / 60e3)} min alt. Neu laden?` });
     }
     const age = Date.now() - (state.fetchedAt || 0);
-    if (!plan && state.route && age > DATA_FRESH_MS) list.push({ why: 'alt', key: Math.floor(age / DATA_FRESH_MS), text: `Das Wetter ist veraltet${state.fetchedAt ? `, geladen vor ${Math.round(age / 3600e3)} h` : ''}. Neu laden? Bis ${PACK_MB} MB.` });
+    if (!plan && state.route && age > DATA_FRESH_MS) list.push({ why: 'alt', key: altKey(), text: `Das Wetter ist veraltet${state.fetchedAt ? `, geladen vor ${Math.round(age / 3600e3)} h` : ''} (${packRun()}). Neu laden? Bis ${PACK_MB} MB.` });
   }
   return list.find((x) => n.no[x.why] !== x.key) || null;
 }
@@ -8684,11 +8712,32 @@ let netTimer = 0;
 function checkNet(delay = 1200) {
   clearTimeout(netTimer);
   netTimer = setTimeout(() => {
-    const m = netMissing();
+    const m = document.getElementById('netDone').hidden ? netMissing() : null;   // erst das Ergebnis zeigen, dann weiterfragen
     state.net.ask = m;
     document.getElementById('netBar').hidden = !m;
     if (m) document.getElementById('netText').textContent = m.text;
   }, delay);
+}
+// Ergebnis eines Abrufs. why: „Noch einmal" anbieten; ohne why verschwindet die Meldung von selbst
+let doneTimer = 0;
+function netDone(text, why) {
+  const box = document.getElementById('netDone');
+  clearTimeout(doneTimer);
+  state.net.retry = why || null;
+  box.hidden = !text;
+  if (!text) { checkNet(); return; }
+  document.getElementById('netBar').hidden = true;
+  box.firstElementChild.textContent = text;
+  document.getElementById('netRetry').hidden = !why;
+  if (!why) doneTimer = setTimeout(() => netDone(null), 8000);
+}
+// Ergebnis nach dem Nachladen des Wetters: neuer Lauf, schon der neueste, oder nicht geklappt
+const whyText = () => (state.net.why || 'keine Verbindung').replace(/\.?$/, '.');
+const packRun = () => (state.manifest ? `Lauf ${state.manifest.run}` : '');
+function wxFailed(why) {
+  const n = state.net;
+  n.no.alt = altKey();   // dieselbe Frage nicht gleich wieder stellen
+  netDone(`Das Wetter ließ sich nicht laden: ${whyText()}${hasWx() ? ` Es gilt weiter das gespeicherte Wetter vom ${packRun()}.` : ''}`, why);
 }
 // Ausdrücklich gebraucht: auch nach einem früheren „Nein" noch einmal fragen
 function askNet(why) { delete state.net.no[why]; checkNet(0); }
@@ -8696,8 +8745,23 @@ function answerNet(yes) {
   const m = state.net.ask;
   document.getElementById('netBar').hidden = true;
   if (!m) return;
-  if (yes) loadOnline(m.why);
+  if (yes) loadAsked(m.why, m.key);
   else { state.net.no[m.why] = m.key; checkNet(); }
+}
+async function loadAsked(why, key) {
+  const n = state.net;
+  if (n.busy) return;
+  n.why = '';
+  n.no[why] = key;   // schon beantwortet: klappt es nicht, kommt das Ergebnis und nicht dieselbe Frage
+  const old = state.manifest && state.manifest.generated, ok = await loadOnline(why);
+  if (n.aborted) return;
+  if (!ok) {
+    if (why === 'alt') wxFailed(why);
+    else netDone(`Nachladen hat nicht geklappt: ${whyText()}`, why);
+    return;
+  }
+  if (why !== '3d') delete n.no[why];
+  if (why === 'alt') netDone(state.manifest.generated === old ? `✓ Du hast schon das neueste Wetter: ${packRun()}.` : `✓ Neues Wetter geladen: ${packRun()}.`);
 }
 // Alles, was die aktuelle Strecke und Ansicht zusätzlich zum Wetterpaket braucht
 function loadExtras() {
@@ -8740,7 +8804,7 @@ async function finishRoute() {
   n.note = '';
   updateRouteUi();
   if (stopped && hasWx()) showWx();
-  if (!ok && !stopped) askChoice(hasWx() ? 'Das Wetter konnte nicht geladen werden. Es gilt weiter der gespeicherte Stand.' : 'Das Wetter konnte nicht geladen werden. Bitte später noch einmal versuchen.', [], 'OK');
+  if (!ok && !stopped) wxFailed('fertig');
 }
 async function loadOnline(why) {
   const n = state.net;
@@ -8755,6 +8819,7 @@ async function loadOnline(why) {
     else {
       state.noFit = true;
       try { if (!await loadData(true)) return false; } finally { state.noFit = false; }
+      if (why === 'alt' && !n.reached) return false;   // Server nicht erreichbar: das gespeicherte Wetter bleibt
       if (!state.route) showTokens(tokenize(el.route.value));
       if (state.radarOn) { n.radar = false; await setRadar(true); }
       await loadExtras();
@@ -8762,7 +8827,8 @@ async function loadOnline(why) {
     }
     return true;
   } catch (e) {
-    setStatus(`Nachladen fehlgeschlagen: ${errText(e)}`, true);
+    n.why = errText(e);
+    setStatus(`Nachladen fehlgeschlagen: ${n.why}`, true);
     return false;
   } finally {
     n.busy = false;
@@ -8808,9 +8874,9 @@ async function loadData(net = false, force = false) {
     return true;
   } catch (e) {
     if (state.net.aborted) {
-      state.net.no.alt = Math.floor((Date.now() - (state.fetchedAt || 0)) / DATA_FRESH_MS);   // nicht gleich wieder nach dem Neuladen fragen
+      state.net.no.alt = altKey();   // nicht gleich wieder nach dem Neuladen fragen
       setStatus(hasWx() ? `Laden abgebrochen. Es gilt weiter das gespeicherte Wetter vom Lauf ${state.manifest.run}.` : 'Laden abgebrochen. Mit „Wetter laden“ startest du neu.');
-    } else setStatus(errText(e), true);
+    } else { state.net.why = errText(e); setStatus(state.net.why, true); }
     return false;
   }
 }
@@ -9356,6 +9422,12 @@ function init() {
   // das Wetterpaket bleibt lokal erhalten und wird danach neu geprüft.
   document.getElementById('netYes').addEventListener('click', () => answerNet(true));
   document.getElementById('netNo').addEventListener('click', () => answerNet(false));
+  document.getElementById('netOk').addEventListener('click', () => netDone(null));
+  document.getElementById('netRetry').addEventListener('click', () => {
+    const why = state.net.retry;
+    netDone(null);
+    if (why === 'fertig') finishRoute(); else if (why) loadAsked(why, why === 'alt' ? altKey() : 1);
+  });
   el.refresh.addEventListener('click', async () => {
     if (!navigator.onLine) { askChoice('Kein Internet. Es gilt weiter der gespeicherte Stand.', [], 'OK'); return; }
     setStatus('Seite wird komplett neu geladen …');
@@ -9417,8 +9489,8 @@ function init() {
     .then(() => new Promise((r) => setTimeout(r, 200)))
     .then(() => loadData(forceData, forceData))
     .then(async (ok) => {
-      const fresh = forceData && !state.net.aborted;
-      if (forceData && !fresh) ok = await loadData();   // abgebrochen: das gespeicherte Wetter öffnen
+      const fresh = forceData && ok && state.net.reached, failed = forceData && !fresh && !state.net.aborted;
+      if (forceData && !fresh) ok = await loadData();   // abgebrochen oder nicht erreichbar: das gespeicherte Wetter öffnen
       state.net.boot = false;
       state.net.radar = state.radarOn && !fresh;   // ohne Bilder nachfragen, sonst sähe es nach „kein Regen" aus
       if (ok && fresh) {   // Start nach „Wetter"
@@ -9427,6 +9499,7 @@ function init() {
         setRadar(true);
       } else if (ok && !planning()) showWx();
       else updateRouteUi();
+      if (failed) wxFailed('alt'); else if (fresh) netDone(`✓ Wetter geladen: ${packRun()}.`);
       checkNet();
       if (oaKeyWanted()) askOaKey();
     })
