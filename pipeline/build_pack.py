@@ -91,7 +91,7 @@ SURFACE_VARS = [
 
 DEFAULT_STEPS = [0, 3, 6, 9, 12, 15, 18]  # Stunden ab Lauf (Druckflaechen, Wind, Segelflug)
 # Stuendliche Bodenfelder: Wolkenschichten (tief, mittel, hoch), Niederschlag als Stundenmenge, Wetter und Wolkenuntergrenze
-HOURLY_STEPS = list(range(0, 19))
+HOURLY_STEPS = list(range(0, 25))  # stündlich 0..24 h (ICON-D2 reicht für mindestens 24 h)
 HOURLY_VARS = [("CLCL", "CLCL", "%"), ("CLCM", "CLCM", "%"), ("CLCH", "CLCH", "%"),
                ("RR", "TOT_PREC", "mm/h"),  # TOT_PREC ist Summe seit Lauf -> Differenz je Stunde
                ("HZERO", "HZEROCL", "m"),   # Hoehe der 0-Grad-Grenze (Frostgrenze) ueber MSL
