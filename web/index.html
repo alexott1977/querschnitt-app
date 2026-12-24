@@ -113,17 +113,15 @@
     #map.nomap { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }
     main { padding: 10px 10px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     .chartwrap { position: relative; }
-    .windfx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; border-radius: 14px; z-index: 2; }
     .safetybanner { position: relative; margin: 8px 10px 0; padding: 9px 34px 9px 12px; border-radius: 10px; background: #3a1d00; border: 1px solid #e8a33d; color: #ffe6c2; font-size: 12.5px; line-height: 1.45; }
     .safetybanner strong { color: #ffcf8a; }
     .safetyclose { position: absolute; top: 4px; right: 6px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #ffd9a8; font-size: 18px; line-height: 1; cursor: pointer; }
     .safetyclose:hover { background: rgba(255,217,168,0.18); }
-    .safetybanner details { margin-top: 6px; }
+    .safetybanner p { margin: 6px 0; }
     .safetybanner summary { cursor: pointer; color: #ffd9a8; font-weight: 600; }
     .safetybanner ul { margin: 6px 0 0; padding-left: 18px; }
     .safetybanner li { margin: 2px 0; }
     .stalewarn { margin: 8px 10px 0; padding: 9px 12px; border-radius: 10px; background: #4a0d0d; border: 1px solid #ff6a6a; color: #ffdada; font-size: 12.5px; font-weight: 600; }
-    .maphint { margin: 6px 4px 10px; font-size: 12px; color: var(--muted); }
     .radarctl { display: flex; align-items: center; gap: 8px; margin: -4px 4px 10px; font-size: 12px; color: var(--muted); }
     .radarctl button { padding: 4px 11px; }
     .radarctl input[type=range] { flex: 1 1 120px; max-width: 280px; accent-color: #7aa8ff; }
@@ -147,7 +145,7 @@
     .fsview { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; height: 100dvh !important; margin: 0 !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; z-index: 9000 !important; background: #070d1c; }
     body.fs-active { overflow: hidden; }
     .chartwrap.fsview .elevinfo { display: none; }
-    .chartwrap.fsview #chart, .chartwrap.fsview .windfx { border: 0; border-radius: 0; }
+    .chartwrap.fsview #chart { border: 0; border-radius: 0; }
     .v3hud { position: absolute; inset: 0; pointer-events: none; display: none; }
     .v3hud.on { display: block; }
     .v3hud svg { display: block; }
@@ -210,10 +208,6 @@
     .sw i.wide { width: 40px; }
     .sw .terr { width: 40px; height: 12px; background: linear-gradient(#9c8a63, #2a2216); border-radius: 2px; }
     .sw .plan { width: 40px; height: 3px; background: var(--mag); border-radius: 2px; }
-    .sw .dashed { width: 40px; height: 0; border-top: 2px dashed #7fd8ff; background: none; }
-    .sw .cloudsw { width: 40px; height: 14px; border-radius: 6px; background: linear-gradient(#fff, #bfcbe0); }
-    .sw .ramp { width: 40px; height: 10px; background: linear-gradient(90deg, #1e3a5f, #2c7fb8, #41b6c4, #fdae61, #d73027); }
-    .sw .rampw { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(240,246,255,0), #f0f6ff); }
     .sw .dot { width: 12px; height: 12px; border-radius: 50%; background: #ffeb3b; border: 2px solid #111; }
     .sw .arrow { font-weight: 800; font-size: 14px; }
     .asinfo { font-size: 13px; line-height: 1.5; background: rgba(16,24,46,.94); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
@@ -274,7 +268,6 @@
     .sw .navdot { width: 10px; height: 10px; border-radius: 50%; background: #00e5ff; border: 2px solid #070d1c; }
     .sw .asramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(230,60,60,.7), rgba(255,150,40,.7), rgba(255,220,60,.7), rgba(90,200,120,.7)); }
     .sw .okt { width: 40px; height: 14px; border: 1px solid #333; }
-    .sw .shearramp { width: 40px; height: 10px; background: linear-gradient(90deg, rgba(255,235,59,.35), #ff8c00, #d7191c); }
     .lrow svg { display: block; flex: none; }
     .sw .rdot { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; border: 2px solid #111; }
     .lblock { grid-column: 1 / -1; margin: 6px 0; color: #d4def0; }
@@ -387,11 +380,11 @@
     #viewMap { padding-top: 6px; }
     #drawRow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 0 10px 8px; }
     #drawRow button { min-height: 46px; padding: 4px 2px; font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+    body.locked #drawBtn, body.locked #drawUndo, body.locked #routeReverse, body.locked #sdLoad, body.locked .chipx, body.locked .chip .grip, body.locked .row.routeedit { display: none !important; }
     #drawRow small { display: block; font-size: 11px; font-weight: 400; opacity: .75; }
     #drawRow i { font-style: normal; }
     @media (max-width: 480px) { #drawRow i { display: none; } }
     @media (min-width: 700px) { #drawRow { justify-content: start; grid-auto-columns: auto; } #drawRow button { padding: 6px 14px; } }
-    .maphint { margin: 8px 12px 0; }
     #map { height: 58vh; height: 58svh; min-height: 300px; }
     .flightbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; }
     .flightbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -455,12 +448,12 @@
 <body>
 <div id="safetyBanner" class="safetybanner" role="alert">
   <button id="safetyClose" class="safetyclose" type="button" aria-label="Hinweis ausblenden" title="Ausblenden">×</button>
-  <strong>⚠ Nur zur Vorplanung – kein amtliches Briefing.</strong>
-  Diese App ist kein zugelassenes Luftfahrt-Wetterprodukt. Triff flugsicherheitsrelevante
-  Entscheidungen nie allein auf ihrer Grundlage. Nutze immer das amtliche Briefing
-  (DWD Flugwetter/pc_met, GAFOR, SIGWX, SIGMET/AIRMET, METAR/TAF) und aktuelle NOTAM.
   <details>
-    <summary>Was die Daten können – und was nicht</summary>
+    <summary><strong>⚠ Nur zur Vorplanung – kein amtliches Briefing</strong></summary>
+    <p>Diese App ist kein zugelassenes Luftfahrt-Wetterprodukt. Triff flugsicherheitsrelevante
+    Entscheidungen nie allein auf ihrer Grundlage. Nutze immer das amtliche Briefing
+    (DWD Flugwetter/pc_met, GAFOR, SIGWX, SIGMET/AIRMET, METAR/TAF) und aktuelle NOTAM.</p>
+    <b>Was die Daten können – und was nicht</b>
     <ul>
       <li>Quelle: DWD&nbsp;ICON-D2 (echtes Vorhersagemodell), hier auf <span id="gridResBanner">ca.&nbsp;5,5&nbsp;km</span> vergröbert (Modell: 2,2&nbsp;km).</li>
       <li>Wind, Temperatur, Feuchte und Vereisung nur alle 3&nbsp;h; Zwischenzeiten genähert. Wolken und Niederschlag stündlich.</li>
@@ -493,15 +486,16 @@
       <li><b>Weiterer Punkt:</b> Karte oder Flugplatz antippen. Er kommt an die passende Stelle <b>zwischen Start und Ziel</b>, das Ziel bleibt dein Landeplatz. Bei einer GAFOR-Strecke wählst du in der Leiste, ob die ganze Strecke oder nur der Punkt in die Route soll. Ist das Wetter schon geladen, fragt die App vor dem Einfügen.</li>
       <li><b>✚ Neu</b> über der Karte beginnt von vorn, „Abbruch“ holt die alte zurück. <b>↶ Zurück</b> nimmt den letzten Schritt zurück, <b>Umkehren</b> dreht die Route für den Rückflug.</li>
       <li><b>SkyDemon:</b> „📂 Laden“ über der Karte übernimmt Route und Höhe aus einer <code>.flightplan</code>-Datei, „💾 Speichern“ schreibt eine und fragt nach Name und Speicherort. Flugzeug, Beladung und Höhen einzelner Abschnitte werden nicht übernommen.</li>
-      <li><b>GPX:</b> „GPX exportieren“ unter der Karte speichert die Route für Navigationsgeräte und andere Apps. Name und, wo der Browser es zulässt, Speicherort wählst du selbst.</li>
+      <li><b>GPX:</b> „GPX exportieren“ unter der Karte im Klappfach „Strecke und Export“ speichert die Route für Navigationsgeräte und andere Apps. Name und, wo der Browser es zulässt, Speicherort wählst du selbst.</li>
       <li><b>MSFS 2024:</b> „MSFS 2024 exportieren“ neben dem GPX-Export schreibt die Route mit der Plan-Höhe als <code>.pln</code>-Datei. Im Simulator im EFB (Tablet) den Flugplaner öffnen und die Datei laden.</li>
-      <li><b>Wetter laden:</b> Beim Planen lädt und rechnet die App kein Wetter, dadurch reagiert sie schnell. Kurs, Strecke und Zeit (ohne Wind) stehen sofort da. Ist die Planung fertig, tippe auf der Karte auf <b>☁ Wetter laden</b>. Unten siehst du den Fortschritt in Prozent, <b>Abbrechen</b> behält das bisherige Wetter. Danach siehst du Wind, Wolken und die Einstufung der GAFOR-Strecken. Änderst du die Route, erscheint der Knopf wieder. Ist das Wetter älter als 2 Stunden, fragt die App nach.</li>
+      <li><b>Route fertig:</b> Beim Planen lädt und rechnet die App kein Wetter, dadurch reagiert sie schnell. Kurs, Strecke und Zeit (ohne Wind) stehen sofort da. Ist die Planung fertig, tippe auf der Karte auf <b>✓ Route fertig</b>: Die Route ist dann gesperrt und das Wetter lädt. Unten siehst du den Fortschritt in Prozent, <b>Abbrechen</b> behält das bisherige Wetter. Danach siehst du Wind, Wolken und die Einstufung der GAFOR-Strecken. Zum Ändern tippst du oben auf <b>✕ Leeren</b> und planst neu, <b>↶ Zurück</b> holt die alte Route zum Bearbeiten wieder. Ist das Wetter älter als 2 Stunden, fragt die App nach.</li>
       <li>Ein Tipp auf die freie <b>Karte</b> markiert die Stelle auch im Querschnitt, sobald das Wetter geladen ist.</li>
       <li><b>Ebenen</b> (Lufträume, IFR-Wegpunkte, GAFOR, Webcams, Wetter, Radar, Niederschlag) unter der Karte und unter dem Querschnitt im Klappfach „Ebenen und Karte“ ein-/ausschalten. Dort steht nur, was für die offene Ansicht gilt.</li>
       <li><b>Ladebalken:</b> Lädt die App etwas aus dem Internet, läuft oben ein blauer Balken und unten steht, was gerade kommt.</li>
     </ul>
     <h4>Querschnitt</h4>
     <ul>
+      <li><b>Übersicht</b> zeigt Bedeckung, Vereisung, Wind und Temperatur auf einen Blick, <b>Wolken</b> malt Wolken und Niederschlag so, wie sie das Modell vorhersagt: mit Bedeckung, Unter- und Obergrenze und mm/h.</li>
       <li><b>Zoomen:</b> zwei Finger oder Strg + Mausrad – waagerecht die Strecke, senkrecht die Höhe (Shift + Mausrad = Höhe). Das Mausrad allein und ein Finger scrollen die Seite, im Vollbild zoomt das Mausrad direkt. Doppeltippen setzt zurück.</li>
       <li><b>Gelbe Linie:</b> deine Position auf der Strecke. Am Griff ◂▸ oder an der Linie seitlich ziehen, Karte und 3D-Sicht gehen mit. Im Flugmodus folgt sie dem GPS.</li>
       <li><b>Plan-Höhe:</b> das <b>lila Schild</b> am linken Rand (z. B. FL075) nach oben oder unten ziehen, oder oben unter „Höhe“ eintippen. Mit der Maus lässt sich auch die ganze Linie ziehen.</li>
@@ -570,13 +564,12 @@
   <button id="drawBtn" type="button" title="Beginnt von vorn. Mit „Abbruch“ kommt die alte Route zurück."><i>✚ </i>Neu<small>Route</small></button>
   <button id="drawUndo" type="button" hidden><i>↶ </i>Zurück<small>rückgängig</small></button>
   <button id="routeReverse" type="button" title="Start und Ziel tauschen, z. B. für den Rückflug" hidden><i>⇄ </i>Umkehren<small>Hin / zurück</small></button>
-  <button id="drawClear" type="button" hidden>Leeren</button>
+  <button id="drawClear" type="button" title="Löscht die Route. Danach neu planen, „Zurück“ holt sie zum Bearbeiten wieder." hidden>✕ Leeren<small>Route ändern</small></button>
   <button id="sdLoad" type="button" title="Route aus einer SkyDemon-Datei (.flightplan) laden"><i>📂 </i>Laden<small>SkyDemon</small></button>
   <button id="sdSave" type="button" title="Route als SkyDemon-Datei (.flightplan) speichern" hidden><i>💾 </i>Speichern<small>SkyDemon</small></button>
   <input id="sdFile" type="file" aria-label="SkyDemon-Datei wählen" hidden>
 </div>
-<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone wxload" type="button" title="Planung fertig: Wetter für diese Route laden" hidden>☁ Wetter laden</button><button id="mapLegendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="mapLegend">Legende ‹</button><div id="mapLegend" class="legend" hidden></div><div id="pickBar" class="netbar pickbar" role="group" aria-label="Angetippten Punkt übernehmen" hidden></div></div>
-<p class="maphint" id="mapHint"></p>
+<div id="map" role="region" aria-label="Karte"><button id="fsMap" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button><button id="routeDone" class="routedone wxload" type="button" title="Route festlegen und das Wetter dafür laden" hidden>✓ Route fertig</button><button id="mapLegendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="mapLegend">Legende ‹</button><div id="mapLegend" class="legend" hidden></div><div id="pickBar" class="netbar pickbar" role="group" aria-label="Angetippten Punkt übernehmen" hidden></div></div>
 <div id="radarCtl" class="radarctl" hidden>
   <button id="radarPlay" type="button" aria-label="Regenradar abspielen">▶</button>
   <input id="radarSlider" type="range" min="0" max="12" value="12" aria-label="Radar-Zeitpunkt">
@@ -607,7 +600,6 @@
   <div class="seg" id="layers" role="group" aria-label="Darstellung im Querschnitt"></div>
   <div class="chartwrap">
     <canvas id="chart" aria-label="Vertikaler Wetterquerschnitt. Zwei Finger waagerecht zoomen die Strecke, senkrecht die Höhe; Shift und Mausrad zoomen die Höhe." title="Zwei Finger: waagerecht = Strecke, senkrecht = Höhe · Strg+Mausrad = Strecke · Shift+Mausrad = Höhe · Doppeltippen = zurücksetzen"></canvas>
-    <canvas id="windfx" class="windfx" aria-hidden="true"></canvas>
     <button id="fsChart" class="fsbtn" type="button" title="Vollbild" aria-label="Vollbild">⛶</button>
     <div id="asInfo" class="asinfo" hidden></div>
     <button id="legendBtn" class="legendtab" type="button" aria-expanded="false" aria-controls="legend">Legende ‹</button>
@@ -688,7 +680,7 @@
       <label data-v="xs"><input id="sunOn" type="checkbox"> <span>Tageslicht / VFR-Tag <small>Sonnenauf- und -untergang, Dämmerung</small></span></label>
     </div>
   </details>
-  <details class="fold" id="legsFold">
+  <details class="fold" id="legsFold" data-v="map">
     <summary><span id="legsSum">Strecke und Export</span></summary>
     <div class="legs" id="legs" hidden></div>
   </details>
@@ -705,7 +697,7 @@
   </details>
   <details class="hint fold">
     <summary>Hinweis</summary>
-    <p data-for="map">Die magentafarbenen Punkte mit dem Finger oder der Maus ziehen, um Wegpunkte zu verschieben. Die Route wird dann neu berechnet.</p>
+    <p data-for="map" id="mapHint"></p>
     <p data-for="xs">1 Sekunde auf eine Stelle im Querschnitt drücken: Gefahren (Gewitter, Vereisung, Niederschlag, Windscherung, Wolken, Sicht), Wetter auf deiner Flughöhe, Lufträume und amtliche Warnungen. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo. Die Route änderst du unter „Karte“.</p>
     <p data-for="3d">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf „GPS an“ – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Beim Einschalten gilt deine Haltung des Geräts als gerade, mit <b>„Horizont 0"</b> stellst du sie neu ein. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
     <p>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Bewölkung je Höhe: ICON-D2 (DWD Open Data), bei älteren Datenpaketen Live-Bewölkung über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
@@ -765,7 +757,7 @@ const AIRPORT_TYPES = new Set(['large_airport', 'medium_airport', 'small_airport
 const FLIGHT_COLORS = { VFR: '#2ecc40', MVFR: '#1e88ff', IFR: '#ff3b30', LIFR: '#ff00ff' };
 
 const MODE_LAYERS = {
-  Motorflug: [['over', 'Übersicht'], ['wind', 'Wind'], ['cloud', 'Feuchte'], ['icing', 'Vereisung'], ['shear', 'Scherung']],
+  Motorflug: [['over', 'Übersicht'], ['sky', 'Wolken']],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -848,7 +840,7 @@ if (window.L) {
 const el = {
   route: $('route'), go: $('go'), wpIn: $('wpIn'), wpAdd: $('wpAdd'), chips: $('chips'),
   tas: $('tas'), alt: $('alt'), mode: $('mode'), base: $('base'), oaWrap: $('oaWrap'), oaKey: $('oaKey'), oaSave: $('oaSave'),
-  gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'), windfx: $('windfx'),
+  gps: $('gps'), refresh: $('refresh'), layers: $('layers'), steps: $('steps'), chart: $('chart'),
   legendBtn: $('legendBtn'), legend: $('legend'), status: $('status'), info: $('info'), mapEl: $('map'),
   wxBrief: $('wxBrief'), wxOut: $('wxOut'),
 };
@@ -858,7 +850,7 @@ const state = {
   cache: new Map(), stepCache: new Map(),
   airports: new Map(), airList: [],
   tokens: [], route: null,
-  layer: 'wind', stepIdx: 0, base: 'topo', tiles: null,
+  layer: 'over', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
   sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
   net: { on: false, scope: localStorage.getItem('querschnitt.wxScope'), boot: true, note: '', loading: false, reached: false, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
@@ -1645,6 +1637,7 @@ function buildRoute(tokens) {
 
 // Route komplett leeren (für einen sauberen Neuanfang). update3d/drawSection sind gegen state.route==null abgesichert.
 function clearRoute() {
+  localStorage.removeItem('querschnitt.routeFertig');
   setTokens([]);
   localStorage.setItem('querschnitt.route', '');
   state.view = null;
@@ -1654,9 +1647,27 @@ function clearRoute() {
   if (el.wxOut) el.wxOut.hidden = true;
   drawGafor();
   loadNavaids();
-  setStatus('Route geleert. Für eine neue Route den Start auf der Karte antippen.');
+  setStatus('Route geleert. Den neuen Start auf der Karte antippen, „↶ Zurück“ holt die alte Route wieder.');
 }
 
+/* ---------- „Route fertig“: gesperrt, bis „✕ Leeren“ sie löscht ---------- */
+const routeLocked = () => !!state.route && localStorage.getItem('querschnitt.routeFertig') === state.route.tokens.join(' ');
+function lockInfo() {   // true: gesperrt, der Tipp ändert nichts
+  if (!routeLocked()) return false;
+  hidePick();
+  setStatus('Die Route ist fertig und gesperrt. Zum Ändern auf „✕ Leeren“ tippen.', true);
+  return true;
+}
+function lockRoute() {
+  localStorage.setItem('querschnitt.routeFertig', state.route.tokens.join(' '));
+  hidePick();
+  updateRouteUi();
+  renderChips();
+  state.noFit = true;
+  drawRouteOnMap();   // Griffe weg
+  state.noFit = false;
+  setStatus(`Route fertig: ${state.route.codes.join(' → ')}. Zum Ändern auf „✕ Leeren“ tippen.`);
+}
 function setTokens(tokens) {
   const prev = state.tokens || [];
   if (prev.join(' ') !== tokens.join(' ')) {
@@ -1670,6 +1681,7 @@ function setTokens(tokens) {
 }
 // Route von Hand ändern (verschieben, löschen, umsortieren): der Kartenausschnitt bleibt stehen.
 function editRoute(tokens, seg) {
+  if (lockInfo()) return;
   state.noFit = true;
   setTokens(tokens.filter((t, i) => i === 0 || t !== tokens[i - 1]));
   state.noFit = false;
@@ -1683,7 +1695,10 @@ function updateRouteUi() {
   document.getElementById('sdSave').hidden = !state.route;
   const net = state.net, plan = !!state.route && planning(), opening = net.boot && net.scope === netScope();
   document.body.classList.toggle('nowx', !hasWx());
-  document.getElementById('routeDone').hidden = !state.route || !(net.loading || (plan && !opening));
+  const lock = routeLocked();
+  document.body.classList.toggle('locked', lock);
+  document.getElementById('drawClear').hidden = !state.drawMode && !lock;
+  document.getElementById('routeDone').hidden = !state.route || !(net.loading || !lock || (plan && !opening));
   for (const d of document.querySelectorAll('.wxneed')) {
     d.hidden = !(plan || net.loading);
     d.firstChild.textContent = !hasWx() ? (net.boot ? 'Das gespeicherte Wetter wird geöffnet …' : 'Für diese Route ist noch kein Wetter geladen.')
@@ -1692,15 +1707,15 @@ function updateRouteUi() {
   }
   wxNote(net.note);
   document.getElementById('drawBtn').innerHTML = state.drawMode ? '<i>✕ </i>Abbruch<small>alte Route</small>' : '<i>✚ </i>Neu<small>Route</small>';
-  document.getElementById('mapHint').textContent = n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
+  document.getElementById('mapHint').textContent = lock ? 'Die Route ist fertig und gesperrt. Zum Ändern oben auf „✕ Leeren“ tippen und neu planen. „↶ Zurück“ holt sie danach zum Bearbeiten wieder.' : n === 0 ? 'Neue Route: den Start auf der Karte antippen, dann das Ziel. Flugplätze lassen sich direkt antippen.'
     : n === 1 ? 'Jetzt das Ziel auf der Karte antippen.'
-      : `Karte, Flugplatz oder GAFOR-Strecke antippen: kommt zwischen Start und Ziel. Wegpunkt ziehen: verschieben, antippen: Menü.${plan ? ' Planung fertig? Dann „Wetter laden“.' : ''}`;
+      : `Karte, Flugplatz oder GAFOR-Strecke antippen: kommt zwischen Start und Ziel. Wegpunkt ziehen: verschieben, antippen: Menü. Routenlinie ziehen: neuer Wegpunkt. Planung fertig? Dann „✓ Route fertig“: Die Route ist danach gesperrt und das Wetter lädt.`;
 }
 // Beschriftung der „Wetter laden"-Knöpfe: Fortschritt beim Laden, sonst der Name
 function wxNote(text) {
   const n = state.net;
   n.note = text;
-  for (const b of document.querySelectorAll('.wxload')) { b.disabled = n.loading; b.textContent = n.loading ? text || 'Lade Wetter …' : '☁ Wetter laden'; }
+  for (const b of document.querySelectorAll('.wxload')) { b.disabled = n.loading; b.textContent = n.loading ? text || 'Lade Wetter …' : b.id === 'routeDone' && !routeLocked() ? '✓ Route fertig' : '☁ Wetter laden'; }
 }
 function showTokens(tokens) {
   hidePick();
@@ -1977,6 +1992,7 @@ function sdAirport(p) {
   return best;
 }
 async function importFlightplan(file) {
+  if (lockInfo()) return;
   try {
     if (!state.manifest) { askNet('leer'); return; }
     if (file.size > 5e6) throw new Error('Das ist keine SkyDemon-Datei (.flightplan).');
@@ -2128,7 +2144,7 @@ function saveRouteFile({ title, EXT, desc, xml, share, then, note = '' }) {
 function renderChips() {
   el.chips.innerHTML = '';
   const rl = document.getElementById('routeLine');
-  rl.innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> <button type="button" class="linkbtn">Route ändern</button>` : '';
+  rl.innerHTML = state.route ? `<b>${state.route.waypoints.map((w) => escHtml(w.code)).join(' → ')}</b> <button type="button" class="linkbtn">${routeLocked() ? 'Zur Karte' : 'Route ändern'}</button>` : '';
   if (state.route) rl.lastChild.addEventListener('click', () => setActiveView('map'));
   legsSoon();
   const list = state.route ? state.route.waypoints : state.tokens.map((t) => ({ code: tokenName(t), s: 0 }));
@@ -2138,7 +2154,7 @@ function renderChips() {
     c.tabIndex = 0;
     c.setAttribute('role', 'button');
     c.setAttribute('aria-label', `Wegpunkt ${wp.code}: Menü`);
-    c.title = 'Ziehen: Reihenfolge ändern. Antippen: Menü';
+    c.title = routeLocked() ? 'Route fertig und gesperrt' : 'Ziehen: Reihenfolge ändern. Antippen: Menü';
     c.innerHTML = `<span class="grip" aria-hidden="true">⠿</span><b>${wp.code}</b>${k > 0 ? `&nbsp;<small>${fmtNum(wp.s * NM_PER_KM)} NM</small>` : ''} `;
     const x = document.createElement('button');
     x.type = 'button';
@@ -2158,7 +2174,7 @@ function renderChips() {
 }
 // Reihenfolge durch Ziehen ändern. Mit dem Finger nur am Griff, sonst ließe sich die Seite über der Liste nicht scrollen.
 function dragChip(e, c, k) {
-  if (e.button || e.target.closest('.chipx')) return;
+  if (routeLocked() || e.button || e.target.closest('.chipx')) return;
   if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return;
   const chips = [...el.chips.children], rects = chips.map((x) => x.getBoundingClientRect());
   let moved = false, to = null;
@@ -2200,13 +2216,14 @@ function dragChip(e, c, k) {
   window.addEventListener('pointercancel', end);
 }
 function reorderWaypoint(from, to) {
-  if (from === to) return;
+  if (from === to || lockInfo()) return;
   const t = state.tokens.slice(), name = tokenName(t[from]);
   t.splice(to, 0, t.splice(from, 1)[0]);
   editRoute(t);
   setStatus(to === 0 ? `${name} ist jetzt der Start.` : to === t.length - 1 ? `${name} ist jetzt das Ziel.` : `${name} steht jetzt nach ${tokenName(t[to - 1])}.`);
 }
 function deleteWaypoint(k) {
+  if (lockInfo()) return;
   const t = state.tokens.slice(), name = tokenName(t[k]);
   const { seg, at } = splitGafor(t);
   t.splice(k, 1);
@@ -2214,6 +2231,7 @@ function deleteWaypoint(k) {
   setStatus(`${name} gelöscht. „↶ Zurück“ holt den Punkt zurück.`);
 }
 async function waypointMenu(k) {
+  if (lockInfo()) return;
   const t = state.tokens, n = t.length, name = tokenName(t[k]);
   const ap = state.airports.get(t[k]);
   const choices = [];
@@ -2562,24 +2580,14 @@ function hangGrid(sd) {
   return out;
 }
 
-function layerValues(layer, sd) {
-  const hg = getHg(sd);
-  const N = sd.N;
-  const out = new Float32Array(ROWS * N).fill(NaN);
+// Windscherung über 600 m Höhe, in m/s je km
+function shearGrid(sd) {
+  const hg = getHg(sd), N = sd.N, out = new Float32Array(ROWS * N).fill(NaN);
   for (let i = 0; i < ROWS; i++) {
-    const i0 = Math.max(0, i - 6), i1 = Math.min(ROWS - 1, i + 6);
-    const dz = (i1 - i0) * ALT_STEP_M;
+    const i0 = Math.max(0, i - 6), i1 = Math.min(ROWS - 1, i + 6), dz = (i1 - i0) * ALT_STEP_M;
     for (let j = 0; j < N; j++) {
-      const k = i * N + j;
-      const U = hg.U[k], V = hg.V[k], T = hg.T[k], RH = hg.RH[k];
-      if (!Number.isFinite(U) || !Number.isFinite(V)) continue;
-      if (layer === 'wind') out[k] = Math.hypot(U, V) * KT_PER_MS;
-      else if (layer === 'cloud') out[k] = RH;
-      else if (layer === 'shear') {
-        const du = hg.U[i1 * N + j] - hg.U[i0 * N + j];
-        const dv = hg.V[i1 * N + j] - hg.V[i0 * N + j];
-        out[k] = (Math.hypot(du, dv) / dz) * 1000;
-      }
+      if (!Number.isFinite(hg.U[i * N + j]) || !Number.isFinite(hg.V[i * N + j])) continue;
+      out[i * N + j] = (Math.hypot(hg.U[i1 * N + j] - hg.U[i0 * N + j], hg.V[i1 * N + j] - hg.V[i0 * N + j]) / dz) * 1000;
     }
   }
   return out;
@@ -2642,8 +2650,7 @@ function valuesFor(layer, sd) {
     if (layer === 'lift') v = liftGrid(sd);
     else if (layer === 'hang') v = hangGrid(sd);
     else if (layer === 'icing') v = icingGrid(sd);
-    else if (layer === 'over') v = null;   // eigene Zeichnung, siehe overTexture()
-    else v = layerValues(layer, sd);
+    else v = shearGrid(sd);
     sd.valCache.set(layer, v);
   }
   return sd.valCache.get(layer);
@@ -2821,80 +2828,203 @@ function fbm(x, y, seed) {
   return s / norm;
 }
 
-// Wolkenfeld als Rasterbild in Gerätepixeln. Dichte = Bedeckungsgrad je Schicht (CloudPath) + Rauschen,
-// Licht von oben: Oberseiten hell, Unterseiten grau; hohe Wolken (Cirrus) dünner. Einmal je Zeitschritt.
-function cloudTexture(sd, g) {
-  const key = [g.cssW, g.cssH, g.padL, g.padT, g.W, g.H, g.len, g.dpr].join('|');
-  if (sd.tex && sd.texKey === key) return sd.tex;
-  const cs = cloudCover(sd);
-  const N = sd.N, samples = state.route.samples;
-  const dpr = g.dpr;
-  const W = Math.max(2, Math.round(g.cssW * dpr)), H = Math.max(2, Math.round(g.cssH * dpr));
-
-  // Spalte -> fraktionaler Stützpunkt-Index entlang der Route
-  const jfOf = new Float32Array(W);
-  let j = 0;
-  for (let x = 0; x < W; x++) {
-    const sx = ((x / dpr) - g.padL) / g.W * g.len;
-    while (j < N - 2 && samples[j + 1].s < sx) j++;
-    const s0 = samples[j].s, s1 = samples[j + 1].s;
-    jfOf[x] = j + clamp((sx - s0) / Math.max(1e-6, s1 - s0), 0, 1);
-  }
-  // Zeile -> fraktionaler Höhenindex
-  const riOf = new Float32Array(H);
-  for (let y = 0; y < H; y++) {
-    const z = (1 - ((y / dpr) - g.padT) / g.H) * topRealM();
-    riOf[y] = clamp(z / ALT_STEP_M, 0, ROWS - 1);
-  }
-  const at = (ri, jf) => {
-    const i0 = Math.floor(ri), j0 = Math.floor(jf);
-    const i1 = Math.min(ROWS - 1, i0 + 1), j1 = Math.min(N - 1, j0 + 1);
-    const fi = ri - i0, fj = jf - j0;
-    const a = cs[i0 * N + j0], b = cs[i0 * N + j1], c = cs[i1 * N + j0], d = cs[i1 * N + j1];
-    return (a + (b - a) * fj) * (1 - fi) + (c + (d - c) * fj) * fi;
-  };
-
-  const seed = 1000 + sd.step;
-  const D = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) {
-    const yc = y / dpr;
-    const outY = yc < g.padT || yc > g.padT + g.H;
-    for (let x = 0; x < W; x++) {
-      // Außerhalb des Diagramms (Ränder, Achsen) keine Wolke
-      const xc = x / dpr;
-      if (outY || xc < g.padL || xc > g.padL + g.W) { D[y * W + x] = 0; continue; }
-      const cov = at(riOf[y], jfOf[x]);   // Bedeckung 0..1
-      // Rauschen bricht Löcher (wenig Bedeckung = aufgelockert); Blumenkohl-Struktur für fluffige Kuppen
-      const big = fbm(x / dpr / 46, y / dpr / 46, seed);
-      const bill = 1 - Math.abs(fbm(x / dpr / 20, y / dpr / 20, seed + 11) * 2 - 1);
-      D[y * W + x] = cov < 0.02 ? 0 : cov * (0.3 + 0.7 * big + 0.5 * bill * bill);
+/* ---------- Ansicht „Wolken“: Himmel und Niederschlag, wie das Modell sie vorhersagt ----------
+   Der weiße Anteil entspricht an jeder Stelle etwa der Bedeckung aus ICON-D2 (nachgemessen auf rund 1/8 genau): 2/8 = ein Viertel der Fläche, 8/8 = geschlossen.
+   Lage, Dicke und Dunkelheit (Wolkenwasser) kommen aus dem Modell, nur die Umrisse der einzelnen Wolke sind Zufall. */
+const SKY_NOISE = [   // Formen: Quellwolken, Schichtwolken, Cirren (schräge Fasern)
+  (x, y, s) => fbm(x / 50, y / 64, s) * 0.7 + fbm(x / 14, y / 12, s + 5) * 0.3,
+  (x, y, s) => fbm(x / 130, y / 17, s + 31) * 0.75 + fbm(x / 26, y / 9, s + 37) * 0.25,
+  (x, y, s) => fbm((x + y * 2.4) / 95, y / 8, s + 61) * 0.75 + fbm((x + y * 2.4) / 30, y / 5, s + 67) * 0.25,
+];
+const SKY_SEED = 1000;   // gleiche Formen in jeder Stunde: beim Abspielen flackert nichts
+let skyRanks = null, skyRankKey = '';
+// Rauschwert -> Rang 0..1 im gezeichneten Bild, damit „Rang < Bedeckung“ genau den Anteil der Fläche trifft
+function skyRankInit(W, H) {
+  if (skyRankKey === `${W}|${H}`) return;
+  skyRankKey = `${W}|${H}`;
+  skyRanks = SKY_NOISE.map((f) => {
+      const a = [];
+      for (let y = 0; y < 80; y++) for (let x = 0; x < 100; x++) a.push(f((x + 0.5) / 100 * W, (y + 0.5) / 80 * H, SKY_SEED));
+      a.sort((p, q) => p - q);
+      const t = new Float32Array(257);
+      for (let i = 0, k = 0; i <= 256; i++) { while (k < a.length && a[k] < i / 256) k++; t[i] = k / a.length; }
+      return t;
+  });
+}
+function skyRank(kind, v) {
+  const p = clamp(v, 0, 1) * 256, i = Math.min(255, Math.floor(p)), t = skyRanks[kind];
+  return t[i] + (t[i + 1] - t[i]) * (p - i);
+}
+// Mischung zweier Ränge ist nicht mehr gleichverteilt: über ihre Verteilungsfunktion zurückrechnen
+function skyBlend(x, y, t) {
+  const u = x + (y - x) * t, b = Math.min(t, 1 - t), a = 1 - b;
+  if (b < 1e-3) return u;
+  return u < b ? u * u / (2 * a * b) : u > a ? 1 - (1 - u) ** 2 / (2 * a * b) : (u - b / 2) / a;
+}
+const skyMix = (a, b, t) => a + (b - a) * t;
+const skyStep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// Niederschlag an der Stelle j: Art und Menge (mm/h). Meldet nur der Wettercode etwas, gilt „sehr leicht“.
+function skyPrecip(sd, j) {
+  const code = sd.wx ? sd.wx.code[j] : NaN, k = wxKind(code), r = sd.rain && sd.rain[j] > 0 ? sd.rain[j] : 0;
+  const wet = k === 'regen' || k === 'schnee' || k === 'hagel' || k === 'gewitter';
+  if (!wet && r < 0.1) return null;
+  return { kind: wet ? k : 'regen', r: Math.max(r, 0.05), known: r >= 0.1, fz: isFreezingPrecip(code) };
+}
+// Oberkante der sichtbaren Fallstreifen: im unteren Teil der Wolke, aus der es fällt
+function skyPrecipTop(sd, j) {
+  const e = cloudEnvelopes(sd, j), c = e.find((o) => o.cov >= 0.5) || e.find((o) => o.cov >= 0.25);
+  return c ? c.base + Math.min(0.35 * (c.top - c.base), 600) : sd.terrain[j] + 1500;
+}
+// Bedeckung und Nebel zum Zeichnen: über eine halbe Maschenweite geglättet, sonst stehen an den Gitterkanten senkrechte Wände
+function skyField(sd) {
+  if (sd.skyF) return sd.skyF;
+  const cov = cloudCover(sd), N = sd.N, m = Math.max(1, Math.round((coarseGridKm() || 5.6) / 2 / SAMPLE_KM)), c = new Float32Array(ROWS * N), fog = new Float32Array(N);
+  const is = Array.from({ length: N }, (_, j) => (sd.wx && wxKind(sd.wx.code[j]) === 'nebel' ? 1 : 0));
+  for (let i = 0; i <= ROWS; i++) {   // letzte Runde: Nebel am Boden
+    const v = (j) => (i < ROWS ? cov[i * N + j] : is[j]), ok = (j) => i === ROWS || i * ALT_STEP_M >= sd.terrain[j];
+    let s = 0, n = 0;
+    for (let j = 0; j < m; j++) if (j < N && ok(j)) { s += v(j); n++; }
+    for (let j = 0; j < N; j++) {
+      if (j + m < N && ok(j + m)) { s += v(j + m); n++; }
+      if (j - m - 1 >= 0 && ok(j - m - 1)) { s -= v(j - m - 1); n--; }
+      const a = n ? Math.max(0, s / n) : 0;
+      if (i < ROWS) c[i * N + j] = a; else fog[j] = Math.min(1, 2 * a);
     }
   }
-
+  return (sd.skyF = { c, fog });
+}
+const skyCache = [];   // die letzten Bilder, damit Verschieben der Zeit zurück sofort geht
+function skyTexture(sd, g) {
+  const q = Math.min(g.dpr, Math.sqrt(450e3 / (g.W * g.H))), w = Math.max(2, Math.round(g.W * q)), h = Math.max(2, Math.round(g.H * q)), top = topRealM();
+  const key = [w, h, g.vA, g.len, top].join('|'), hit = skyCache.find((c) => c.sd === sd && c.key === key);
+  if (hit) return hit.c;
+  const { c: cov, fog: fogW } = skyField(sd), qc = sd.cqc, T = getHg(sd).T, N = sd.N, seed = SKY_SEED;
+  skyRankInit(Math.round(g.W), Math.round(g.H));
+  const D = new Float32Array(w * h), K = new Float32Array(w * h), C = new Float32Array(w * h), dz = top / h;
+  const jf = Float32Array.from({ length: w }, (_, x) => sFrac(g.vA + ((x + 0.5) / w) * g.len));
+  for (let y = 0; y < h; y++) {
+    const z = (1 - (y + 0.5) / h) * top, ri = clamp(z / ALT_STEP_M, 0, ROWS - 1), i0 = Math.floor(ri), i1 = Math.min(ROWS - 1, i0 + 1), fi = ri - i0;
+    for (let x = 0; x < w; x++) {
+      const j0 = Math.floor(jf[x]), j1 = Math.min(N - 1, j0 + 1), fj = jf[x] - j0, k = y * w + x;
+      const bi = (F) => (F[i0 * N + j0] * (1 - fj) + F[i0 * N + j1] * fj) * (1 - fi) + (F[i1 * N + j0] * (1 - fj) + F[i1 * N + j1] * fj) * fi;
+      let c = bi(cov), fog = 0;
+      const jn = fj < 0.5 ? j0 : j1;
+      if (fogW[jn] > 0) { const a = z - sd.terrain[jn]; if (a < 320) { fog = fogW[jn] * (1 - skyStep(180, 320, a)); c = Math.max(c, fog); } }
+      if (c < 0.02) continue;
+      const tc = bi(T) - 273.15, X = x / q, Y = y / q;
+      const ci = Number.isFinite(tc) ? skyStep(-26, -38, tc) : skyStep(6000, 8500, z), st = Math.max(skyStep(0.55, 0.92, c), fog);
+      let u = 0;
+      if (ci < 1) u = skyBlend(st < 1 ? skyRank(0, SKY_NOISE[0](X, Y, seed)) : 0, st > 0 ? skyRank(1, SKY_NOISE[1](X, Y, seed)) : 0, st);
+      if (ci > 0) u = skyBlend(u, skyRank(2, SKY_NOISE[2](X, Y, seed)), ci);
+      const sf = Math.min(c, 0.05 + 0.05 * ci), d = skyStep(-sf, sf, c >= 0.97 ? 1 : c - u);
+      if (d <= 0) continue;
+      D[k] = d; C[k] = ci;
+      K[k] = (0.22 + 1.7 * Math.min(0.7, qc ? Math.max(0, bi(qc)) || 0 : 0.12 * c)) * (1 - 0.85 * ci) * (1 - 0.8 * fog);
+    }
+  }
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const ctx = c.getContext('2d');
-  const img = ctx.createImageData(W, H);
-  const px = img.data;
-  for (let y = 0; y < H; y++) {
-    const yu = Math.max(0, y - 3) * W, yd = Math.min(H - 1, y + 3) * W;
-    const hi = clamp((riOf[y] * ALT_STEP_M - 5500) / 3500, 0, 1);  // 0 tief … 1 hoch (Cirrus)
-    for (let x = 0; x < W; x++) {
-      const k = y * W + x;
-      const a = clamp(D[k], 0, 1) * (1 - 0.5 * hi);   // hohe Wolken dünner, durchsichtiger
-      if (a < 0.03) continue;
-      // Oberseite (Dichte nimmt nach unten zu) hell, Unterseite grau; hohe Wolken heller
-      const light = clamp(0.6 + 2.0 * (D[yd + x] - D[yu + x]) + 0.3 * hi, 0.3, 1);
-      px[k * 4] = 160 + 95 * light;
-      px[k * 4 + 1] = 172 + 83 * light;
-      px[k * 4 + 2] = 195 + 60 * light;
-      px[k * 4 + 3] = 255 * a * 0.9;
+  c.width = w; c.height = h;
+  const cx = c.getContext('2d'), img = cx.createImageData(w, h), px = img.data, e = Math.max(1, Math.round(2.5 * q)), clear = Math.exp(-dz / 1200);
+  // Licht von oben: je mehr Wolke darüber liegt, desto grauer. Es streut etwas zur Seite, sonst entstünden senkrechte Streifen.
+  let od = new Float32Array(w), od2 = new Float32Array(w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) od2[x] = 0.25 * (od[Math.max(0, x - e)] + od[Math.min(w - 1, x + e)]) + 0.5 * od[x];
+    [od, od2] = [od2, od];
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x, d = D[k];
+      if (!d) { od[x] *= clear; continue; }
+      od[x] += d * K[k] * dz / 380;
+      const rel = (D[Math.min(h - 1, y + e) * w + x] - D[Math.max(0, y - e) * w + x]) * 0.22 + (D[y * w + Math.min(w - 1, x + e)] - D[y * w + Math.max(0, x - e)]) * 0.08;
+      const L = clamp(0.2 + 0.8 * Math.exp(-od[x]) + rel, 0.12, 1), o = k * 4;
+      px[o] = skyMix(84, 255, L); px[o + 1] = skyMix(94, 255, L); px[o + 2] = skyMix(112, 255, L);
+      px[o + 3] = 255 * d * (0.97 - 0.5 * C[k]);
     }
   }
-  ctx.putImageData(img, 0, 0);
-  sd.tex = c;
-  sd.texKey = key;
+  cx.putImageData(img, 0, 0);
+  skyCache.push({ sd, key, c });
+  if (skyCache.length > 4) skyCache.shift();
   return c;
+}
+// Niederschlag: Dichte der Tropfen und Flocken nach mm/h, Schnee wird unter der 0-°C-Grenze zu Regen, Neigung nach dem Wind
+function skyRain(ctx, sd, g, xOf, yOf) {
+  const hg = getHg(sd), sm = state.route.samples, N = sd.N, P = [];
+  for (let j = 0; j < N; j++) P.push(skyPrecip(sd, j));
+  state.rainMaxSec = 0;
+  if (!P.some(Boolean)) return;
+  const drops = new Path2D(), ice = new Path2D(), snow = new Path2D(), hail = new Path2D(), stepX = 4, runs = [];
+  for (let x = g.padL; x < g.padL + g.W; x += stepX) {
+    const s = g.vA + ((x + stepX / 2 - g.padL) / g.W) * g.len, f = sFrac(s), j = Math.min(N - 1, Math.round(f)), p = P[j];
+    if (!p) { runs.push(null); continue; }
+    if (p.known) state.rainMaxSec = Math.max(state.rainMaxSec, p.r);
+    const gnd = sd.terrain[j], yT = yOf(skyPrecipTop(sd, j)), yB = yOf(gnd), th = toRad(sm[j].track), lg = Math.log10(1 + 4 * p.r);
+    const iG = clamp(Math.ceil(gnd / ALT_STEP_M), 0, ROWS - 1), cold = hg.T[iG * N + j] < 273.65, a = clamp(0.1 + 0.2 * lg, 0.1, 0.5);
+    const gr = ctx.createLinearGradient(0, yT, 0, yB), col = cold ? '226,233,242' : '78,98,128';
+    gr.addColorStop(0, `rgba(${col},0)`); gr.addColorStop(0.18, `rgba(${col},${a})`); gr.addColorStop(1, `rgba(${col},${a * 0.8})`);
+    ctx.fillStyle = gr; ctx.fillRect(x, yT, stepX + 0.4, Math.max(0, yB - yT));
+    const dens = clamp(0.14 + 0.34 * lg, 0.14, 0.85), xi = Math.round(x / stepX);
+    let phase = '', yR = NaN;   // yR: Oberkante des Regens, darüber fällt Schnee
+    for (let y = yT + 4, yi = Math.floor(yT / 8); y < yB; y += 8, yi++) {
+      const z = (1 - (y - g.padT) / g.H) * topRealM(), i = clamp(Math.round(z / ALT_STEP_M), 0, ROWS - 1), k = i * N + j, tK = hg.T[k], h1 = hash2(xi, yi, 71), h2 = hash2(xi, yi, 73);
+      const wet = p.fz || (p.kind !== 'schnee' || !cold) && (Number.isFinite(tK) ? tK > 273.65 + h2 : p.kind !== 'schnee');
+      phase = p.kind === 'hagel' && h2 < 0.5 ? 'h' : wet ? 'r' : 's';
+      if (wet && !Number.isFinite(yR)) yR = y;
+      if (h1 > dens * (phase === 's' ? 0.8 : 1)) continue;
+      const X = x + h2 * stepX, Y = y + (h1 / dens) * 6 - 3, al = Number.isFinite(hg.U[k]) ? (hg.U[k] * Math.sin(th) + hg.V[k] * Math.cos(th)) * KT_PER_MS : 0;
+      if (phase === 'h') { hail.moveTo(X + 2.2, Y); hail.arc(X, Y, 2.2, 0, 7); }
+      else if (phase === 's') { const r = 1 + h2 * 0.9; snow.moveTo(X + r, Y); snow.arc(X, Y, r, 0, 7); }
+      else { const l = 6 + 5 * lg, dx = clamp(al / 40, -0.6, 0.6) * l, D2 = p.fz ? ice : drops; D2.moveTo(X - dx / 2, Y - l / 2); D2.lineTo(X + dx / 2, Math.min(yB, Y + l / 2)); }
+    }
+    const kind = p.kind === 'gewitter' || p.kind === 'hagel' ? p.kind : p.fz ? 'eis' : cold ? 'schnee' : 'regen', last = runs[runs.length - 1], yL = kind === 'regen' ? (Number.isFinite(yR) ? yR : yB - 8) : yT;   // „Regen“ steht im Regen, nicht im Schnee darüber
+    if (last && last.kind === kind) { last.x1 = x + stepX; if (p.known) last.r = Math.max(last.r, p.r); if (yB - yL > last.h) { last.h = yB - yL; last.yT = yL; last.yB = yB; last.xm = x; } } else runs.push({ kind, x0: x, x1: x + stepX, xm: x, r: p.known ? p.r : 0, yT: yL, yB, h: yB - yL });
+  }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(28,66,150,0.8)'; ctx.stroke(drops);
+  ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(214,0,150,0.9)'; ctx.stroke(ice);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(60,90,140,0.55)'; ctx.lineWidth = 0.8; ctx.fill(snow); ctx.stroke(snow);
+  ctx.fillStyle = '#eef9ff'; ctx.strokeStyle = 'rgba(40,90,150,0.95)'; ctx.lineWidth = 1; ctx.fill(hail); ctx.stroke(hail);
+  ctx.lineCap = 'butt';
+  const NAME = { regen: 'Regen', schnee: 'Schnee', hagel: 'Hagel', gewitter: '⚡ Gewitter', eis: 'Gefrierender Regen' };
+  const put = [];
+  return runs.filter(Boolean).flatMap((r) => {
+    if (r.kind === 'gewitter') {
+      for (let x = (r.x0 + r.x1) / 2 - Math.floor((r.x1 - r.x0) / 180) * 45, n = 0; n <= Math.floor((r.x1 - r.x0) / 180); n++, x += 90) {
+        const b = new Path2D(); let X = x; b.moveTo(X, r.yT);
+        for (let i = 1; i <= 7; i++) { X += (hash2(i, Math.round(x), 91) - 0.5) * 16; b.lineTo(X, r.yT + (r.yB - r.yT) * i / 7); }
+        ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(120,60,0,0.7)'; ctx.lineWidth = 4.5; ctx.stroke(b); ctx.strokeStyle = '#ffe23b'; ctx.lineWidth = 2.4; ctx.stroke(b);
+      }
+    }
+    const x = clamp(r.xm, g.padL + 62, g.padL + g.W - 62);
+    const mid = (r.yT + r.yB) / 2 + 4, y = (r.kind === 'gewitter' || r.kind === 'eis' ? [mid, mid - 16, mid + 16, mid - 32] : [mid]).find((v) => !put.some((t) => Math.abs(t.x - x) < 128 && (Math.abs(t.y - v) < 15 || t.kind === r.kind)));
+    if (y === undefined) return [];
+    put.push({ x, y, kind: r.kind });
+    return [{ x, y, col: r.kind === 'eis' ? '#a0006e' : r.kind === 'gewitter' ? '#8a1c00' : '#0b3a78', text: NAME[r.kind] + (r.r ? ` bis ${r.r < 10 ? fmtNum(r.r, 1) : fmtInt(r.r)} mm/h` : r.kind === 'regen' || r.kind === 'schnee' ? ', sehr leicht' : '') }];
+  });
+}
+// Beschriftung der Wolkenschichten: Bedeckung, Unter- und Obergrenze in ft über dem Meer
+function skyLabels(ctx, sd, g, xOf, yOf, taken) {
+  const font = '700 11px system-ui, sans-serif', cells = Math.max(1, Math.round(g.W / 165)), ft = (m) => fmtInt(Math.round(m * FT_PER_M / 100) * 100), top = topRealM();
+  ctx.save(); ctx.font = font;
+  for (let n = 0; n < cells; n++) {
+    const s0 = g.vA + (n / cells) * g.len, s1 = g.vA + ((n + 1) / cells) * g.len, best = {};
+    for (let j = Math.ceil(sFrac(s0)); j <= Math.floor(sFrac(s1)); j++) {
+      for (const e of cloudEnvelopes(sd, j)) {
+        if (e.cov < 0.125 || e.base > top) continue;
+        const b = e.base > 6000 ? 2 : e.base - sd.terrain[j] > 2000 ? 1 : 0;
+        if (!best[b] || e.cov * 1000 + e.top - e.base > best[b].v) best[b] = { v: e.cov * 1000 + e.top - e.base, e, j };
+      }
+    }
+    for (const { e, j } of Object.values(best)) {
+      const okt = OV_OKTA.find((o) => e.cov >= o[0]);
+      if (!okt) continue;
+      const text = e.top < top ? `${okt[2]} ${ft(e.base)}–${ft(e.top)} ft` : `${okt[2]} ab ${ft(e.base)} ft`, hw = ctx.measureText(text).width / 2 + 4;
+      const x = clamp(xOf(state.route.samples[j].s), g.padL + hw, g.padL + g.W - hw), mid = (Math.max(yOf(top), yOf(e.top)) + yOf(e.base)) / 2 + 4;
+      const y = [mid, yOf(e.base) + 13, yOf(e.top) - 5, mid + 16, mid - 16].find((v) => v > g.padT + 12 && v < yOf(sd.terrain[j]) - 4 && !taken.some((t) => Math.abs(t.x - x) < t.hw + hw && Math.abs(t.y - v) < 14));
+      if (y === undefined) continue;
+      taken.push({ x, y, hw });
+      haloText(ctx, text, x, y, '#10213f', font);
+    }
+  }
+  ctx.restore();
 }
 
 // Flugkategorie aus der Wolkenbasis ueber Gelaende (ohne Sichtweite, daher Schaetzung)
@@ -2906,51 +3036,6 @@ function flightCat(sd, j) {
   if (agl < 1000) return 'IFR';
   if (agl < 3000) return 'MVFR';
   return 'VFR';
-}
-
-/* ---------- Farben ---------- */
-const RAMP = [[0, [30, 58, 95]], [0.25, [44, 127, 184]], [0.5, [65, 182, 196]], [0.75, [253, 174, 97]], [1, [215, 48, 39]]];
-function ramp(t) {
-  t = clamp(t, 0, 1);
-  for (let k = 1; k < RAMP.length; k++) {
-    if (t <= RAMP[k][0]) {
-      const [t0, c0] = RAMP[k - 1], [t1, c1] = RAMP[k];
-      const f = (t - t0) / (t1 - t0);
-      return c0.map((c, n) => c + (c1[n] - c) * f);
-    }
-  }
-  return RAMP[RAMP.length - 1][1];
-}
-
-// Windbarbe: der Strich zeigt entlang der Strecke, woher der Wind kommt (Rückenwind = Strich nach hinten).
-// Fahnen und Federn zeigen die Gesamtstärke: Fahne 50 kt, Feder 10 kt, halbe Feder 5 kt.
-function drawBarb(ctx, x, y, c, sp) {
-  const col = c >= 0 ? '#7cfc9a' : '#ff8a80';
-  const off = c >= 0 ? -1 : 1;          // Lage des Strich-Endes relativ zur Station
-  const L = 18;
-  const ex = x + off * L;
-  const toSt = -off;                     // Richtung vom Strich-Ende zur Station
-  const P = (q) => ex + toSt * q;
-  const H = 9;
-  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, y); ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
-  if (sp < 2.5) return;
-  const n50 = Math.floor(sp / 50);
-  let rem = sp - n50 * 50;
-  const n10 = Math.floor(rem / 10);
-  rem -= n10 * 10;
-  const n5 = rem >= 5 ? 1 : 0;
-  let p = 0;
-  for (let k = 0; k < n50; k++) {
-    ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p + 6), y); ctx.lineTo(P(p) - toSt * 4, y - H); ctx.closePath(); ctx.fill();
-    p += 6;
-  }
-  for (let k = 0; k < n10; k++) {
-    ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p) - toSt * 4, y - H); ctx.stroke();
-    p += 3.5;
-  }
-  if (n5) { ctx.beginPath(); ctx.moveTo(P(p), y); ctx.lineTo(P(p) - toSt * 2, y - H / 2); ctx.stroke(); }
 }
 
 // Windfieder wie auf Wetterkarten: der Schaft zeigt dorthin, woher der Wind kommt (oben = Nord)
@@ -3040,37 +3125,6 @@ function haloText(ctx, text, x, y, col = '#000', font = '600 11px system-ui, san
   ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.strokeText(text, x, y);
   ctx.fillStyle = col; ctx.fillText(text, x, y);
   ctx.restore();
-}
-
-function pixelFor(layer, v) {
-  if (!Number.isFinite(v)) return null;
-  if (layer === 'lift' || layer === 'hang') {
-    if (Math.abs(v) < 0.2) return null;
-    const a = clamp(Math.abs(v) / 2.0, 0.25, 0.9) * 255;
-    return v > 0 ? [255, Math.round(200 - 140 * clamp(v / 3, 0, 1)), 60, a] : [60, 140, 255, a];
-  }
-  if (layer === 'wind') return [...ramp(v / 80), 225];
-  if (layer === 'shear') {
-    // Scherung in m/s je km: unter 0,5 unsichtbar, dann gelb → orange → kräftig rot
-    if (v < 1) return null;
-    const t = clamp((v - 1) / 9, 0, 1);
-    const mix = (a, b, f) => a.map((c, n) => Math.round(c + (b[n] - c) * f));
-    const col = t < 0.5 ? mix([255, 235, 59], [255, 140, 0], t * 2) : mix([255, 140, 0], [215, 25, 28], (t - 0.5) * 2);
-    return [...col, Math.round(120 + 135 * t)];
-  }
-  if (layer === 'cloud') {
-    const t = clamp((v - 80) / 20, 0, 1);
-    const a = t * t * (3 - 2 * t);
-    return a > 0.02 ? [240, 246, 255, a * 210] : null;
-  }
-  if (layer === 'icing') {
-    if (v === ICE_LIGHT) return [120, 220, 255, 120];   // leicht: hellblau
-    if (v === ICE_MOD) return [255, 213, 79, 175];       // mäßig: gelb
-    if (v === ICE_SEV) return [255, 90, 40, 220];        // stark: kräftig orange-rot
-    if (v === ICE_SLD) return [214, 0, 150, 225];        // SLD/gefrierender Regen: magenta
-    return null;
-  }
-  return null;
 }
 
 /* ---------- Zeichnen: Querschnitt ---------- */
@@ -3652,7 +3706,7 @@ function countriesFor(box) {
 }
 
 // Luftraum-Bänder im Querschnitt: von Untergrenze bis Obergrenze, nur wo die Route hindurchführt
-function drawAirspaces(ctx, sd, xOf, yOf, samples, planM, ov = false) {   // Übersicht: nur Balken auf der Plan-Linie, Flächen würden das Wetter verdecken
+function drawAirspaces(ctx, sd, xOf, yOf, samples, planM) {   // nur Balken auf der Plan-Linie, Flächen würden das Wetter verdecken
   const hits = asRouteHits();
   const onPlan = [], labels = [], bars = [];   // Namen, die sich überdecken, entfallen
   ctx.save();
@@ -3671,18 +3725,6 @@ function drawAirspaces(ctx, sd, xOf, yOf, samples, planM, ov = false) {   // Üb
     const col = AS_CLASS_COL[a.cls] || AS_DEFAULT_COL;
     let conflict = false;
     for (const r of runs) {
-      ctx.beginPath();
-      r.forEach((j, k) => {
-        const x = xOf(samples[j].s), y = yOf(highAt(j));
-        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      for (let k = r.length - 1; k >= 0; k--) {
-        const j = r[k];
-        ctx.lineTo(xOf(samples[j].s), yOf(lowAt(j)));
-      }
-      ctx.closePath();
-      ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},0.22)`;
-      if (!ov) ctx.fill();
       // Umriss in Pixeln, für den Klick auf den Luftraum
       const poly = [];
       r.forEach((j) => poly.push([xOf(samples[j].s), yOf(highAt(j))]));
@@ -3690,7 +3732,7 @@ function drawAirspaces(ctx, sd, xOf, yOf, samples, planM, ov = false) {   // Üb
       const onRun = Number.isFinite(planM) && r.some((j) => planM >= lowAt(j) && planM <= highAt(j));
       state.asBands.push({ a, poly, onRun });
       if (onRun) conflict = true;
-      if (ov) {   // antippen und 1 Sekunde drücken zeigen auch die Lufträume in anderen Höhen
+      {   // antippen und 1 Sekunde drücken zeigen auch die Lufträume in anderen Höhen
         const y = yOf(planM);
         for (let k = 0, from = -1; onRun && k <= r.length; k++) {
           const j = r[k], inside = k < r.length && planM >= lowAt(j) && planM <= highAt(j);
@@ -3703,18 +3745,6 @@ function drawAirspaces(ctx, sd, xOf, yOf, samples, planM, ov = false) {   // Üb
           if (x1 - x0 > 10 && !labels.some((l) => Math.abs(l.x - lx) < l.hw + hw)) { labels.push({ x: lx, y, hw }); bars.push([label, lx, y - 10]); }
           from = -1;
         }
-        continue;
-      }
-      ctx.strokeStyle = onRun ? '#ffffff' : `rgba(${col[0]},${col[1]},${col[2]},0.85)`;
-      ctx.lineWidth = onRun ? 2.5 : 1;
-      ctx.stroke();
-      if (r.length >= 5) {
-        const mid = r[Math.floor(r.length / 2)];
-        const label = a.name.length > 26 ? `${a.name.slice(0, 25)}…` : a.name;
-        const lx = xOf(samples[mid].s), ly = Math.max(state.layout.padT + 12, yOf(highAt(mid)) + 13), hw = ctx.measureText(label).width / 2 + 3;
-        if (labels.some((l) => Math.abs(l.x - lx) < l.hw + hw && Math.abs(l.y - ly) < 12)) continue;
-        labels.push({ x: lx, y: ly, hw });
-        haloText(ctx, label, lx, ly, '#000', '600 10px system-ui, sans-serif');
       }
     }
     if (conflict) onPlan.push(a);
@@ -6225,63 +6255,20 @@ function drawSection(opts = {}) {
   const ov = layer === 'over';   // Übersicht im Stil der DWD-Karte
   ctx.fillStyle = ov ? rgb(OV_SKY) : sky;
   ctx.fillRect(padL, padT, W, H);
+  const skyGeo = { dpr, padL, padT, W, H, vA, len };
+  let skyTexts = [];
 
   // Datenfeld
   if (ov) {
     const tex = overTexture(sd);
     ctx.drawImage(tex, (vA / total) * tex.width, 0, (len / total) * tex.width, tex.height, padL, padT, W, H);
   } else {
-  const vals = valuesFor(layer, sd);
-  const off = document.createElement('canvas');
-  off.width = N;
-  off.height = ROWS;
-  const octx = off.getContext('2d');
-  const img = octx.createImageData(N, ROWS);
-  for (let i = 0; i < ROWS; i++) {
-    const row = ROWS - 1 - i;
-    for (let j = 0; j < N; j++) {
-      const c = pixelFor(layer, vals[i * N + j]);
-      const o = (row * N + j) * 4;
-      if (c) { img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = c[3]; }
-    }
-  }
-  octx.putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  const jStart = vA <= 0 ? 0 : sFrac(vA);
-  const jEnd = view.b >= total - 1e-6 ? N : sFrac(view.b);
-  // Nur die Zeilen bis zur Obergrenze zeichnen (Zeile ROWS-1 ist die Bodenhöhe)
-  const topRows = Math.min(ROWS, Math.ceil(topRealM() / ALT_STEP_M) + 1);
-  ctx.drawImage(off, jStart, ROWS - topRows, Math.max(1, jEnd - jStart), topRows, padL, padT, W, H);
-
-  // Durchscheinende Schicht-Hüllen (cloudpath.app-Stil): zeigen Basis–Obergrenze je Wolkenschicht
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(padL, padT, W, H);
-  ctx.clip();
-  for (let j = 0; j < N - 1; j++) {
-    const envs = cloudEnvelopes(sd, j);
-    if (!envs.length) continue;
-    const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s), w = Math.max(1, x1 - x0 + 0.6);
-    for (const e of envs) {
-      if (e.cov < 0.12) continue;
-      const yT = yOf(e.top), yB = yOf(e.base);
-      if (yB - yT < 1) continue;
-      const al = 0.08 + 0.16 * e.cov;
-      const grd = ctx.createLinearGradient(0, yT, 0, yB);
-      grd.addColorStop(0, `rgba(198,224,248,${al * 0.6})`);
-      grd.addColorStop(0.5, `rgba(168,205,236,${al})`);
-      grd.addColorStop(1, `rgba(140,184,222,${al * 0.75})`);
-      ctx.fillStyle = grd;
-      ctx.fillRect(x0, yT, w, yB - yT);
-    }
-  }
-  ctx.restore();
-
-  // Wolken aus dem Bedeckungsgrad mit Rauschen für Kuppen und Ausfransungen
-  // Die Wolkentextur deckt immer die ganze Strecke ab; hier wird nur das Sichtfenster ausgeschnitten
-  const cloudTex = cloudTexture(sd, { cssW, cssH, dpr, padL, padT, W, H, len: total });
-  ctx.drawImage(cloudTex, (padL + (vA / total) * W) * dpr, 0, (len / total) * W * dpr, cloudTex.height, padL, 0, W, cssH);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL, padT, W, H); ctx.clip();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(skyTexture(sd, skyGeo), padL, padT, W, H);
+    skyTexts = skyRain(ctx, sd, skyGeo, xOf, yOf) || [];   // Niederschlag vor dem Gelände zeichnen, Texte zum Schluss
+    ctx.restore();
   }
 
   // Hoehenlinien: ft links, m rechts
@@ -6357,7 +6344,7 @@ function drawSection(opts = {}) {
   // Lufträume (nur mit openAIP-Schlüssel und eingeschaltet)
   state.asOnPlan = [];
   state.asBands = [];
-  if (state.asOn !== false && state.airspacesAll) drawAirspaces(ctx, sd, xOf, yOf, samples, planM, ov);
+  if (state.asOn !== false && state.airspacesAll) drawAirspaces(ctx, sd, xOf, yOf, samples, planM);
 
   // Gipfelhoehen
   const peaks = [];
@@ -6393,7 +6380,7 @@ function drawSection(opts = {}) {
         ctx.fillRect(x0, yOf(zF), x1 - x0 + 0.5, yOf(sd.terrain[j]) - yOf(zF));
       }
     }
-    for (let j = 0; j < N; j++) {
+    for (let j = 0; ov && j < N; j++) {   // die Ansicht „Wolken“ zeichnet Niederschlag und Nebel selbst
       const k = wxKind(sd.wx.code[j]);
       if (!k || k === 'dunst') continue;
       const x0 = xOf(samples[j].s);
@@ -6408,7 +6395,7 @@ function drawSection(opts = {}) {
       const yT = yOf(precipTopM(sd, j)), yB = yOf(gnd);
       ctx.fillStyle = k === 'gewitter' ? 'rgba(255,214,0,0.12)' : k === 'schnee' ? 'rgba(255,255,255,0.10)' : k === 'hagel' ? 'rgba(170,228,255,0.14)' : 'rgba(110,180,255,0.12)';
       ctx.fillRect(x0, yT, x1 - x0 + 0.5, yB - yT);
-      ctx.strokeStyle = ctx.fillStyle = ov && k === 'regen' ? 'rgba(0,50,190,0.55)' : ov && k === 'gewitter' ? 'rgba(200,0,0,0.75)' : WX_COLOR[k];
+      ctx.strokeStyle = ctx.fillStyle = k === 'regen' ? 'rgba(0,50,190,0.55)' : k === 'gewitter' ? 'rgba(200,0,0,0.75)' : WX_COLOR[k];
       ctx.lineWidth = 1;
       ctx.beginPath();
       if (k === 'schnee' || k === 'hagel') {
@@ -6455,27 +6442,7 @@ function drawSection(opts = {}) {
     ctx.restore();
   }
 
-  // Wolkenbasis (gestrichelt)
   if (ov) drawIsotherms(ctx, sd, xOf, yOf, vA, view.b);
-  else {
-    const bt = cloudBT(sd);
-    ctx.save();
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = 'rgba(127,216,255,0.95)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    let pen = false;
-    for (let j = 0; j < N; j++) {
-      const v = bt.base[j];
-      if (Number.isFinite(v) && v > 0) {
-        const x = xOf(samples[j].s), y = yOf(v);
-        if (pen) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-        pen = true;
-      } else pen = false;
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
 
   // Nullgradgrenze (0 °C / Frostgrenze, m MSL): rot, wichtig für Vereisung.
   // Primär aus dem Modellfeld HZEROCL (sd.zero), sonst aus dem Temperaturprofil berechnet.
@@ -6507,8 +6474,8 @@ function drawSection(opts = {}) {
     ctx.restore();
   }
 
-  // Windbarben (Übersicht und Wind): Richtung, aus der der Wind kommt, und Staerke
-  if (ov || layer === 'wind') {
+  // Windfiedern: Richtung, aus der der Wind kommt, und Staerke
+  if (ov) {
     const hg = getHg(sd);
     // Abstand so waehlen, dass die Barben sich nicht ueberlappen (ca. 56 px horizontal, 46 px vertikal)
     const sStep = Math.max(1, Math.round(56 / (W / N)));
@@ -6521,10 +6488,7 @@ function drawSection(opts = {}) {
         const k = i * N + j;
         const U = hg.U[k], V = hg.V[k];
         if (!Number.isFinite(U)) continue;
-        if (ov) { drawBarbDir(ctx, xOf(samples[j].s), yOf(z), (Math.atan2(-U, -V) * 180) / Math.PI, Math.hypot(U, V) * KT_PER_MS); continue; }
-        const th = toRad(samples[j].track);
-        const c = (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;
-        drawBarb(ctx, xOf(samples[j].s), yOf(z), c, Math.hypot(U, V) * KT_PER_MS);
+        drawBarbDir(ctx, xOf(samples[j].s), yOf(z), (Math.atan2(-U, -V) * 180) / Math.PI, Math.hypot(U, V) * KT_PER_MS);
       }
     }
   }
@@ -6571,8 +6535,8 @@ function drawSection(opts = {}) {
   }
 
   // Niederschlag (ICON-D2, Stundenmenge am gewählten Zeitpunkt): blaue Spur über dem Gelände
-  state.rainMaxSec = 0;
-  if (sd.rain) {
+  if (ov) state.rainMaxSec = 0;
+  if (ov && sd.rain) {
     for (let j = 0; j < N - 1; j++) {
       const r = sd.rain[j];
       if (!(r > 0.1)) continue;
@@ -6586,6 +6550,14 @@ function drawSection(opts = {}) {
     if (state.rainMaxSec > 0) {
       haloText(ctx, `Regen bis ${fmtNum(state.rainMaxSec, 1)} mm/h`, padL + 6, padT + H - 6, '#0b4a8a', undefined, 'left');
     }
+  }
+
+  // Ansicht „Wolken“: Art und Menge des Niederschlags, dann die Schichten mit Bedeckung und Höhen
+  if (!ov) {
+    const taken = Number.isFinite(planM) ? [12, 28].map((d) => ({ x: padL + W - 70, y: yOf(planM) - d, hw: 66 })) : [];   // Schild am Ende der Flugweg-Linie freihalten
+    ctx.font = '700 11px system-ui, sans-serif';
+    for (const r of skyTexts) { const hw = ctx.measureText(r.text).width / 2 + 4; taken.push({ x: r.x, y: r.y, hw }); haloText(ctx, r.text, r.x, r.y, r.col, '700 11px system-ui, sans-serif'); }
+    skyLabels(ctx, sd, skyGeo, xOf, yOf, taken);
   }
 
   // Eigene Position
@@ -6667,7 +6639,8 @@ function drawSection(opts = {}) {
     const yBar = padT + H + 24, hBar = 8;
     for (let j = 0; j < N - 1; j++) {
       const cat = flightCat(sd, j);
-      const x0 = xOf(samples[j].s), x1 = xOf(samples[j + 1].s);
+      const x0 = Math.max(padL, xOf(samples[j].s)), x1 = Math.min(padL + W, xOf(samples[j + 1].s));   // beim Zoomen nicht über den Rand
+      if (x1 <= x0) continue;
       ctx.fillStyle = FLIGHT_COLORS[cat];
       ctx.fillRect(x0, yBar, Math.max(1, x1 - x0 + 0.5), hBar);
     }
@@ -6756,86 +6729,9 @@ function drawSection(opts = {}) {
   const flyX = xOf(state.flyS);
   if (flyX >= padL - 1 && flyX <= padL + W + 1) { state.flyX = flyX; drawPosLine(ctx, flyX, padT, padT + H); }
   if (state.planY != null && state.planY > padT - 2) drawPlanGrip(ctx, state.planY, padL, cssH);
-  // Wind-Animation: Overlay nur in der Ebene „Wind" speisen, sonst anhalten
-  setWindFx(layer === 'wind'
-    ? { sd, hg: getHg(sd), samples, vA, len, total, padL, W, padT, H, cssW, cssH, dpr, topM: topRealM() }
-    : null);
-
   updateInfo(sd, eta);
   if (!el.legend.hidden) renderLegend(sd);
   if (!opts.fromFly) schedule3d();
-}
-
-/* ---------- Wind-Animation im Querschnitt (Ebene „Wind") ---------- */
-// Partikel driften entlang der Strömung (Rückenwind nach vorn, Gegenwind zurück); Tempo = Windstärke.
-function setWindFx(cfg) {
-  state.windCtx = cfg;
-  const fx = el.windfx;
-  if (!fx) return;
-  if (!cfg) { stopWindFx(); return; }
-  fx.width = Math.round(cfg.cssW * cfg.dpr);
-  fx.height = Math.round(cfg.cssH * cfg.dpr);
-  fx.style.height = `${cfg.cssH}px`;
-  const c = fx.getContext('2d');
-  c.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, 0);
-  c.clearRect(0, 0, cfg.cssW, cfg.cssH);
-  const n = Math.round(clamp(cfg.W / 7, 50, 220));
-  state.windParts = [];
-  for (let i = 0; i < n; i++) state.windParts.push(windSpawn(cfg));
-  startWindFx();
-}
-function stopWindFx() {
-  if (state.windRaf) { cancelAnimationFrame(state.windRaf); state.windRaf = 0; }
-  const fx = el.windfx;
-  if (fx) { const c = fx.getContext('2d'); if (c) c.clearRect(0, 0, fx.width, fx.height); }
-}
-function windSpawn(W) {
-  return { x: W.padL + Math.random() * W.W, y: W.padT + Math.random() * W.H, life: 0.6 + Math.random() * 2.6 };
-}
-function windAlongKt(W, x, y) {
-  const s = W.vA + ((x - W.padL) / W.W) * W.len;
-  const z = (1 - (y - W.padT) / W.H) * W.topM;
-  const N = W.sd.N;
-  let j = Math.round((s / W.total) * (N - 1));
-  j = j < 0 ? 0 : j > N - 1 ? N - 1 : j;
-  if (z < W.sd.terrain[j] + 80) return null;      // unter Grund kein Wind
-  const i = Math.round(z / ALT_STEP_M);
-  if (i < 0 || i >= ROWS) return null;
-  const k = i * N + j;
-  const U = W.hg.U[k], V = W.hg.V[k];
-  if (!Number.isFinite(U) || !Number.isFinite(V)) return null;
-  const th = toRad(W.samples[j].track);
-  return (U * Math.sin(th) + V * Math.cos(th)) * KT_PER_MS;   // + = Rückenwind (nach vorn)
-}
-function startWindFx() {
-  if (state.windRaf || !state.windCtx || !el.windfx) return;
-  let last = performance.now();
-  const PXPS_PER_KT = 3.2;
-  const tick = (now) => {
-    const W = state.windCtx;
-    if (!W || !el.windfx.offsetParent) { state.windRaf = 0; return; }   // ausgeblendet: anhalten, drawSection() startet neu
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const c = el.windfx.getContext('2d');
-    c.globalCompositeOperation = 'destination-out';
-    c.fillStyle = 'rgba(0,0,0,0.14)';
-    c.fillRect(0, 0, W.cssW, W.cssH);
-    c.globalCompositeOperation = 'source-over';
-    c.lineWidth = 1.3;
-    for (const p of state.windParts) {
-      const along = windAlongKt(W, p.x, p.y);
-      p.life -= dt;
-      if (along == null || p.life <= 0 || p.x < W.padL || p.x > W.padL + W.W || p.y < W.padT || p.y > W.padT + W.H) {
-        Object.assign(p, windSpawn(W)); continue;
-      }
-      const nx = p.x + along * PXPS_PER_KT * dt;
-      const sp = Math.abs(along);
-      c.strokeStyle = `rgba(180,220,255,${clamp(sp / 45, 0.12, 0.65)})`;
-      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(nx, p.y); c.stroke();
-      p.x = nx;
-    }
-    state.windRaf = requestAnimationFrame(tick);
-  };
-  state.windRaf = requestAnimationFrame(tick);
 }
 
 function meanComp(arr) {
@@ -6852,13 +6748,11 @@ function renderLegend(sd) {
   rows.push(row('<i class="terr"></i>', 'Gelände, braun: Höhe aus dem Datenpaket. Die Zahlen sind Gipfelhöhen'));
   rows.push(row('<i class="plan"></i>', 'Flugweg auf Plan-Höhe (magenta). Am Ende: Flugzeit, am Punkt: FL. Das lila Schild am linken Rand ziehen, um die Plan-Höhe zu ändern'));
   rows.push(row('<i class="rdot"></i>', 'Rote Punkte: weniger als 1000 ft über Gelände auf der Plan-Höhe'));
-  if (state.layer !== 'over' && state.asOn !== false && state.airspacesAll) {
-    rows.push(row('<i class="asramp"></i>', 'Luftraum-Band: Farbe nach ICAO-Klasse. Rot A–C, orange D, gelb E, grün F/G. Weißer, dicker Rand = Plan-Höhe liegt darin. Antippen zeigt die Infos'));
-  }
   if (state.navOn !== false && state.navAll) {
     rows.push(row('<i class="navdot"></i>', 'IFR-Wegpunkte: Funkfeuer (VOR, NDB) nahe der Route. Auf der Karte mit Kennung, im Querschnitt als Dreieck mit Frequenz'));
   }
-  if (sd.wx && state.wxOn !== false) {
+  if (sd.wx && state.wxOn !== false && state.layer !== 'over') rows.push(row('<i class="visbar"></i>', 'Leiste oben: Sichtweite, grobe Schätzung. Rot unter 1 km, orange unter 5 km, gelb unter 10 km'));
+  if (sd.wx && state.wxOn !== false && state.layer === 'over') {
     rows.push(row('<i class="wxsw" style="background:rgba(200,210,220,0.5)"></i>', 'Nebel: graue Schicht am Boden, rund 300 m hoch (aus dem Wettercode des Modells)'));
     rows.push(row('<i class="wxsw" style="background:rgba(110,180,255,0.9)"></i>', 'Regen: blaue Striche mit ☔, Säule von der Wolkenbasis bis zum Boden'));
     rows.push(row('<i class="wxsw" style="background:#f5f9ff"></i>', 'Schnee: weiße Punkte mit ❄ in der Säule'));
@@ -6877,9 +6771,15 @@ function renderLegend(sd) {
     rows.push(row('<svg width="40" height="22" viewBox="0 0 40 22"><path d="M6 14H34M6 14L3 5M10 14L7 5M14 14L12.5 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>', 'Wind wie auf der Wetterkarte: der Schaft zeigt dorthin, woher der Wind kommt (oben = Nord). Halbe Feder 5 kt, Feder 10 kt, Fahne 50 kt'));
     rows.push(row('', `${sd.clc ? 'Bedeckung je Höhe aus dem Modell ICON-D2. ' : 'Dieses ältere Datenpaket enthält noch keine Wolken je Höhe, die Schichten sind geschätzt. '}Vereisung ist aus Wolken, Wolkenwasser, Feuchte und Temperatur geschätzt, nicht das amtliche ADWICE-Produkt des DWD.`), ...below);
   } else {
-  rows.push(row('<i class="cloudsw"></i>', 'Wolken: Dichte aus dem Bedeckungsgrad des Modells (tief, mittel, hoch). Tiefe Wolken dicht mit grauer Unterseite, hohe (Cirrus) dünn und durchsichtig'));
-  rows.push(row('<i class="dashed"></i>', 'Wolkenbasis (gestrichelt): Untergrenze der untersten Wolkenschicht über dem Meeresspiegel'));
-  rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #e62828"></i>', '0 °C-Grenze / Nullgradgrenze (rote Linie): Frostgrenze aus dem Modell (HZEROCL), sonst aus dem Temperaturprofil. Oberhalb davon und bei Feuchte ist Vereisung möglich.'));
+    const below = rows.splice(0), sw = (c) => `<i class="wxsw" style="background:${c}"></i>`;
+    if (state.asOn !== false) below.unshift(row('<i class="okt" style="background:rgb(255,150,40)"></i>', 'Balken auf der Fluglinie: Luftraum auf deiner Plan-Höhe'));
+    rows.push(row(sw('linear-gradient(#fff,#8d99ad)'), 'Wolken: Der weiße Anteil entspricht etwa der Bedeckung (2/8 = ein Viertel der Fläche, 8/8 = geschlossen). Je dicker und wasserreicher, desto dunkler die Unterseite'));
+    rows.push(row('', '<b>FEW</b> 1–2/8, <b>SCT</b> 3–4/8, <b>BKN</b> 5–7/8, <b>OVC</b> 8/8, dahinter Unter- und Obergrenze in ft über dem Meer'));
+    rows.push(row(sw('#1c4296'), 'Regen: je dichter die Striche, desto mehr mm/h. Sie neigen sich mit dem Wind entlang der Strecke'));
+    rows.push(row(sw('#fff'), 'Schnee: weiße Flocken. In der Nähe der 0-°C-Grenze wird Schnee zu Regen'));
+    rows.push(row(sw('#d60096'), 'Gefrierender Regen'), row(sw('#ffe23b'), 'Gewitter: gelber Blitz. Hagel: helle Körner mit dunklem Rand'));
+    rows.push(row('<i style="display:inline-block;width:40px;height:0;border-top:2px solid #e62828"></i>', '0-°C-Grenze: darüber ist in Wolken Vereisung möglich'));
+    rows.push(row('', `${sd.clc ? 'Lage, Dicke, Bedeckung und Wolkenwasser stammen je Höhe aus dem Modell ICON-D2 des DWD' : 'Dieses ältere Datenpaket enthält keine Wolken je Höhe, die Schichten sind geschätzt'}. Die Umrisse der einzelnen Wolken sind frei gezeichnet, das Modell kennt sie nicht.`), ...below);
   }
   if (sd.soar) {
     rows.push(`<div class="lblock"><b>Flugkategorie</b> (Schätzung aus der Untergrenze der Wolken${sd.ceil ? ' (mehr als 4/8, DWD)' : sd.clc ? ' ab 5/8' : ''} über Gelände; ohne Sichtweite und Niederschlag)
@@ -6892,28 +6792,7 @@ function renderLegend(sd) {
       <small>Maßgeblich bleibt das amtliche Briefing (METAR, TAF, Sichtweite und NOTAM).</small></div>`);
   }
   if (state.pos) rows.push(row('<i class="dot"></i>', 'Deine Position'));
-  const L = state.layer;
-  if (L === 'wind') {
-    rows.push(row('<i class="ramp"></i>', 'Windstärke 0–80 kt (blau → rot)'));
-    rows.push(row('<svg width="44" height="22" viewBox="0 0 44 22"><path d="M40 20H22M28 20l-4-9" fill="none" stroke="#7cfc9a" stroke-width="1.6" stroke-linecap="round"/><polygon points="22,20 28,20 18,11" fill="#7cfc9a"/><circle cx="40" cy="20" r="1.8" fill="#7cfc9a"/></svg>', 'Grün: Rückenwind. Der Strich zeigt nach hinten, woher der Wind kommt'));
-    rows.push(row('<svg width="44" height="22" viewBox="0 0 44 22"><path d="M4 20H22M16 20l4-9" fill="none" stroke="#ff8a80" stroke-width="1.6" stroke-linecap="round"/><polygon points="22,20 16,20 26,11" fill="#ff8a80"/><circle cx="4" cy="20" r="1.8" fill="#ff8a80"/></svg>', 'Rot: Gegenwind. Der Strich zeigt nach vorn, woher der Wind kommt'));
-    rows.push(row('<span class="barb">Fahne 50 kt · Feder 10 kt · halbe Feder 5 kt</span>', 'Anzahl der Fahnen und Federn = Stärke'));
-  } else if (L === 'cloud') {
-    rows.push(row('<i class="rampw"></i>', 'Relative Feuchte 80–100 %'));
-  } else if (L === 'icing') {
-    rows.push(row('<i style="background:#78dcff"></i>', sd.clc ? 'Leichte Vereisung (Wolken bei 0 bis −20 °C)' : 'Leichte Vereisung (unterkühltes Wasser, 0 bis −25 °C, feucht)'));
-    rows.push(row('<i style="background:#ffd54f"></i>', sd.clc ? 'Mäßige Vereisung (dichte, feuchte Wolken bei −1 bis −20 °C oder ab 0,1 g/m³ unterkühltes Wasser)' : 'Mäßige Vereisung (−2 bis −15 °C, hohe Feuchte)'));
-    rows.push(row('<i style="background:#ff5a28"></i>', sd.clc ? 'Starke Vereisung (ab 0,6 g/m³ unterkühltes Wasser)' : 'Starke Vereisung (−2 bis −12 °C, gesättigt)'));
-    rows.push(row('<i style="background:#d60096"></i>', 'Unterkühlte große Tröpfchen (SLD) / gefrierender Regen: gefährlichste Vereisung'));
-    rows.push(row('', 'Schätzung aus Temperatur und Feuchte (ICON-D2); kein Vereisungs-Produkt. Vor dem Flug amtliche Icing-Charts (z. B. GAFOR/SIGWX) prüfen.'));
-  } else if (L === 'shear') {
-    rows.push(row('<i class="shearramp"></i>', 'Windscherung in m/s je km: gelb ab 1, rot ab 10'));
-  } else if (L === 'lift' || L === 'hang') {
-    rows.push(row('<i style="background:#ff8c3c"></i>', 'Steigen (rot/gelb)'));
-    rows.push(row('<i style="background:#3c8cff"></i>', 'Sinken (blau)'));
-    if (L === 'hang') rows.push(row('<i class="terr"></i>', 'Bis 1000 m über Gelände, Schätzung'));
-  }
-  if (['over', 'wind', 'cloud', 'icing', 'shear'].includes(L)) {
+  {
     const hBasis = sd.gh
       ? 'Höhen aus den echten geopotentiellen Modellhöhen.'
       : 'Höhen nach Standardatmosphäre (ISA); die wahre Höhe kann um 100–300 m abweichen.';
@@ -7024,7 +6903,9 @@ function initMap() {
     // Nach dem Ziehen des gelben Punkts kommt ein Klick: der soll nichts markieren
     if (Date.now() - (state.posDraggedAt || 0) < 400) return;
     const near = tapTarget(e.latlng);
-    if (!near && state.route && !planning()) markCrossSection(e.latlng.lat, e.latlng.lng);   // zeigt die Stelle auch im Querschnitt
+    const mark = !near && state.route && !planning();
+    if (mark) markCrossSection(e.latlng.lat, e.latlng.lng);   // zeigt die Stelle auch im Querschnitt
+    if (mark && routeLocked()) return;
     pickPoint(near ? near.tok : coordToken(e.latlng.lat, e.latlng.lng));
   });
   setBase(localStorage.getItem('querschnitt.base') || 'topo', true);
@@ -7532,6 +7413,7 @@ function showPick(title, latlng, layer, buttons) {
   bar.classList.toggle('oben', y > window.innerHeight - bar.offsetHeight - 30);
 }
 function pickPoint(tok) {
+  if (lockInfo()) return;
   const ll = latLonOfToken(tok), pt = parseToken(tok).kind === 'pt';
   if (!inData(ll, pt ? 'Dieser Punkt' : tok)) return;
   // Start und Ziel ohne Rückfrage. Ist die Karte nicht zu sehen (Suchfeld in einer anderen Ansicht), an die passende Stelle.
@@ -7548,6 +7430,7 @@ function pickPoint(tok) {
   showPick(name, [ll.lat, ll.lon], L.circleMarker([ll.lat, ll.lon], { renderer: state.pointRenderer, radius: 13, weight: 4, color: '#e040fb', fillColor: '#fff', fillOpacity: 0.35, interactive: false }), buttons);
 }
 function pickGafor(r, latlng, openInfo) {
+  if (routeLocked()) { hidePick(); openInfo(latlng); return; }   // gesperrt: nur die Einstufung zeigen
   const { rest, seg } = splitGafor(state.tokens), buttons = [], tok = coordToken(latlng.lat, latlng.lng);
   if (state.route) {
     const { k } = bestLeg(gaforTokens(r), rest);
@@ -7596,6 +7479,7 @@ function drawDraftPoint(lat, lon) {
   L.circleMarker([lat, lon], { renderer: state.canvasRenderer, radius: 9, weight: 3, color: '#c62828', fillColor: '#c62828', fillOpacity: 0.55, interactive: false }).addTo(state.routeLayer);
 }
 function undoLastWaypoint() {
+  if (lockInfo()) return;
   const h = state.drawHist.pop();
   if (!h) { setStatus('Nichts mehr zurückzunehmen.'); return; }
   state.gaforSegment = h.seg;
@@ -7611,6 +7495,7 @@ function clearDrawRoute() {
   setStatus('Route geleert – tippe den Start auf die Karte.');
 }
 function setDrawMode(on) {
+  if (on && lockInfo()) return;
   state.drawMode = on;
   const b = document.getElementById('drawBtn');
   b.classList.toggle('on', on);
@@ -7645,7 +7530,7 @@ function dragRouteLine(path) {
   path.addEventListener('mousedown', (e) => e.preventDefault());   // sonst startet der Browser sein eigenes Ziehen und bricht ab
   path.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    if (e.button || !state.route) return;
+    if (e.button || !state.route || lockInfo()) return;
     const from = state.map.mouseEventToLatLng(e);
     const k = legAt(from.lat, from.lng);
     const a = state.route.waypoints[k], b = state.route.waypoints[k + 1];
@@ -7687,14 +7572,17 @@ function drawRouteOnMap() {
   hideBand();
   L.polyline(latlngs, { renderer: state.lineRenderer, color: '#e040fb', weight: 3, opacity: 0.95, interactive: false }).addTo(state.routeLayer);
   // Breite unsichtbare Fläche zum Anfassen: Ziehen fügt einen Wegpunkt ein, Antippen auch
-  const grab = L.polyline(latlngs, { renderer: state.lineRenderer, color: '#000', weight: 26, opacity: 0, interactive: true }).addTo(state.routeLayer);
-  dragRouteLine(grab.getElement());
+  const lock = routeLocked();
+  if (!lock) {
+    const grab = L.polyline(latlngs, { renderer: state.lineRenderer, color: '#000', weight: 26, opacity: 0, interactive: true }).addTo(state.routeLayer);
+    dragRouteLine(grab.getElement());
+  }
   // Jeder Wegpunkt ist ein großer Griff, den man mit dem Finger (oder der Maus) verschieben kann.
   // Start rot, Ziel gelb – auf einen Blick vom Rest der Wegpunkte zu unterscheiden.
   state.route.waypoints.forEach((wp, k) => {
     const endCls = k === 0 ? ' wp-start' : (k === state.route.waypoints.length - 1 ? ' wp-end' : '');
     const icon = L.divIcon({ className: 'wp-handle-wrap', html: `<div class="wp-handle${endCls}"></div>`, iconSize: [44, 44], iconAnchor: [22, 22] });
-    const m = L.marker([wp.lat, wp.lon], { icon, draggable: true, zIndexOffset: 1000, title: `${wp.code}: ziehen zum Verschieben, antippen für Menü` })
+    const m = L.marker([wp.lat, wp.lon], { icon, draggable: !lock, zIndexOffset: 1000, title: lock ? wp.code : `${wp.code}: ziehen zum Verschieben, antippen für Menü` })
       .bindTooltip(wpLabel(wp.code), { permanent: true, direction: 'top', className: 'wp-label', offset: [0, -14] })
       .addTo(state.routeLayer);
     m.wpCode = wp.code;
@@ -8707,7 +8595,6 @@ function setActiveView(name) {
   // Ein Vollbild der alten Ansicht beenden: sonst bleibt die Seite für das Scrollen gesperrt
   const fs = document.querySelector('.fsview'), fsPane = VIEW_TABS.find((t) => t.name === name);
   if (fs && !(fsPane && document.getElementById(fsPane.pane).contains(fs))) fsExit();
-  if (name !== 'xs') stopWindFx();
   if (document.body.dataset.view && document.body.dataset.view !== name) window.scrollTo(0, 0);
   document.body.dataset.view = name;   // Route ändern und Hinweise hängen davon ab
   hideSectionPop();
@@ -9209,12 +9096,16 @@ function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpOv.hidden) showHelp(false); });
   // Route auf der Karte zeichnen
   document.getElementById('drawBtn').addEventListener('click', () => setDrawMode(!state.drawMode));
-  for (const b of document.querySelectorAll('.wxload')) b.addEventListener('click', (e) => { e.stopPropagation(); finishRoute(); });
+  for (const b of document.querySelectorAll('.wxload')) b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (b.id === 'routeDone' && state.route && !routeLocked()) { lockRoute(); if (!planning()) return; }   // Wetter dieser Route ist schon da
+    finishRoute();
+  });
   L.DomEvent.disableClickPropagation(document.getElementById('routeDone'));
   L.DomEvent.disableClickPropagation(document.getElementById('pickBar'));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePick(); });
   document.getElementById('drawUndo').addEventListener('click', undoLastWaypoint);
-  document.getElementById('drawClear').addEventListener('click', clearDrawRoute);
+  document.getElementById('drawClear').addEventListener('click', () => (routeLocked() ? clearRoute() : clearDrawRoute()));
   document.getElementById('routeReverse').addEventListener('click', reverseRoute);
   const sdFile = document.getElementById('sdFile');
   document.getElementById('sdSave').addEventListener('click', exportFlightplan);
@@ -9224,6 +9115,7 @@ function init() {
   initMap();
   el.mode.addEventListener('change', () => { fillLayers(true); drawSection(); });
   const goRoute = () => {
+    if (lockInfo()) return;
     const t = tokenize(el.route.value);
     if (t.every((x) => inData(latLonOfToken(x), x))) setTokens(t);
   };
