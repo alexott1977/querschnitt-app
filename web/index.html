@@ -422,6 +422,7 @@
       <li><b>Position verschieben:</b> im Höhenprofil unter der 3D-Sicht die <b>gelbe Linie</b> seitlich ziehen oder eine Stelle antippen. Die lila Linie nach oben oder unten ziehen ändert die Plan-Höhe.</li>
       <li><b>Vorhersage:</b> Mit dem Schieber wählst du die Zeit der 3D-Sicht. „Vorhersage abspielen“ läuft im Zeitraum, den du unter <b>von</b> und <b>bis</b> einstellst, im gewählten Tempo.</li>
       <li><b>Synthetic Vision:</b> Fahrt (GS), Höhe und Kurs aus dem GPS; <b>Querneigung</b> aus dem Lagesensor (Freigabe beim Einschalten – je nach Einbaulage ungenau, kein Ersatz für Bordinstrumente).</li>
+      <li><b>Wolken:</b> auch links und rechts der Strecke (bis 50 km, am Handy 35 km) stehen sie so, wie das Modell sie dort vorhersagt: Bedeckung, Unter- und Obergrenze.</li>
       <li>Wolken, Lufträume, Orte, Karte/Straßen und Synthetic Vision in der 3D-Leiste ein-/ausblenden; „Abspielen" fliegt die Strecke ab.</li>
       <li><b>Simulation (fs2ff):</b> zeigt in der Synthetic Vision statt des echten GPS die Position aus dem Microsoft Flight Simulator (MSFS 2024). Beim Anhaken öffnet sich eine Anleitung mit allen Schritten. Nötig sind auf demselben PC <a href="https://github.com/jeffdamp-wave/fs2ff/releases" target="_blank" rel="noopener">fs2ff</a> ab Version 1.8.5 und die kleine Brücke <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> (Python), weil Browser die Daten von fs2ff nicht direkt empfangen können. „GPS an“ und Simulation schließen sich gegenseitig aus. Mit einem laufenden MSFS noch nicht getestet.</li>
     </ul>
@@ -2516,6 +2517,7 @@ function modelClouds(sd) {
   for (let j = 0; j < N; j++) {
     let a0 = 0;
     while (a0 < h.length - 1 && !Number.isFinite(cov[a0][j])) a0++;
+    if (a0 === h.length - 1) continue;   // außerhalb des Modellgebiets: keine Angabe
     const at = (z) => {
       if (z < h[a0]) return z >= h[a0] - CLOUD_LOW_M ? [cov[a0][j], qc[a0][j]] : [0, 0];
       let a = a0;
@@ -4168,6 +4170,7 @@ function resize3d() {
 
 function render3d() {
   if (!view3d.renderer) return;
+  sortClouds();
   view3d.renderer.render(view3d.scene, view3d.camera);
   placeLabels3d();
 }
@@ -4790,6 +4793,7 @@ function update3d(opts = {}) {
   drawHud3d(s, flyKm, svOn);
   // Dunst: in der Übersicht weiter weg, in der Flugansicht nah
   if (v.scene.fog) { v.scene.fog.near = v.over ? 300 : 15; v.scene.fog.far = v.over ? 1200 : 140; }
+  if (v.clouds) { v.clouds.mat.uniforms.uNear.value = v.scene.fog.near; v.clouds.mat.uniforms.uFar.value = v.scene.fog.far; }
   render3d();
   drawElev(s);
   // Schieber und Info
@@ -5082,40 +5086,53 @@ function addWeather3d(T, sd, parent) {
   }
 }
 
-// Wolkenschichten entlang der Strecke: von der Wolkenbasis bis zur Obergrenze (gleiche Daten wie der Wetterquerschnitt)
-// Wolken-Material: Mitte durchsichtig, Ränder weiß (Umriss); fill = Füllfarbe der Mitte
-// Wolken als texturierte Billboards: eine gerenderte Wolkentextur (Rauschen, flache Unterseite,
-// helle Oberseite) auf vielen Partikeln, die immer zur Kamera zeigen und sich drehen.
-const CLOUD_PT_VERT = `
-  attribute float aSize;
-  attribute vec3 aColor;
-  attribute float aAlpha;
-  attribute float aRot;
-  uniform float uH;
-  varying vec3 vC;
-  varying float vA;
-  varying float vRot;
+// Wolken als Bildflächen, die immer zur Kamera zeigen, je Wolke mit eigener Breite und Höhe. Von der Seite ist sie so hoch
+// wie die Schicht und hat eine flache Unterseite, von unten ist sie grau und rund, von oben weiß. Den ausgefransten Rand
+// macht ein Rauschbild, an jeder Wolke an anderer Stelle abgetastet.
+const CLOUD_VERT = `
+  attribute vec3 iPos;
+  attribute vec2 iSize;
+  attribute vec4 iCol;
+  uniform float uNear;
+  uniform float uFar;
+  varying vec2 vUv;
+  varying vec4 vCol;
+  varying float vHaze;
+  varying float vTilt;
+  varying vec2 vSeed;
   void main() {
-    vC = aColor;
-    vA = aAlpha;
-    vRot = aRot;
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+    vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float dist = length(mv.xyz);
+    vTilt = clamp(dot(mv.xyz / max(dist, 0.001), up), -1.0, 1.0);   // 1: von unten gesehen, -1: von oben
+    vSeed = iPos.xz * 0.137 + iPos.y;
+    float e = abs(vTilt);
+    vec2 u2 = length(up.xy) > 0.001 ? normalize(up.xy) : vec2(0.0, 1.0);   // bleibt waagerecht, auch wenn die Kamera rollt
+    float w = abs(iSize.x), h = length(vec2(iSize.y * sqrt(1.0 - e * e), w * e));
+    mv.xy += vec2(u2.y, -u2.x) * position.x * iSize.x + u2 * position.y * h;
     gl_Position = projectionMatrix * mv;
-    float px = aSize * projectionMatrix[1][1] * uH * 0.5 / max(-mv.z, 0.01);
-    gl_PointSize = clamp(px, 1.0, 600.0);
+    vUv = vec2(position.x + 0.5, 0.5 - position.y);
+    vHaze = clamp((dist - uNear) / (uFar - uNear), 0.0, 1.0);
+    vCol = vec4(iCol.rgb, iCol.a * smoothstep(0.1, 1.5, dist) * (1.0 - 0.35 * vHaze));
   }`;
-const CLOUD_PT_FRAG = `
+const CLOUD_FRAG = `
   uniform sampler2D uMap;
-  varying vec3 vC;
-  varying float vA;
-  varying float vRot;
+  varying vec2 vUv;
+  varying vec4 vCol;
+  varying float vHaze;
+  varying float vTilt;
+  varying vec2 vSeed;
   void main() {
-    vec2 p = gl_PointCoord - 0.5;
-    float c = cos(vRot), s = sin(vRot);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-    vec4 t = texture2D(uMap, p + 0.5);
-    if (t.a < 0.02) discard;
-    gl_FragColor = vec4(t.rgb * vC, t.a * vA);
+    float n = texture2D(uMap, vUv * 0.4 + vSeed).r, e = abs(vTilt);
+    vec2 c = (vUv - 0.5) * 2.0;                                  // y nach unten
+    float m = 1.0 - length(vec2(c.x, c.y > 0.0 ? c.y * mix(1.9, 1.0, e) : c.y));
+    float a = smoothstep(0.12, 0.5, m * (0.45 + 1.1 * n)) * vCol.a;
+    if (a < 0.01) discard;
+    float light = clamp(0.6 - 0.55 * c.y + (n - 0.5) * 0.8, 0.0, 1.0);
+    vec3 side = mix(vec3(0.68, 0.73, 0.81), vec3(1.0), light);
+    vec3 flat_ = vTilt > 0.0 ? vec3(0.76, 0.80, 0.86) : vec3(0.95, 0.97, 1.0);
+    vec3 col = mix(side, flat_ + (n - 0.5) * 0.22, smoothstep(0.05, 0.5, e)) * vCol.rgb;
+    gl_FragColor = vec4(mix(col, vec3(0.624, 0.765, 0.902), 0.7 * vHaze), a);
   }`;
 
 // Wertrauschen mit fester Saat (gleiche Textur bei jedem Laden)
@@ -5132,54 +5149,20 @@ function cloudFbm(x, y) {
   for (let o = 0; o < 5; o++) { v += amp * cloudValueNoise(x * f, y * f); f *= 2.03; amp *= 0.5; }
   return v;
 }
-// Wolkentextur (an Fotos orientiert): Blumenkohl-Struktur aus Rauschen, weicher Rand, Licht von oben,
-// dunklere Unterseite, flache Wolkenbasis. Fester Seed: gleiche Textur bei jedem Laden.
+// Rauschbild für die Wolken, gespiegelt wiederholt
 function makeCloudTexture(T) {
-  const n = 256;
-  const dens = new Float32Array(n * n);
-  const flatY = 0.8;                       // flache Unterkante
-  for (let y = 0; y < n; y++) {
-    const vv = y / n;
-    for (let x = 0; x < n; x++) {
-      const u = x / n;
-      const dx = (u - 0.5) * 2, dy = (vv - 0.42) * 2.1;
-      const r = Math.sqrt(dx * dx + dy * dy);
-      const m = 1 - smoothstep(0.3, 1.0, r);
-      const warp = cloudFbm(u * 3 + 7.1, vv * 3 + 2.3) - 0.5;
-      const d = cloudFbm((u + warp * 0.35) * 6.0, (vv + warp * 0.35) * 6.0);
-      const billow = 1 - Math.abs(cloudFbm(u * 9.0 + 3.0, vv * 9.0) * 2 - 1); // Blumenkohl-Kanten
-      let sh = m * (0.1 + 0.95 * d + 0.35 * billow * billow);
-      sh *= 1 - smoothstep(flatY - 0.04, flatY + 0.02, vv);
-      const q = clamp(sh * 1.25, 0, 1);
-      dens[y * n + x] = q * q * (3 - 2 * q);   // knackige Lappen mit weichem Rand
-    }
-  }
-  const cv = document.createElement('canvas');
+  const n = 256, cv = document.createElement('canvas');
   cv.width = n; cv.height = n;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(n, n);
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(n, n);
   for (let y = 0; y < n; y++) {
-    const vv = y / n;
     for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      const dsv = dens[i];
-      // Selbstschatten: viel Wolke oberhalb macht darunter dunkler (Licht von oben)
-      const above = dens[Math.max(0, y - 6) * n + x] * 0.6 + dens[Math.max(0, y - 12) * n + x] * 0.4;
-      const shade = clamp(1 - 0.62 * above, 0.4, 1);
-      const top = clamp(1 - vv / 0.85, 0, 1);                 // 1 ganz oben … 0 unten
-      let bright = clamp((0.5 + 0.5 * top) * shade, 0, 1);
-      bright = bright * bright * (3 - 2 * bright);            // mehr Kontrast: sonnige Kuppen, weiche Schatten
-      const base = [0.66, 0.72, 0.82];                        // graublaue Unterseite, aber heller
-      const idx = i * 4;
-      img.data[idx] = (base[0] + (1 - base[0]) * bright) * 255;
-      img.data[idx + 1] = (base[1] + (1 - base[1]) * bright) * 255;
-      img.data[idx + 2] = (base[2] + (1 - base[2]) * bright) * 255;
-      img.data[idx + 3] = smoothstep(0.04, 0.5, dsv) * 255;   // weiche, gefederte Ränder
+      const warp = cloudFbm(x / 60 + 7.1, y / 60 + 2.3) - 0.5, q = clamp((cloudFbm(x / 26 + warp * 1.5, y / 26 + warp * 1.5) - 0.22) / 0.52, 0, 1);
+      img.data.set([q * 255, q * 255, q * 255, 255], (y * n + x) * 4);
     }
   }
   ctx.putImageData(img, 0, 0);
   const tex = new T.CanvasTexture(cv);
-  tex.flipY = false;   // Zeile 0 = Oberseite, passt zu gl_PointCoord
+  tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping;
   return tex;
 }
 
@@ -5216,7 +5199,12 @@ function cloudEnvelopes(sd, j) {
     let run = null;
     for (let i = Math.ceil((sd.terrain[j] + 30) / ALT_STEP_M); i <= ROWS; i++) {
       const c = i < ROWS ? cov[i * N + j] : 0, z = i * ALT_STEP_M;
-      if (c >= 0.1) { if (!run) run = { base: z, top: z, cov: 0 }; run.top = z; run.cov = Math.max(run.cov, c); continue; }
+      if (c >= 0.1) {
+        if (!run) run = { base: z, top: z, cov: 0, b5: NaN, t5: NaN };
+        run.top = z; run.cov = Math.max(run.cov, c);
+        if (c >= 0.5) { if (!(run.b5 >= 0)) run.b5 = z; run.t5 = z; }   // Teil mit mindestens halber Bedeckung
+        continue;
+      }
       if (!run) continue;
       run.top = Math.max(run.top, run.base + 200);
       run.kind = run.base > 6000 ? 'ci' : run.base - sd.terrain[j] > 2000 ? 'ac' : run.top - run.base >= 1000 ? 'cu' : 'st';
@@ -5264,135 +5252,147 @@ function cloudEnvelopes(sd, j) {
   return out;
 }
 
-function buildCloudPoints(T, sd) {
-  const v = view3d;
-  const N = sd.N;
-  if (!v.cloudTex) v.cloudTex = makeCloudTexture(T);
-  const P = [], C = [], S = [], A = [], R = [];
-  const push = (x, y, z, col, size, alpha, rot) => { P.push(x, y, z); C.push(col[0], col[1], col[2]); S.push(size); A.push(alpha); R.push(rot); };
-  const CU = [1.0, 1.0, 1.0], ST = [0.93, 0.95, 0.98], AC = [0.97, 0.98, 1.0];
-  // Sprite-Mitte liegt 0,3 Größen über der flachen Unterkante (Textur hat flache Basis)
-  const yAt = (zM, size) => (zM / 1000 + 0.3 * size) * V3_VEX;
-  let lastCuS = -99;                        // letzte Cumulus-Zelle (km) – für Lücken zwischen Haufen
-  for (let j = 0; j < N; j += 2) {
-    if (!v.xz[j]) continue;
-    const prev = v.xz[Math.max(0, j - 1)], next = v.xz[Math.min(N - 1, j + 1)];
-    const tx = next.x - prev.x, tz = next.z - prev.z;
-    const L = Math.hypot(tx, tz) || 1;
-    const ux = tx / L, uz = tz / L, px = -uz, pz = ux;
-    const a = v.xz[j];
-    for (const e of cloudEnvelopes(sd, j)) {
-      if (e.cov < 0.05) continue;
-      const cov = e.cov, thick = Math.max(200, e.top - e.base);
-      if (e.kind === 'cu') {
-        // Cumulus als EINZELNE Zellen mit blauen Lücken (nicht jede Spalte): bei wenig Bedeckung
-        // mehr Lücken, bei viel fast geschlossen. Jede Zelle ein Blumenkohl-Haufen (unten breit, oben
-        // schmaler, flache Basis) mit kräftigem Verlauf: graublaue, schattige Basis → weiße, sonnige Kuppe.
-        const sHere = state.route.samples[j].s;
-        if (sHere < lastCuS + 2.6) continue;              // Mindestabstand zwischen Haufen (km)
-        if (hash2(j, 0, 101) > 0.2 + 0.8 * cov) continue; // Wahrscheinlichkeit ~ Bedeckung → Lücken
-        lastCuS = sHere;
-        const puffs = Math.round(9 + cov * 16);
-        const widthKm = 0.7 + 1.0 * cov;                  // kompakte Zelle = klar getrennte Haufen
-        for (let q = 0; q < puffs; q++) {
-          const h1 = hash2(j * 7 + q, 1, 71), h2 = hash2(j * 7 + q, 2, 73);
-          const h3 = hash2(j * 7 + q, 3, 77), h4 = hash2(j * 7 + q, 4, 79);
-          const frac = h1 * h1;                           // mehr Lappen unten (Blumenkohl wächst von unten)
-          const taper = 1 - 0.72 * frac;                  // oben schmaler
-          const across = (h2 - 0.5) * 2 * widthKm * taper;
-          const along = (h3 - 0.5) * 2.0 * taper;
-          const size = (1.0 + 1.6 * h4) * (0.8 + 0.4 * (1 - frac)); // unten größere Ballen
-          const zB = e.base + frac * thick;
-          const t = frac;                                 // 0 schattige Basis … 1 sonnige Kuppe
-          const col = [0.56 + 0.44 * t, 0.60 + 0.40 * t, 0.69 + 0.31 * t]; // graublau unten, weiß oben
-          push(a.x + ux * along + px * across, yAt(zB, size), a.z + uz * along + pz * across,
-            col, size, 0.55 + 0.4 * cov, (h2 - 0.5) * 1.3);
-        }
-      } else if (e.kind === 'st') {
-        // Stratus: dichte, flache Decke über die ganze Breite, leicht gewellt
-        const W = 7, puffs = Math.round(5 + cov * 9);
-        for (let q = 0; q < puffs; q++) {
-          const h = hash2(j * 7 + q, 0, 61), h2 = hash2(j * 7 + q, 1, 63), h3 = hash2(j * 7 + q, 2, 67);
-          const across = ((q / Math.max(1, puffs - 1)) - 0.5) * 2 * W + (h - 0.5) * 2.2;
-          const along = (h2 - 0.5) * 2.4;
-          const size = 2.4 + 1.3 * h3;
-          push(a.x + ux * along + px * across, yAt(e.base + thick * 0.3 * h, size), a.z + uz * along + pz * across,
-            ST, size, 0.26 + 0.4 * cov, (h - 0.5) * 0.6);
-        }
-      } else if (e.kind === 'ac') {
-        if (cov >= 0.65) {
-          // Hohe Bedeckung = Altostratus: geschlossene, flache graugelbe Schicht über die ganze Breite
-          // (sonst wirkt ein 100%-Himmel in der App „offen", obwohl er real zu ist).
-          const W = 8.5, puffs = Math.round(7 + cov * 9);
-          for (let q = 0; q < puffs; q++) {
-            const h = hash2(j * 5 + q, 3, 81), h2 = hash2(j * 5 + q, 4, 82), h3 = hash2(j * 5 + q, 6, 84);
-            const across = ((q / Math.max(1, puffs - 1)) - 0.5) * 2 * W + (h - 0.5) * 2.8;
-            const along = (h2 - 0.5) * 2.4;
-            const size = 2.8 + 1.5 * h3;
-            push(a.x + ux * along + px * across, yAt(e.base + thick * 0.35 * h, size),
-              a.z + uz * along + pz * across, [0.80, 0.82, 0.87], size, 0.30 + 0.4 * cov, (h - 0.5) * 0.5);
-          }
-        } else {
-          // Altocumulus: viele kleine, hellgraue Schäfchen in einer flachen Schicht
-          const n = Math.round(2 + cov * 4);
-          for (let q = 0; q < n; q++) {
-            const h = hash2(j * 5 + q, 3, 81);
-            const along = (hash2(j, q + 9, 83) - 0.5) * 2.4;
-            const across = (hash2(j, q + 17, 85) - 0.5) * 7;
-            const size = 0.8 + 0.5 * h;
-            push(a.x + ux * along + px * across, yAt(e.base + thick * (0.25 + 0.4 * h), size),
-              a.z + uz * along + pz * across, AC, size, 0.28 + 0.35 * cov, (h - 0.5) * 0.5);
-          }
-        }
-      } else {
-        if (cov >= 0.6) {
-          // Hohe Bedeckung = Cirrostratus: breiter, dichterer Eisschleier (dünne, aber geschlossene Hochschicht)
-          const n = Math.round(7 + cov * 7);
-          for (let q = 0; q < n; q++) {
-            const h = hash2(j * 3 + q, 5, 91), h2 = hash2(j * 3 + q, 7, 97);
-            const along = (hash2(j, q + 3, 93) - 0.5) * 5.5;
-            const across = ((q / Math.max(1, n - 1)) - 0.5) * 2 * 13 + (h - 0.5) * 3;
-            const size = 3.6 + 2.6 * h;
-            const zC = e.top - thick * 0.1 * h2;
-            push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
-              [0.97, 0.98, 1], size, 0.10 + 0.17 * cov, (h - 0.5) * 0.3);
-          }
-        } else {
-          // Cirrus: breite, flache, sehr durchsichtige Schleier dicht unter der Obergrenze
-          const n = Math.round(3 + cov * 5);
-          for (let q = 0; q < n; q++) {
-            const h = hash2(j * 3 + q, 5, 91);
-            const along = (hash2(j, q + 3, 93) - 0.5) * 4.5;
-            const across = (hash2(j, q + 11, 95) - 0.5) * 11;
-            const size = 2.6 + 2.2 * h;
-            const zC = e.top - thick * 0.1 * h;
-            push(a.x + ux * along + px * across, yAt(zC, size), a.z + uz * along + pz * across,
-              [1, 1, 1], size, 0.05 + 0.13 * cov, (h - 0.5) * 0.3);
-          }
-        }
-      }
+// Wolkenfeld um die Route: feste Punkte im Raster, nah an der Strecke dicht, weiter weg gröber. Je Punkt die vier
+// umliegenden Gitterpunkte des Modells mit Gewicht, damit das Lesen je Zeitschritt schnell geht.
+const isMobile3d = () => window.innerWidth < 768 || matchMedia('(pointer: coarse)').matches;   // Laptop mit Touchscreen zählt nicht dazu
+const CLOUD_FINE_KM = 12;   // bis zu diesem Abstand das dichte Raster
+function cloudNodes() {
+  const v = view3d, g = state.manifest.grids.coarse;
+  if (v.cloudN && v.cloudN.route === state.route && v.cloudN.g === g && v.cloudN.dem === DEM) return v.cloudN;
+  const R = isMobile3d() ? 35 : 50, P = isMobile3d() ? 3 : 2.5, P2 = 2 * P;   // Reichweite und Abstand der Punkte (km)
+  const line = [];
+  for (let s = 0; s < state.route.length; s += 2) line.push(pointAt(s));
+  line.push(pointAt(state.route.length));
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of line) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  const list = [];
+  const add = (x, z, p, d) => {
+    const lat = v.center.lat - z / 111.2, lon = v.center.lon + x / v.center.kx;
+    const fy = (lat - g.lat0) / g.dlat, fx = (lon - g.lon0) / g.dlon;
+    if (fy < 0 || fx < 0 || fy > g.nlat - 1 || fx > g.nlon - 1) return;   // außerhalb des Datenpakets
+    const i = Math.min(Math.floor(fy), g.nlat - 2), j = Math.min(Math.floor(fx), g.nlon - 2), ty = fy - i, tx = fx - j, k = i * g.nlon + j;
+    const h = terrainAt(lat, lon);
+    list.push({ x, z, p, fade: clamp((R - d) / 10, 0.15, 1), terr: Number.isFinite(h) ? h : 0, near: Math.round(fy) * g.nlon + Math.round(fx),
+      k: [k, k + 1, k + g.nlon, k + g.nlon + 1], w: [(1 - ty) * (1 - tx), (1 - ty) * tx, ty * (1 - tx), ty * tx] });
+  };
+  for (let a = Math.floor((x0 - R) / P2); a <= (x1 + R) / P2; a++) {
+    for (let b = Math.floor((z0 - R) / P2); b <= (z1 + R) / P2; b++) {
+      const x = a * P2, z = b * P2;
+      let d = Infinity;
+      for (const q of line) d = Math.min(d, (q.x - x) ** 2 + (q.z - z) ** 2);
+      d = Math.sqrt(d);
+      if (d > R) continue;
+      if (d > CLOUD_FINE_KM) { add(x, z, P2, d); continue; }
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(x + dx * P / 2, z + dz * P / 2, P, d);
     }
   }
-  if (!P.length) return null;
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-  geo.setAttribute('aColor', new T.Float32BufferAttribute(C, 3));
-  geo.setAttribute('aSize', new T.Float32BufferAttribute(S, 1));
-  geo.setAttribute('aAlpha', new T.Float32BufferAttribute(A, 1));
-  geo.setAttribute('aRot', new T.Float32BufferAttribute(R, 1));
+  return (v.cloudN = { route: state.route, g, dem: DEM, list });
+}
+// Wetter an den Punkten in derselben Form wie auf der Strecke: cloudEnvelopes() rechnet dort genauso wie im Querschnitt
+function cloudColumns(sd, list) {
+  const m = state.manifest, N = list.length;
+  const at = (M) => {
+    if (!M) return null;
+    const out = new Float32Array(N), read = (arr, n) => {
+      let sum = 0, ws = 0;
+      for (let q = 0; q < 4; q++) { const x = arr[n.k[q]]; if (x === x) { sum += x * n.w[q]; ws += n.w[q]; } }
+      return ws > 0 ? sum / ws : NaN;
+    };
+    for (let i = 0; i < N; i++) {
+      const x = read(M.a, list[i]), y = M.b ? read(M.b, list[i]) : x;
+      out[i] = y !== y ? x : x !== x ? y : x + (y - x) * M.w;
+    }
+    return out;
+  };
+  const nd = { N, step: sd.step, terrain: Float64Array.from(list, (n) => n.terr) };
+  if (sd.clc) {
+    const none = new Float32Array(N);
+    nd.clc = { h: sd.clc.h, cov: sd.clc.h.map((h) => at(timeMix('CLC', sd.step, h))), qc: sd.clc.h.map(() => none) };
+    if (sd.ceil) { const c = field(`CEIL|${sd.step}|-`); nd.ceil = Float64Array.from(list, (n) => (c[n.near] < 7500 ? c[n.near] : Infinity)); }
+    return nd;
+  }
+  // Älteres Datenpaket ohne Wolken je Höhe: Schichten aus Feuchte und Bedeckung, wie auf der Strecke
+  nd.vals = { RH: m.levels_pa.map((lv) => at(timeMix('RH', sd.step, lv))) };
+  nd.gh = sd.gh ? m.levels_pa.map((lv) => at(timeMix('GH', sd.step, lv))) : null;
+  nd.soar = sd.soar ? { cloud: at(timeMix('CLCT', sd.step)) } : null;
+  nd.layers = { low: at(timeMix('CLCL', sd.step)), mid: at(timeMix('CLCM', sd.step)), high: at(timeMix('CLCH', sd.step)) };
+  return nd;
+}
+
+const CLOUD_FLOATS = 9;   // je Wolke: Ort (3), Breite und Höhe (2), Farbe und Deckkraft (4)
+function buildClouds(T, sd) {
+  const v = view3d, { list } = cloudNodes(), nd = cloudColumns(sd, list), out = [];
+  // Unterkante bei base (km): sichtbar ist rund die Hälfte der Bildhöhe, die flache Unterseite liegt 18 % unter der Mitte
+  const put = (x, base, z, w, thick, col, a, flip) => {
+    const h = thick / 0.52;
+    out.push(x, (base + 0.18 * h) * V3_VEX, z, flip ? -w : w, h, col[0], col[1], col[2], a);
+  };
+  const layer = (n, seed, baseM, topM, cov, kind) => {
+    const base = baseM / 1000, th = Math.max(0.25, (topM - baseM) / 1000), ix = Math.round(n.x * 10), iz = Math.round(n.z * 10);
+    const h1 = hash2(ix, iz, 11 + seed), h2 = hash2(ix, iz, 37 + seed), h3 = hash2(ix, iz, 53 + seed), h4 = hash2(ix, iz, 71 + seed);
+    const c = clamp(cov, 0, 0.99), w0 = n.p * (kind === 'ci' ? 2.6 : 1.5 + 0.9 * c);
+    // Eine Wolke der Breite w verdeckt rund 0,37 w²: so viele, dass zusammen die Bedeckung des Modells herauskommt
+    if (h1 > (-Math.log(1 - c) * n.p * n.p) / (0.37 * w0 * w0)) return;
+    const w = w0 * (0.9 + 0.2 * h4), x = n.x + (h2 - 0.5) * 0.7 * n.p, z = n.z + (h3 - 0.5) * 0.7 * n.p, flip = h4 > 0.5;
+    if (kind === 'ci') { put(x, topM / 1000 - Math.min(th, 0.8), z, w, Math.min(th, 0.8), [1, 1, 1], (0.12 + 0.28 * c) * n.fade, flip); return; }
+    // Dicke Schichten aus mehreren Lagen: unten grau, oben weiß
+    const m = clamp(Math.round(th / Math.min(1.8, 0.7 * w)), 1, 5), a = (0.62 + 0.3 * c) * n.fade;
+    for (let q = 0; q < m; q++) {
+      const t = m > 1 ? q / (m - 1) : 0.6, s = 0.86 + 0.14 * t;
+      const dx = q ? (hash2(ix + q, iz, 91) - 0.5) * 0.5 * n.p : 0, dz = q ? (hash2(ix, iz + q, 97) - 0.5) * 0.5 * n.p : 0;
+      put(x + dx, base + (th * q) / m, z + dz, w, (th / m) * (q < m - 1 ? 1.25 : 1), [s, s + 0.02 * (1 - t), s + 0.05 * (1 - t)], a, flip !== (q % 2 === 1));
+    }
+  };
+  for (let i = 0; i < list.length; i++) {
+    const n = list[i];
+    cloudEnvelopes(nd, i).forEach((e, k) => {
+      if (e.cov < 0.05) return;
+      if (!(e.b5 >= 0)) { layer(n, k * 5, e.base, e.top, e.cov, e.kind); return; }
+      layer(n, k * 5, e.b5, e.t5 + ALT_STEP_M, e.cov, e.kind);                              // geschlossener Teil
+      if (e.b5 - e.base >= 200) layer(n, k * 5 + 2, e.base, e.b5, 0.25, e.kind);            // einzelne Fetzen darunter
+    });
+  }
+  if (!out.length) return null;
+  const src = new Float32Array(out), count = src.length / CLOUD_FLOATS;
+  const geo = new T.InstancedBufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const buf = new T.InstancedInterleavedBuffer(new Float32Array(src), CLOUD_FLOATS, 1);
+  buf.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('iPos', new T.InterleavedBufferAttribute(buf, 3, 0));
+  geo.setAttribute('iSize', new T.InterleavedBufferAttribute(buf, 2, 3));
+  geo.setAttribute('iCol', new T.InterleavedBufferAttribute(buf, 4, 5));
+  geo.instanceCount = count;
+  if (!v.cloudTex) v.cloudTex = makeCloudTexture(T);
   const mat = new T.ShaderMaterial({
-    uniforms: { uH: { value: v.renderer.domElement.height || 600 }, uMap: { value: v.cloudTex } },
-    vertexShader: CLOUD_PT_VERT,
-    fragmentShader: CLOUD_PT_FRAG,
-    transparent: true,
-    depthWrite: false,
+    uniforms: { uMap: { value: v.cloudTex }, uNear: { value: 15 }, uFar: { value: 140 } },
+    vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false, side: T.DoubleSide,
   });
-  return new T.Points(geo, mat);
+  const mesh = new T.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  v.clouds = { src, buf, count, mat, at: null };
+  return mesh;
+}
+// Wolken von hinten nach vorn zeichnen, sonst scheinen ferne durch nahe. Neu sortiert wird erst nach 1 km Kameraweg.
+function sortClouds() {
+  const c = view3d.clouds;
+  if (!c) return;
+  const p = view3d.camera.position;
+  if (c.at && (c.at.x - p.x) ** 2 + (c.at.y - p.y) ** 2 + (c.at.z - p.z) ** 2 < 1) return;
+  c.at = { x: p.x, y: p.y, z: p.z };
+  const B = 2048, n = c.count, F = CLOUD_FLOATS, d = new Float32Array(n), start = new Uint32Array(B + 1), out = c.buf.array;
+  let max = 1;
+  for (let i = 0; i < n; i++) { d[i] = Math.hypot(c.src[i * F] - p.x, c.src[i * F + 1] - p.y, c.src[i * F + 2] - p.z); if (d[i] > max) max = d[i]; }
+  const bin = (i) => Math.floor((1 - Math.sqrt(d[i] / max)) * (B - 1));   // nahe Wolken feiner unterteilt
+  for (let i = 0; i < n; i++) start[bin(i) + 1]++;
+  for (let b = 0; b < B; b++) start[b + 1] += start[b];
+  for (let i = 0; i < n; i++) out.set(c.src.subarray(i * F, i * F + F), start[bin(i)]++ * F);
+  c.buf.needsUpdate = true;
 }
 
 function addClouds3d(T, sd, parent) {
-  const pts = buildCloudPoints(T, sd);
-  if (pts) parent.add(pts);
+  const mesh = buildClouds(T, sd);
+  if (mesh) parent.add(mesh);
 }
 
 // Wolkenunter- und -obergrenze als Linien (wie im Querschnitt): Untergrenze hellblau gestrichelt
@@ -5439,12 +5439,6 @@ function addCloudLines3d(T, sd, parent) {
   addCloudLabel(`Wolke ${flLabel(base[j] * FT_PER_M)}–${flLabel((top[j] + ALT_STEP_M) * FT_PER_M)}`, base[j]);
 }
 
-// Wolkenschichten: zusammenhängende Strecken mit Wolke (mind. ca. 10 km) werden als Wolkendecke gezeichnet:
-// flache Oberseite, weich auslaufende Seiten, leicht rosa transparente Füllung und weißer Rand.
-// Auf der Oberseite sitzen Haufenwolken-Polster, damit die Decke wie eine echte Wolkenschicht aussieht.
-const CLOUD_DECK_MIN_J = 20;
-const CLOUD_DECK_W = 6;          // halbe Breite der Decke quer zur Strecke (km)
-const CLOUD_TOP_STEP = 6;        // Abstand der Oberseiten-Polster (Stützpunkte)
 // Lufträume als Wände von Unter- bis Oberkante, Ränder als Linien; höchstens 200 nahe der Route
 function addAirspaces3d(T, parent) {
   const v = view3d;
@@ -5668,6 +5662,7 @@ function addPrecip3d(T, sd, parent) {
 function rebuildOverlays(T) {
   const v = view3d;
   disposeGroup(v.overlayGroup);
+  v.clouds = null;
   v.overlayGroup = new T.Group();
   v.scene.add(v.overlayGroup);
   // Namen der Lufträume neu setzen
