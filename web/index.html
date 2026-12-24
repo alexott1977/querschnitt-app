@@ -3464,7 +3464,7 @@ function fmtAsLimit(l) {
 }
 
 // Infofeld zum angetippten Luftraum; null blendet es aus
-function showAirspaceInfo(b) {
+function showAirspaceInfo(b, at = null) {
   const box = document.getElementById('asInfo');
   box.replaceChildren();
   if (!b) { box.hidden = true; return; }
@@ -3477,13 +3477,18 @@ function showAirspaceInfo(b) {
   head.append(sw, a.name);
   const texts = [
     `${a.cls === 7 ? 'Gesperrt/eingeschränkt' : `ICAO-Klasse ${AS_CLASS_NAME[a.cls] || '–'}`} · Typ ${a.type || '–'}`,
-    a.freq ? `Funkfrequenz: ${a.freq} MHz` : 'Funkfrequenz: nicht in den Daten (open flightmaps)',
+    asRadio(a).own ? `Funk: ${asRadio(a).own}` : asRadio(a, at).info ? `Funk: zuständige Stelle nicht in den Daten. Fluginformation: ${asRadio(a, at).info} MHz` : 'Funk: nicht in den Daten (open flightmaps)',
     `Von ${fmtAsLimit(a.loRaw)} bis ${fmtAsLimit(a.hiRaw)}`,
     b.onRun
       ? `⚠ Deine Plan-Höhe (${fmtInt(Number(el.alt.value))} ft) liegt in diesem Luftraum. Freigabe und NOTAM prüfen.`
       : 'Deine Plan-Höhe liegt nicht in diesem Luftraum.',
   ];
   box.append(head, ...texts.map((t) => { const p = document.createElement('div'); p.textContent = t; return p; }));
+  if (asAipLink(a)) {
+    const l = document.createElement('a');
+    Object.assign(l, { href: asAipLink(a), target: '_blank', rel: 'noopener', textContent: `Anflugfrequenz bei aip.aero (${asRadioDoc.aip[a.name]})` });
+    box.append(l);
+  }
   box.hidden = false;
 }
 
@@ -3685,7 +3690,7 @@ function showSectionInfo(px, py, clientX, clientY) {
     box.querySelector('.aslist').innerHTML = show.map(({ a, d }) => {
       const cls = a.cls === 7 ? 'gesperrt/beschränkt' : a.cls === 8 ? 'ohne ICAO-Klasse' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
       const where = d === 0 ? '<em>⚠ auf Flughöhe</em>' : `${fmtInt(Math.abs(d) * FT_PER_M)} ft ${d > 0 ? 'über' : 'unter'} dir`;
-      return `<div class="asitem"><i style="background:rgb(${(AS_CLASS_COL[a.cls] || AS_DEFAULT_COL).join(',')})"></i><b>${escHtml(a.name)}</b> ${where}<div>${escHtml(cls)} · ${escHtml(fmtAsLimit(a.loRaw))} bis ${escHtml(fmtAsLimit(a.hiRaw))}${a.freq ? ` · ${escHtml(String(a.freq))} MHz` : ''}</div></div>`;
+      return `<div class="asitem"><i style="background:rgb(${(AS_CLASS_COL[a.cls] || AS_DEFAULT_COL).join(',')})"></i><b>${escHtml(a.name)}</b> ${where}<div>${escHtml(cls)} · ${escHtml(fmtAsLimit(a.loRaw))} bis ${escHtml(fmtAsLimit(a.hiRaw))}<br>${escHtml(asRadio(a, state.route.samples[j]).text ? `Funk: ${asRadio(a, state.route.samples[j]).text}` : 'Funk: nicht in den Daten')}${asAipLink(a) ? ` · <a href="${asAipLink(a)}" target="_blank" rel="noopener">Anflugfrequenz bei aip.aero</a>` : ''}</div></div>`;
     }).join('') + (list.length > show.length ? `<div class="small">und ${list.length - show.length} weitere, weiter entfernt in der Höhe</div>` : '') || '<div class="row">keine</div>';
   };
   const fillWarn = () => {
@@ -3958,7 +3963,11 @@ function initZoom() {
     const r = c.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const hit = (state.asBands || []).slice().reverse().find((b) => pointInRing(x, y, b.poly));
-    if (hit) { showAirspaceInfo(hit); return; }
+    if (hit) {
+      const v = viewNow();
+      showAirspaceInfo(hit, latLonAt(v.a + fracOf(e.clientX) * (v.b - v.a)));
+      return;
+    }
     showAirspaceInfo(null);
     // Tippen auf eine freie Stelle im Querschnitt: den Punkt markieren. Läuft die Synthetic Vision
     // gerade mit GPS, bleibt deren Live-Anzeige unberührt – nur die Karte bekommt einen Marker.
@@ -5357,7 +5366,7 @@ function addAirspaces3d(T, parent) {
       const kls = a.cls === 7 ? 'gesperrt/beschränkt' : `Klasse ${AS_CLASS_NAME[a.cls] || '–'}`;
       const parts = [a.name, kls];
       if (a.type) parts.push(a.type);
-      if (a.freq) parts.push(`${a.freq} MHz`);
+      if (asOwnFreq(a)) parts.push(asOwnFreq(a));
       el.textContent = parts.join(' · ');
       v.labelBox.appendChild(el);
       v.asLabels.push({ el, x: c.x, z: c.z, g: (floorKm([cx, cy]) + ceilKm([cx, cy])) / 2 });
@@ -6470,7 +6479,7 @@ function updateInfo(sd, eta) {
     if (!state.airspacesAll) {
       lines.push('Luftraum: wird geladen …');
     } else if (state.asOnPlan && state.asOnPlan.length) {
-      const names = state.asOnPlan.map((a) => (a.freq ? `${a.name} (${a.freq})` : a.name)).join(', ');
+      const names = state.asOnPlan.map((a) => (asOwnFreq(a) ? `${a.name} (${asOwnFreq(a).replace(/ MHz.*/, '')})` : a.name)).join(', ');
       lines.push(`Luftraum auf Plan-Höhe: ${names}  ⚠ vorher Freigabe und NOTAM prüfen`);
     } else {
       lines.push('Luftraum auf Plan-Höhe: keiner auf der Strecke (Angaben ohne Gewähr)');
@@ -6815,11 +6824,12 @@ function setBase(key, initial = false) {
 }
 
 /* ---------- Flugplatzfrequenzen (open flightmaps, web/ofm/freq.json): Tower, sonst Info oder Radio ---------- */
-let apFreqDoc = null;
+let apFreqDoc = null, asRadioDoc = null;
 async function loadApFreq() {
   const r = await fetch('ofm/freq.json', { cache: 'no-cache' });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  apFreqDoc = (await r.json()).freq;
+  asRadioDoc = await r.json();
+  apFreqDoc = asRadioDoc.freq;
   if (!state.map) return;
   state.routeLayer.eachLayer((m) => { if (m.wpCode) { m.wpFull = undefined; m.setTooltipContent(wpLabel(m.wpCode)); } });
   drawAirports();
@@ -7287,9 +7297,30 @@ function asInside(a, lat, lon, alt) {
   const lo = a.lo.agl ? (a.lo.m > 0 ? g + a.lo.m : -Infinity) : a.lo.m;
   return alt >= lo - ASW_TOL_M && alt <= (a.hi.agl ? g : 0) + a.hi.m + ASW_TOL_M;
 }
-// Frequenz des Luftraums; fehlt sie bei Kontrollzone oder RMZ, die des Flugplatzes darin
-function asFreqText(a) {
+// Funk zu einem Luftraum. own: die zuständige Stelle (aus den Luftraumdaten, sonst der Dienst aus open flightmaps, bei
+// Kontrollzone und RMZ der Flugplatz darin). info: nur der Fluginformationsdienst, er erteilt keine Freigabe.
+function asRadio(a, at = null) {   // at: Ort {lat, lon} der Abfrage; ein großer Luftraum reicht über mehrere Sektoren
+  const own = asOwnFreq(a);
+  if (own) return { own, info: '', text: own };
+  const d = asRadioDoc || {}, t = (d.as && d.as[asRadioKey(a)]) || '';
+  let info = t.startsWith('~') ? t.slice(1) : '';
+  if (!info) {
+    const y = at ? at.lat : (a.bbox[0] + a.bbox[1]) / 2, x = at ? at.lon : (a.bbox[2] + a.bbox[3]) / 2;
+    const s = (d.fis || []).find((q) => a.lo.m * FT_PER_M < q.h && pointInRing(x, y, q.r));   // kleinster Sektor zuerst
+    info = s ? s.t : '';
+  }
+  return { own: '', info, text: info ? `${info} MHz (nur Information)` : '' };
+}
+function asRadioKey(a) { return `${a.name}|${a.loRaw.value}|${a.hiRaw.value}`; }
+// Deutscher Platz, nach dem ein Luftraum ohne eingetragene Funkstelle heißt: Verweis auf seine Frequenzen bei aip.aero
+function asAipLink(a) {
+  const code = !asOwnFreq(a) && asRadioDoc && asRadioDoc.aip && asRadioDoc.aip[a.name];
+  return code ? `https://aip.aero/de/ifr/?${code}` : '';
+}
+function asOwnFreq(a) {
   if (a.freq) return `${a.freq} MHz`;
+  const t = asRadioDoc && asRadioDoc.as && asRadioDoc.as[asRadioKey(a)];
+  if (t && !t.startsWith('~')) return `${t} MHz`;
   if (a.type === 'CTR' || a.type === 'RMZ') {
     for (const p of state.airList || []) {
       if (p.lat < a.bbox[0] || p.lat > a.bbox[1] || p.lon < a.bbox[2] || p.lon > a.bbox[3]) continue;
@@ -7360,7 +7391,7 @@ function checkRouteAhead(force = false) {
     seen.add(name);
     let w = asw.list.get(name);
     if (!w) { w = { first: now, route: true }; asw.list.set(name, w); fresh = true; }
-    w.a = x.a; w.seen = now; w.eta = now + dt * 1000;
+    w.a = x.a; w.at = latLonAt(Math.max(s, x.from)); w.seen = now; w.eta = now + dt * 1000;
     if (inside && !w.drin) { w.drin = now; w.eta = 0; } else if (!inside) w.drin = 0;
   }
   for (const [name, w] of asw.list) if (!seen.has(name) && (w.off || now - w.first > 4000)) asw.list.delete(name);
@@ -7431,9 +7462,9 @@ function showAirspaceWarn() {
   if (box.dataset.key !== key) {
     box.dataset.key = key;
     box.replaceChildren(...list.map(([name, w]) => {
-      const d = document.createElement('div'), f = asFreqText(w.a);
+      const d = document.createElement('div'), f = asRadio(w.a, w.route ? w.at : state.pos);
       if (w.drin) d.className = 'drin';
-      d.innerHTML = `<p><span class="aswhen"></span><br><b>${escHtml(name)}</b> · ${escHtml(asKind(w.a))}<br><span class="asfq">${f ? `Frequenz ${escHtml(f)}` : 'Frequenz nicht in den Daten'}</span><br>${escHtml(fmtAsLimit(w.a.loRaw))} bis ${escHtml(fmtAsLimit(w.a.hiRaw))}${w.route || (state.pos && Number.isFinite(state.pos.alt)) ? '' : ' · ohne GPS-Höhe geprüft'}</p><button type="button" aria-label="Warnung schließen">✕</button>`;
+      d.innerHTML = `<p><span class="aswhen"></span><br><b>${escHtml(name)}</b> · ${escHtml(asKind(w.a))}<br><span class="asfq">${escHtml(f.own ? `Frequenz ${f.own}` : f.info ? `${f.info} MHz` : 'Frequenz nicht in den Daten')}</span><br>${escHtml(fmtAsLimit(w.a.loRaw))} bis ${escHtml(fmtAsLimit(w.a.hiRaw))}${w.route || (state.pos && Number.isFinite(state.pos.alt)) ? '' : ' · ohne GPS-Höhe geprüft'}</p><button type="button" aria-label="Warnung schließen">✕</button>`;
       d.querySelector('button').addEventListener('click', () => { w.off = true; showAirspaceWarn(); });
       return d;
     }));

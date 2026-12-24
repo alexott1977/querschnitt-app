@@ -99,7 +99,7 @@ def rdp(points, eps):
     return [points[0], points[-1]]
 
 
-def simplify_ring(pts):
+def simplify_ring(pts, eps=EPS_DEG):
     """Ring vereinfachen. Geschlossene Ringe (erster = letzter Punkt) werden an dem Punkt geteilt,
     der am weitesten vom Start liegt, damit RDP nicht zusammenfällt."""
     if len(pts) < 4:
@@ -107,11 +107,11 @@ def simplify_ring(pts):
     if pts[0] == pts[-1]:
         x0, y0 = pts[0]
         k = max(range(1, len(pts) - 1), key=lambda i: (pts[i][0] - x0) ** 2 + (pts[i][1] - y0) ** 2)
-        a = rdp(pts[: k + 1], EPS_DEG)
-        b = rdp(pts[k:], EPS_DEG)
+        a = rdp(pts[: k + 1], eps)
+        b = rdp(pts[k:], eps)
         out = a + b[1:]
         return out[:-1] if len(out) > 3 and out[-1] == out[0] else out
-    return rdp(pts, EPS_DEG)
+    return rdp(pts, eps)
 
 
 AC_CLASS = {"A": 0, "B": 1, "C": 2, "D": 3, "E": 4, "F": 5, "G": 6}
