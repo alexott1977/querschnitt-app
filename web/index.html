@@ -1301,6 +1301,9 @@ async function fetchRemoteManifest(signal) {
   }
   return null;
 }
+// Adresse des Pakets: Jedes hat einen eigenen Namen, denn der Server hält Dateien bis zu 10 min im Zwischenspeicher und beachtet ?v=… nicht
+const packUrl = (m) => DATA_BASE + (/^pack-[0-9TZ]+\.bin\.gz$/.test(m.pack || '') ? m.pack : 'pack.bin.gz');
+const PACK_LATE = 'Auf dem Server wird gerade neues Wetter veröffentlicht. Das dauert bis zu zehn Minuten.';
 // Gehören Paket und Verzeichnis zusammen? Das Paket trägt seine Bauzeit im gzip-Kopf, wenige Sekunden vor „generated".
 function packFits(manifest, first) {
   const b = new Uint8Array(first);
@@ -1323,16 +1326,18 @@ function loadBar(text, pct) {
   if (pct == null) p.removeAttribute('value'); else p.value = pct;
 }
 // Datei stückweise laden, damit die Leiste den Fortschritt zeigen kann
-async function fetchParts(url, onPct, signal) {
+async function fetchParts(url, onPct, signal, check) {
   const r = await inTime(fetch0(url, { cache: 'no-cache', signal }), 30e3, 'Der Server antwortet nicht.');
-  if (!r.ok) throw new Error(`Der Server meldet Fehler ${r.status}.`);
-  if (!r.body) return [await r.arrayBuffer()];
+  if (!r.ok) throw Object.assign(new Error(`Der Server meldet Fehler ${r.status}.`), { status: r.status });
+  if (!r.body) { const b = await r.arrayBuffer(); if (check) check(b); return [b]; }
   const total = Number(r.headers.get('content-length')) || PACK_MB * 1e6;
   const parts = [], reader = r.body.getReader();
   let got = 0, shown = -1;
   for (;;) {
     const { done, value } = await inTime(reader.read(), 30e3, 'Seit 30 Sekunden kommen keine Daten mehr an.').catch((e) => { reader.cancel().catch(() => {}); throw e; });
     if (done) return parts;
+    // Falsche Datei gleich am Anfang erkennen, nicht erst nach 33 MB
+    if (!parts.length && check) try { check(value); } catch (e) { reader.cancel().catch(() => {}); throw e; }
     parts.push(value);
     got += value.length;
     const pct = Math.min(99, Math.floor((100 * got) / total));
@@ -1396,10 +1401,9 @@ async function refreshPack(net = false, force = false) {
     try {
       show(0);
       const [parts, airports] = await Promise.all([
-        fetchParts(`${DATA_BASE}pack.bin.gz?v=${encodeURIComponent(remote.generated)}`, show, ctl.signal),
+        fetchParts(packUrl(remote), show, ctl.signal, (b) => { if (!packFits(remote, b)) throw new Error(PACK_LATE); }).catch((e) => { throw e.status === 404 ? new Error(PACK_LATE) : e; }),
         fetch(DATA_BASE + 'airports.json', { cache: 'no-cache', signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error('Download des Datenpakets fehlgeschlagen.'); return r.json(); }),
       ]);
-      if (!packFits(remote, parts[0])) throw new Error('Auf dem Server wird gerade ein neues Wetterpaket veröffentlicht. Bitte in zwei Minuten noch einmal.');
       loadBar('Wetterdaten werden ausgepackt …');
       entry = { manifest: remote, bytes: await gunzip(parts), airports, fetchedAt: Date.now() };
       if (ctl.signal.aborted) throw new Error('Abgebrochen');

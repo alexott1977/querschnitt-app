@@ -40,9 +40,13 @@ jobs:
         run: |
           mkdir -p web/data
           base="https://alexott1977.github.io/querschnitt-app/data"
-          for f in manifest.json pack.bin.gz airports.json sigmet.json; do
-            curl -fsSL "$base/$f" -o "web/data/$f" && echo "Fallback $f geladen" || echo "kein $f (erster Lauf?)"
-          done
+          laden() { curl -fsSL "$base/$1" -o "web/data/$1" && echo "Fallback $1 geladen" || echo "kein $1 (erster Lauf?)"; }
+          laden manifest.json
+          # Das Paket unter dem Namen, den das Verzeichnis nennt. Es bleibt neben dem neuen liegen: Wer noch das alte
+          # Verzeichnis aus einem Zwischenspeicher bekommt (bis zu 10 min), findet so auch das passende Paket.
+          laden "$(python pipeline/pack_name.py web/data)"
+          laden airports.json
+          laden sigmet.json
 
       # DWD-Build mit Zeitlimit; schlägt er fehl oder läuft er in den Timeout, bleibt das Fallback-Paket.
       # Nur ein vollständiges Ergebnis (pack.bin.gz + manifest.json) wird übernommen.
@@ -59,8 +63,12 @@ jobs:
       # Sicherstellen, dass überhaupt ein Datenpaket vorliegt; sonst bricht der Lauf hier bewusst ab.
       - name: Datenpaket vorhanden?
         run: |
-          test -s web/data/pack.bin.gz && test -s web/data/manifest.json \
+          p="$(python pipeline/pack_name.py web/data)"
+          test -s "web/data/$p" && test -s web/data/manifest.json \
             || { echo "Kein Datenpaket (weder frisch noch Fallback) – Abbruch, damit keine leere App deployt."; exit 1; }
+          # Fester Name für ältere App-Versionen, immer passend zum Verzeichnis
+          [ "$p" = pack.bin.gz ] || cp -f "web/data/$p" web/data/pack.bin.gz
+          ls -l web/data
 
       - uses: actions/configure-pages@v5
 

@@ -4,7 +4,8 @@
 Quelle: DWD Open Data, ICON-D2 (2,2 km), Alpenraum.
 Ausgabe (Standard: web/data/):
   manifest.json   Metadaten, Gitter, Feld-Index, Wertebereiche
-  pack.bin.gz     Felder (u16 oder u8, little endian), gzip-komprimiert
+  pack-<Zeit>.bin.gz  Felder (u16 oder u8, little endian), gzip-komprimiert; Name steht in manifest.json unter "pack"
+  pack.bin.gz     dieselbe Datei für ältere App-Versionen
   airports.json   Flugplaetze im Kartenausschnitt (OurAirports, Public Domain)
 
 Gitter:
@@ -31,6 +32,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -548,13 +550,19 @@ def build(args: argparse.Namespace) -> None:
     bin_path = os.path.join(args.out, "pack.bin.gz")
     with gzip.open(bin_path, "wb", compresslevel=9) as f:
         f.write(b"".join(chunks))
+    # Eigener Name je Paket: GitHub Pages hält jede Datei bis zu 10 min im Zwischenspeicher und beachtet ?v=… nicht.
+    # Unter einem festen Namen träfen neues Verzeichnis und altes Paket aufeinander.
+    built = datetime.now(timezone.utc)
+    pack_name = built.strftime("pack-%Y%m%dT%H%M%SZ.bin.gz")
+    shutil.copyfile(bin_path, os.path.join(args.out, pack_name))
 
     manifest = {
         "format": FORMAT,
         "model": "DWD ICON-D2 (2,2 km)",
         "run": run.replace("T", " ") + " UTC",
         "run_iso": run + "Z",
-        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated": built.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "pack": pack_name,
         "grids": {
             "coarse": grid_dict(lat_c, lon_c, step_deg),
             "fine": grid_dict(lat_f, lon_f, FINE_STEP_DEG),
