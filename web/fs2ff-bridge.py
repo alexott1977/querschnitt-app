@@ -88,8 +88,8 @@ def _port_belegt(e):
 def _port_belegt_hinweis(port, wofuer):
     print(f"[fs2ff-bridge] FEHLER: Port {port} ({wofuer}) ist schon belegt.")
     print("[fs2ff-bridge] Meist laeuft noch eine fruehere Ausfuehrung der Bruecke.")
-    print("[fs2ff-bridge] Abhilfe: die laufende Ausfuehrung stoppen (Pydroid 3: Stopp-Knopf,")
-    print("[fs2ff-bridge] oder Apps > Pydroid 3 > Erzwungen beenden) oder das Geraet neu starten.")
+    print("[fs2ff-bridge] Abhilfe: die laufende Ausfuehrung stoppen (Python Editor: Stopp-Knopf,")
+    print("[fs2ff-bridge] oder Apps > Python Editor > Erzwungen beenden) oder das Geraet neu starten.")
     if port == UDP_PORT:
         print("[fs2ff-bridge] Andere Programme, die Port 49002 nutzen (z. B. SkyDemon), schliessen.")
 
