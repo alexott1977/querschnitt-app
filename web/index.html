@@ -8386,7 +8386,8 @@ function onSimGps(d) {
   if (view3d.terrainTexOn && view3d.terrainMesh) applyTerrainTexture();
   if (state.route) {
     if (view3d.flight) setActiveLeg(); else drawSection();
-    if (view3d.THREE && view3d.sv && !view3d.over) update3d({ light: true });
+    // Sim-Daten immer in die 3D-Ansicht bringen (Übersicht und SV); update3d zeichnet bei verdeckter Ansicht nur die Position
+    if (view3d.THREE) update3d({ light: true });
   }
 }
 function onSimAtt(d) {
