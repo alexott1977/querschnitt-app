@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">fs2ff-Brücke</string>
+
+    <string name="kanal_name">Brücke läuft</string>
+    <string name="kanal_beschreibung">Hält den Empfang der Simulatordaten am Laufen</string>
+
+    <string name="start">Starten</string>
+    <string name="stopp">Beenden</string>
+    <string name="beenden">Beenden</string>
+
+    <string name="nicht_gestartet">Nicht gestartet.</string>
+    <string name="warte_auf_daten">Warte auf Daten von fs2ff …</string>
+    <string name="empfangen">Daten kommen an: %1$d Pakete.</string>
+    <string name="keine_neuen">Seit %1$d s keine neuen Daten.</string>
+
+    <string name="fehler_udp">Port %1$d (Daten von fs2ff) nicht verfügbar: %2$s</string>
+    <string name="fehler_http">Port %1$d (Verbindung zur Seite) nicht verfügbar: %2$s</string>
+
+    <string name="adresse_hinweis">In fs2ff bei DEVICE IP die Broadcast-Adresse des Netzes eintragen (z. B. 192.168.178.255). Dieses Gerät hat die Adresse %2$s. Die Seite holt die Daten von http://localhost:%1$d/events.</string>
+
+    <string name="hinweis">So geht es:\n1. MSFS starten und einen Flug laden.\n2. fs2ff auf dem PC starten, Position und Attitude an, GDL90 aus.\n3. Hier auf Starten tippen.\n4. Im Browser die X-Section-App öffnen und „Simulation (fs2ff)“ einschalten.\n\nDie Brücke läuft als Dienst weiter, auch wenn du zum Browser wechselst. Beende sie nach dem Flug, damit sie keinen Strom verbraucht.</string>
+</resources>

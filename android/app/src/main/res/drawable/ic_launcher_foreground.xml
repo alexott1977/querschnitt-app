@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Einfaches Flugzeug, in der sicheren Mitte eines adaptiven Symbols (108dp, Inhalt in 72dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,26 L59,50 L82,62 L82,68 L59,62 L59,76 L67,82 L67,87 L54,84 L41,87 L41,82 L49,76 L49,62 L26,68 L26,62 L49,50 Z" />
+</vector>

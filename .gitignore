@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 web/data/
+
+# Android: Bauergebnisse und lokale Einstellungen
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk

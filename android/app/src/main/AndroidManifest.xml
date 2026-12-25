@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lokaler Server auf Port 49003 und UDP-Empfang auf Port 49002 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Vordergrunddienst: nur so haelt Android den Empfang am Laufen, wenn der Browser vorne ist -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Benachrichtigung des Dienstes (ab Android 13 muss der Nutzer zustimmen) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- CPU wach halten, damit der Empfang bei ausgeschaltetem Bildschirm nicht einschlaeft -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Ohne Multicast-Sperre verwirft WLAN-Stromsparen auf manchen Geraeten Broadcast-Pakete -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".BridgeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

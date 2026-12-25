@@ -1,0 +1,78 @@
+name: Android-APK der fs2ff-Brücke bauen
+
+# Baut die App aus android/ und hängt die APK an das Release "android-latest",
+# damit sie auf dem Handy heruntergeladen und installiert werden kann.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write   # für das Release mit der APK
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17 bereitstellen
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android-SDK bereitstellen
+        run: |
+          set -e
+          SDK="$ANDROID_SDK_ROOT"
+          echo "SDK: $SDK"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Gradle bereitstellen
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # Debug-Signatur: die APK lässt sich ohne eigenen Schlüssel installieren. Android zeigt
+      # beim Installieren aus unbekannter Quelle eine Warnung, die bestätigt werden muss.
+      - name: APK bauen
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+
+      - name: APK umbenennen
+        run: |
+          set -e
+          APK=$(find android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          test -n "$APK"
+          mkdir -p dist
+          cp "$APK" dist/fs2ff-bruecke.apk
+          ls -l dist
+
+      - name: APK als Artefakt ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: fs2ff-bruecke-apk
+          path: dist/fs2ff-bruecke.apk
+
+      - name: APK als Release bereitstellen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG=android-latest
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "fs2ff-Brücke für Android" \
+              --notes "Brücke zwischen fs2ff (MSFS) und der X-Section-App. Läuft als Dienst mit Benachrichtigung, damit Android sie nicht anhält. Installation aus unbekannter Quelle muss erlaubt werden."
+          fi
+          gh release upload "$TAG" dist/fs2ff-bruecke.apk --clobber
+          echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/fs2ff-bruecke.apk"
