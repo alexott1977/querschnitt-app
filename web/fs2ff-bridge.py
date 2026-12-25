@@ -31,6 +31,7 @@ schickt (keine Einheitenumrechnung, kein Vorzeichenwechsel) - die Umrechnung
 und Interpretation macht bewusst die App selbst (an einer Stelle nachvollziehbar).
 """
 
+import errno
 import json
 import socket
 import threading
@@ -76,11 +77,43 @@ def _parse_xatt(fields):
         return None
 
 
+PORT_BELEGT = (errno.EADDRINUSE, 98, 10048, 10013)  # 98 = Linux/Android, 10048/10013 = Windows (belegt bzw. Zugriff verweigert)
+
+
+def _port_belegt(e):
+    # Windows meldet im errno oft einen anderen Wert (z. B. 13); der echte Code steht in winerror.
+    return e.errno in PORT_BELEGT or getattr(e, "winerror", None) in PORT_BELEGT
+
+
+def _port_belegt_hinweis(port, wofuer):
+    print(f"[fs2ff-bridge] FEHLER: Port {port} ({wofuer}) ist schon belegt.")
+    print("[fs2ff-bridge] Meist laeuft noch eine fruehere Ausfuehrung der Bruecke.")
+    print("[fs2ff-bridge] Abhilfe: die laufende Ausfuehrung stoppen (Pydroid 3: Stopp-Knopf,")
+    print("[fs2ff-bridge] oder Apps > Pydroid 3 > Erzwungen beenden) oder das Geraet neu starten.")
+    if port == UDP_PORT:
+        print("[fs2ff-bridge] Andere Programme, die Port 49002 nutzen (z. B. SkyDemon), schliessen.")
+
+
+def _warte_auf_enter():
+    try:
+        input("\nEnter druecken zum Schliessen ...")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
 def udp_listener():
     global _latest_gps, _latest_att, _seq
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("0.0.0.0", UDP_PORT))
+    try:
+        sock.bind(("0.0.0.0", UDP_PORT))
+    except OSError as e:
+        if _port_belegt(e):
+            _port_belegt_hinweis(UDP_PORT, "UDP, Daten von fs2ff")
+        else:
+            print(f"[fs2ff-bridge] UDP-Fehler: {e}")
+        print("[fs2ff-bridge] Ohne UDP kommen keine Daten an, die Seite zeigt dann keine Position.")
+        return
     print(f"[fs2ff-bridge] hoere auf UDP {UDP_PORT} ...")
     while True:
         data, addr = sock.recvfrom(2048)
@@ -148,7 +181,15 @@ class SSEHandler(BaseHTTPRequestHandler):
 def main():
     t = threading.Thread(target=udp_listener, daemon=True)
     t.start()
-    httpd = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), SSEHandler)
+    try:
+        httpd = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), SSEHandler)
+    except OSError as e:
+        if _port_belegt(e):
+            _port_belegt_hinweis(HTTP_PORT, "HTTP fuer die Seite")
+        else:
+            print(f"[fs2ff-bridge] Start fehlgeschlagen: {e}")
+        _warte_auf_enter()
+        return
     print(f"[fs2ff-bridge] Bereit: X-Section mit 'Simulation' einschalten,")
     print(f"[fs2ff-bridge] waehrend MSFS mit fs2ff auf diesem Rechner laeuft.")
     print(f"[fs2ff-bridge] SSE unter http://localhost:{HTTP_PORT}/events - Strg+C zum Beenden.")
