@@ -4,47 +4,64 @@
 fs2ff-Bruecke fuer die X-Section-App (Synthetic Vision / Simulation).
 
 Browser koennen aus Sicherheitsgruenden kein UDP empfangen. fs2ff
-(https://github.com/astenlund/fs2ff) sendet die GPS-/Lage-Daten aus dem
-Microsoft Flight Simulator (MSFS2020/2024) aber ausschliesslich per
+(https://github.com/jeffdamp-wave/fs2ff) sendet die GPS-/Lage-Daten aus dem
+Microsoft Flight Simulator (MSFS 2020/2024) aber ausschliesslich per
 UDP-Broadcast auf Port 49002, im "X-Plane"-Textformat (XGPS.../XATT...).
 
-Dieses Skript laeuft auf DEMSELBEN Rechner wie MSFS/fs2ff:
-  1. Es hoert auf UDP-Port 49002 (wie ForeFlight/SkyDemon es taeten) und
-     liest die XGPS-/XATT-Saetze, die fs2ff verschickt.
-  2. Es stellt die zuletzt empfangenen Werte als Server-Sent-Events (SSE)
-     unter http://localhost:49003/events bereit - das kann die X-Section-
-     Seite im Browser direkt per EventSource abonnieren (auch wenn die
-     Seite von alexott1977.github.io kommt, lokal von 127.0.0.1 oder vom
-     Testserver: der Ursprung der Seite spielt dabei keine Rolle, "Simulation"
-     wird einfach in der App eingeschaltet).
+Diese Bruecke liest die UDP-Pakete und stellt sie als Server-Sent-Events
+unter /events bereit. Jedes Paket geht sofort raus (kein festes Zeitraster),
+damit die 3D-Sicht fluessig bleibt.
 
-Start:  python fs2ff-bridge.py
+EMPFOHLEN: Bruecke auf dem PC laufen lassen, auf dem auch MSFS laeuft.
+  1. fs2ff einrichten, DEVICE IP auf die Broadcast-Adresse des Netzes
+     (z. B. 192.168.178.255), Position und Attitude an, GDL90 aus.
+  2. python fs2ff-bridge.py
+  3. Am PC:     http://localhost:49003/
+     Am Handy:  http://<IP-des-PC>:49003/   (gleiches WLAN)
+  Liegt die Datei neben der index.html der App, liefert die Bruecke die App
+  gleich mit aus. Seite und Simulationsdaten kommen dann aus derselben Quelle -
+  der Browser blockiert nichts, und auf dem Handy wird kein Python gebraucht.
+
+Auf dem Handy selbst laufen zu lassen ist moeglich, aber unzuverlaessig:
+Android friert Apps im Hintergrund ein, und manche Editor-Apps beenden lange
+laufende Skripte nach einer festen Zeit.
+
 Beenden: Strg+C
 
-Datenformat (Quelle: DataSender.cs in astenlund/fs2ff, Branch master):
-  XATT<SimId>,<TrueHeading>,<-Pitch>,<-Bank>,,,,,,,,,     (13 Felder, Grad)
+Datenformat (Quelle: DataSender.cs in fs2ff):
+  XATT<SimId>,<TrueHeading>,<-Pitch>,<-Bank>,,,,,,,,,     (Grad)
   XGPS<SimId>,<Longitude>,<Latitude>,<Altitude_m>,<GroundTrack_deg>,<GroundSpeed_mps>
-  (XTRAFFIC-Saetze werden hier ignoriert, nur das eigene Flugzeug zaehlt.)
+  (XTRAFFIC-Saetze werden ignoriert, nur das eigene Flugzeug zaehlt.)
 
-Wichtig: Dieses Skript entnimmt und sendet die Werte genau so, wie fs2ff sie
-schickt (keine Einheitenumrechnung, kein Vorzeichenwechsel) - die Umrechnung
-und Interpretation macht bewusst die App selbst (an einer Stelle nachvollziehbar).
+Wichtig: Die Bruecke reicht die Werte unveraendert weiter (keine
+Einheitenumrechnung, kein Vorzeichenwechsel) - das macht bewusst die App.
 """
 
 import errno
+import functools
 import json
+import os
 import socket
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 UDP_PORT = 49002   # von fs2ff vorgegeben (DataSender.cs: private const int Port = 49002)
 HTTP_PORT = 49003  # frei gewaehlt fuer diese Bruecke, im Browser unter /events abonnieren
 
-_lock = threading.Lock()
+# Liegt die Bruecke neben der App (index.html), liefert sie die App gleich mit aus.
+_HIER = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = _HIER if os.path.isfile(os.path.join(_HIER, "index.html")) else None
+
+# Eine Condition statt eines einfachen Locks: die SSE-Schleife wartet damit auf das naechste
+# Paket, statt in einem festen Takt nachzusehen. Jeder Satz aus fs2ff geht dadurch ohne
+# Verzoegerung an den Browser - die Grundlage fuer eine fluessige 3D-Sicht.
+_cv = threading.Condition()
 _latest_gps = None   # dict mit lon, lat, alt_m, track_deg, gs_mps
 _latest_att = None   # dict mit heading_deg, pitch_deg, bank_deg
 _seq = 0             # zaehlt jede neue Nachricht, damit SSE-Clients Aenderungen bemerken
+_pakete = 0          # empfangene XGPS/XATT-Saetze, nur fuer die Anzeige in der Konsole
+_letztes = 0.0       # Zeitpunkt des letzten Pakets (time.monotonic)
 
 
 def _parse_xgps(fields):
@@ -77,7 +94,7 @@ def _parse_xatt(fields):
         return None
 
 
-PORT_BELEGT = (errno.EADDRINUSE, 98, 10048, 10013)  # 98 = Linux/Android, 10048/10013 = Windows (belegt bzw. Zugriff verweigert)
+PORT_BELEGT = (errno.EADDRINUSE, 98, 10048, 10013)  # 98 = Linux/Android, 10048/10013 = Windows
 
 
 def _port_belegt(e):
@@ -88,8 +105,7 @@ def _port_belegt(e):
 def _port_belegt_hinweis(port, wofuer):
     print(f"[fs2ff-bridge] FEHLER: Port {port} ({wofuer}) ist schon belegt.")
     print("[fs2ff-bridge] Meist laeuft noch eine fruehere Ausfuehrung der Bruecke.")
-    print("[fs2ff-bridge] Abhilfe: die laufende Ausfuehrung stoppen (Python Editor: Stopp-Knopf,")
-    print("[fs2ff-bridge] oder Apps > Python Editor > Erzwungen beenden) oder das Geraet neu starten.")
+    print("[fs2ff-bridge] Abhilfe: die laufende Ausfuehrung beenden oder das Geraet neu starten.")
     if port == UDP_PORT:
         print("[fs2ff-bridge] Andere Programme, die Port 49002 nutzen (z. B. SkyDemon), schliessen.")
 
@@ -102,7 +118,7 @@ def _warte_auf_enter():
 
 
 def udp_listener():
-    global _latest_gps, _latest_att, _seq
+    global _latest_gps, _latest_att, _seq, _pakete, _letztes
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
@@ -116,41 +132,62 @@ def udp_listener():
         return
     print(f"[fs2ff-bridge] hoere auf UDP {UDP_PORT} ...")
     while True:
-        data, addr = sock.recvfrom(2048)
-        try:
-            text = data.decode("ascii", errors="ignore").strip()
-        except Exception:
-            continue
-        # Kein Komma-Trennzeichen nach dem Typ-Praefix+SimId (siehe DataSender.cs),
-        # daher zuerst am ersten Komma in "Praefix+SimId" und Rest aufteilen.
+        data, _addr = sock.recvfrom(2048)
+        text = data.decode("ascii", errors="ignore").strip()
         parts = text.split(",")
         if not parts or not parts[0]:
             continue
         head = parts[0]
         if head.startswith("XGPS"):
-            g = _parse_xgps(parts)
-            if g:
-                with _lock:
-                    _latest_gps = g
-                    _seq += 1
+            wert, feld = _parse_xgps(parts), "gps"
         elif head.startswith("XATT"):
-            a = _parse_xatt(parts)
-            if a:
-                with _lock:
-                    _latest_att = a
-                    _seq += 1
-        # XTRAFFIC-Saetze (andere Flugzeuge) werden bewusst ignoriert.
+            wert, feld = _parse_xatt(parts), "att"
+        else:
+            continue   # XTRAFFIC (andere Flugzeuge) und alles Uebrige ignorieren
+        if not wert:
+            continue
+        with _cv:
+            if feld == "gps":
+                _latest_gps = wert
+            else:
+                _latest_att = wert
+            _seq += 1
+            _pakete += 1
+            _letztes = time.monotonic()
+            _cv.notify_all()
 
 
-class SSEHandler(BaseHTTPRequestHandler):
+def status_schleife():
+    """Alle 5 s in die Konsole schreiben, ob Daten ankommen - hilft beim Einrichten."""
+    gesehen = -1
+    while True:
+        time.sleep(5)
+        with _cv:
+            n, t = _pakete, _letztes
+        if n != gesehen:
+            print(f"[fs2ff-bridge] Pakete von fs2ff: {n}")
+        elif n == 0:
+            print("[fs2ff-bridge] noch nichts von fs2ff - DEVICE IP in fs2ff pruefen (Broadcast-Adresse).")
+        else:
+            print(f"[fs2ff-bridge] seit {int(time.monotonic() - t)} s keine neuen Pakete (fs2ff verbunden?).")
+        gesehen = n
+
+
+class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        pass  # ruhige Konsole; bei Bedarf fuer Fehlersuche auskommentieren
+        pass   # ruhige Konsole; fuer die Fehlersuche diese Zeile auskommentieren
 
     def do_GET(self):
-        if self.path != "/events":
+        if self.path.split("?")[0] == "/events":
+            self.sse()
+            return
+        if WEB_DIR is None:
             self.send_response(404)
             self.end_headers()
             return
+        super().do_GET()
+
+    def sse(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -160,29 +197,45 @@ class SSEHandler(BaseHTTPRequestHandler):
         last_seq = -1
         try:
             while True:
-                with _lock:
+                # Auf das naechste Paket warten, statt in einem Takt nachzusehen. Nach 2 s ohne
+                # Daten geht ein Herzschlag raus, damit der Browser die Verbindung haelt.
+                with _cv:
+                    if _seq == last_seq:
+                        _cv.wait(timeout=2.0)
                     seq, gps, att = _seq, _latest_gps, _latest_att
                 if seq != last_seq:
                     last_seq = seq
+                    teile = []
                     if gps:
-                        self.wfile.write(f"event: gps\ndata: {json.dumps(gps)}\n\n".encode("utf-8"))
+                        teile.append("event: gps\ndata: %s\n\n" % json.dumps(gps))
                     if att:
-                        self.wfile.write(f"event: att\ndata: {json.dumps(att)}\n\n".encode("utf-8"))
-                    self.wfile.flush()
+                        teile.append("event: att\ndata: %s\n\n" % json.dumps(att))
+                    self.wfile.write("".join(teile).encode("utf-8"))
                 else:
-                    # Herzschlag, damit der Browser die Verbindung nicht fuer tot haelt
                     self.wfile.write(b": ping\n\n")
-                    self.wfile.flush()
-                time.sleep(0.3)
+                self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            pass
+            pass   # Browser hat die Seite geschlossen
+
+
+def eigene_adressen():
+    """IPv4-Adressen dieses Rechners, damit die Konsole die Adresse fuers Handy nennt."""
+    adressen = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))   # nur zum Nachsehen, es wird nichts gesendet
+        adressen.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    return adressen
 
 
 def main():
-    t = threading.Thread(target=udp_listener, daemon=True)
-    t.start()
+    threading.Thread(target=udp_listener, daemon=True).start()
+    threading.Thread(target=status_schleife, daemon=True).start()
     try:
-        httpd = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), SSEHandler)
+        httpd = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), functools.partial(Handler, directory=WEB_DIR or _HIER))
     except OSError as e:
         if _port_belegt(e):
             _port_belegt_hinweis(HTTP_PORT, "HTTP fuer die Seite")
@@ -190,9 +243,15 @@ def main():
             print(f"[fs2ff-bridge] Start fehlgeschlagen: {e}")
         _warte_auf_enter()
         return
-    print(f"[fs2ff-bridge] Bereit: X-Section mit 'Simulation' einschalten,")
-    print(f"[fs2ff-bridge] waehrend MSFS mit fs2ff auf diesem Rechner laeuft.")
-    print(f"[fs2ff-bridge] SSE unter http://localhost:{HTTP_PORT}/events - Strg+C zum Beenden.")
+    print(f"[fs2ff-bridge] Bereit auf Port {HTTP_PORT}.")
+    if WEB_DIR:
+        print(f"[fs2ff-bridge] Die App wird mit ausgeliefert: http://localhost:{HTTP_PORT}/")
+        for a in eigene_adressen():
+            print(f"[fs2ff-bridge] Vom Handy im gleichen WLAN: http://{a}:{HTTP_PORT}/")
+    else:
+        print("[fs2ff-bridge] Nur Daten (keine index.html daneben gefunden):")
+        print(f"[fs2ff-bridge] in der App 'Simulation' einschalten, Daten unter /events auf Port {HTTP_PORT}.")
+    print("[fs2ff-bridge] Strg+C zum Beenden.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

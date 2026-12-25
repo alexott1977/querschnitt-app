@@ -875,7 +875,7 @@ const state = {
   tokens: [], route: null,
   layer: 'over', stepIdx: 0, base: 'topo', tiles: null,
   gpsWatch: null, pos: null, gpsInfo: null, planStats: null, eta: null, posCentered: false, pickMarker: null,
-  sim: { es: null, on: false },   // Simulation (fs2ff): EventSource der lokalen fs2ff-Bruecke
+  sim: { es: null, on: false, fix: null, raf: 0, secAt: 0 },   // Simulation (fs2ff): EventSource der fs2ff-Bruecke
   net: { on: false, scope: localStorage.getItem('querschnitt.wxScope'), boot: true, note: '', loading: false, reached: false, tex: null, dem: false, radar: false, busy: false, no: {} },   // siehe netMissing()
   gaforSegment: [],   // zuletzt eingefügte(r) GAFOR-Streckenabschnitt(e), für Anhängen/Voranstellen
   tilt: { roll: 0, pitch: 0, q: null, mount: null, zeroAt: 0, heading: NaN, active: false, listening: false },   // Lagesensor (Quer-/Längsneigung, Kompass)
@@ -8373,22 +8373,76 @@ function setCam(cam) {
 // abonniert das direkt per EventSource und speist die Werte in dieselbe state.pos/state.tilt
 // Struktur wie das echte GPS/der Lagesensor – Synthetic Vision und HUD brauchen daher keine
 // Sonderbehandlung für die Simulation.
-const FS2FF_BRIDGE_URL = 'http://localhost:49003/events';
+// Liefert die Brücke die Seite selbst aus (http://<PC>:49003/), kommen die Daten von derselben
+// Adresse. Sonst von einer Brücke auf diesem Gerät.
+const FS2FF_BRIDGE_URL = location.port === '49003' ? '/events' : 'http://localhost:49003/events';
+const SIM_DR_MAX_S = 1.5;   // höchstens so lange ohne neue Daten weiterrechnen, dann Bild anhalten
+
+// Position aus dem Simulator in den Zustand schreiben. Wichtig: update3d braucht state.gpsInfo
+// (Lage zur Strecke). Das entstand früher nur beim Zeichnen des 2D-Querschnitts – im Flugmodus
+// mit „light“-Bildern blieb es deshalb stehen, und die 3D-Sicht zeigte Schieber-Position und
+// Plan-Höhe statt der Simulatorwerte. Hier wird es direkt gesetzt.
+function setSimPos(lat, lon, alt, track, gs) {
+  state.pos = { lat, lon, alt, acc: 3, heading: track, speed: gs, ts: Date.now() };
+  if (!state.route) { state.gpsInfo = null; return; }
+  const pr = projectToRouteS(lat, lon);
+  const sd = hasWx() ? stepData(state.stepIdx) : null;
+  state.gpsInfo = { s: pr.s, bestD: pr.offKm, alt: Number.isFinite(alt) ? alt : null, terrain: sd ? sd.terrain[pr.idx] : null, idx: pr.idx };
+}
+// Zwischen zwei Datenpaketen (fs2ff sendet ein paar Mal je Sekunde) die Position mit Kurs und
+// Grundgeschwindigkeit weiterrechnen, damit die Sicht mit der Bildrate läuft statt zu ruckeln.
+// Nach SIM_DR_MAX_S ohne neue Daten wird nicht weitergerechnet: lieber ein stehendes Bild als
+// ein erfundener Flugweg.
+function simStep() {
+  const m = state.sim;
+  m.raf = 0;
+  if (!m.on) return;
+  m.raf = requestAnimationFrame(simStep);
+  const f = m.fix;
+  if (!f || document.hidden || !state.route || !view3d.THREE || !show3d()) return;
+  const dt = (performance.now() - f.at) / 1000;
+  if (dt <= 0.03 || dt > SIM_DR_MAX_S || !(f.gs > 0.5)) return;
+  const km = (f.gs * dt) / 1000;
+  const br = ((f.track || 0) * Math.PI) / 180;
+  const lat = f.lat + (km * Math.cos(br)) / 111.2;
+  const lon = f.lon + (km * Math.sin(br)) / (111.2 * Math.max(0.2, Math.cos((f.lat * Math.PI) / 180)));
+  const alt = f.alt + f.vs * dt;
+  state.pos = { lat, lon, alt, acc: 3, heading: f.track, speed: f.gs, ts: Date.now() };
+  // Streckenlage nicht neu suchen (das kostet bei jedem Bild zu viel), sondern mitführen
+  if (state.gpsInfo) { state.gpsInfo.alt = alt; state.gpsInfo.s = clamp(f.s0 + km, 0, state.route.length); }
+  update3d({ light: true, att: true });   // nur Kamera, Flugzeug und Anzeigen, kein 2D-Querschnitt
+}
+function simLoopStart() {
+  if (!state.sim.raf && state.sim.on) state.sim.raf = requestAnimationFrame(simStep);
+}
 function onSimGps(d) {
   if (!Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
   if (!state.sim.gotAt) setStatus('Simulation: verbunden, Position kommt aus MSFS.');
+  const now = performance.now();
+  const prev = state.sim.fix;
   state.sim.gotAt = Date.now();
   // fs2ff/SimConnect liefert die Höhe bereits als Meereshöhe (kein WGS84-Ellipsoid wie beim
   // Geräte-GPS) – anders als bei onFix() keine Geoid-Umrechnung nötig.
-  state.pos = { lat: d.lat, lon: d.lon, alt: d.alt_m, acc: 3, heading: d.track_deg, speed: d.gs_mps, ts: Date.now() };
+  // Steig-/Sinkrate aus zwei Sätzen, damit die Höhe zwischen den Sätzen nicht springt
+  let vs = 0;
+  if (prev && Number.isFinite(prev.alt)) {
+    const dts = (now - prev.at) / 1000;
+    if (dts > 0.05 && dts < 5) vs = (d.alt_m - prev.alt) / dts;
+  }
+  setSimPos(d.lat, d.lon, d.alt_m, d.track_deg, d.gs_mps);
+  state.sim.fix = { lat: d.lat, lon: d.lon, alt: d.alt_m, track: d.track_deg, gs: d.gs_mps, vs, at: now, s0: state.gpsInfo ? state.gpsInfo.s : 0 };
   if (view3d.posOverride) view3d.posOverride = false;
   drawGpsOnMap();
   if (view3d.terrainTexOn && view3d.terrainMesh) applyTerrainTexture();
   if (state.route) {
-    if (view3d.flight) setActiveLeg(); else drawSection();
-    // Sim-Daten immer in die 3D-Ansicht bringen (Übersicht und SV); update3d zeichnet bei verdeckter Ansicht nur die Position
+    // Querschnitt und aktiver Abschnitt sind teuer – bei mehreren Sätzen je Sekunde höchstens einmal je Sekunde
+    if (now - (state.sim.secAt || 0) > 1000) {
+      state.sim.secAt = now;
+      if (view3d.flight) setActiveLeg(); else drawSection();
+    }
     if (view3d.THREE) update3d({ light: true });
   }
+  simLoopStart();
 }
 function onSimAtt(d) {
   if (!Number.isFinite(d.bank_deg) || !Number.isFinite(d.pitch_deg)) return;
@@ -8423,12 +8477,18 @@ function showSimHelp() {
       <li><b>Brücke</b> starten: <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> herunterladen und doppelt anklicken (braucht <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3</a>). Das schwarze Fenster offen lassen.</li>
     </ol>
     <p><b>App auf dem Handy oder Tablet, MSFS auf dem PC</b> (beide im selben WLAN)</p>
-    <ul>
-      <li><b>Android:</b> <a href="https://play.google.com/store/apps/details?id=com.cosmovex.pyvedit" target="_blank" rel="noopener">Python Editor</a> installieren, dort <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> öffnen und starten.</li>
-      <li><b>iPhone/iPad:</b> <a href="https://apps.apple.com/app/carnets-jupyter/id1450994949" target="_blank" rel="noopener">Carnets – Jupyter</a> installieren, Inhalt der <a href="./fs2ff-bridge.py" download>fs2ff-bridge.py</a> in ein Notebook einfügen und starten.</li>
-      <li>In fs2ff am PC bei <b>DEVICE IP</b> die WLAN-Adresse des Handys eintragen, nicht <code>127.0.0.1</code>.</li>
-    </ul>
-    <p>Beides ist nicht mit echten Geräten getestet. Auf dem iPhone/iPad klappt die Verbindung derzeit wahrscheinlich nicht: Safari sperrt sie, und iOS hält Carnets im Hintergrund an.</p>
+    <p>Am zuverlässigsten: Die Brücke läuft auf dem <b>PC</b> und liefert diese Seite gleich mit aus.
+      Auf dem Handy wird dann kein Python gebraucht.</p>
+    <ol>
+      <li>Brücke auf dem PC starten (Schritte 1 bis 5 oben). Sie schreibt die Adresse in ihr Fenster.</li>
+      <li>In fs2ff bei <b>DEVICE IP</b> die <b>Broadcast-Adresse</b> des Netzes eintragen,
+        z. B. <code>192.168.178.255</code> – die Adresse des Handys allein reicht oft nicht.</li>
+      <li>Am Handy im Browser <code>http://&lt;IP-des-PC&gt;:49003/</code> öffnen und dort
+        <b>Simulation (fs2ff)</b> einschalten.</li>
+    </ol>
+    <p>Die Brücke auf dem Handy selbst laufen zu lassen, ist unzuverlässig: Android friert Apps im
+      Hintergrund ein, und manche Python-Editoren beenden lange laufende Skripte nach einer festen Zeit.
+      Wenn du es trotzdem versuchst, müssen Editor und Browser gleichzeitig sichtbar sein (geteilter Bildschirm).</p>
     <p>Fragt der Browser nach Zugriff auf das lokale Netzwerk oder auf Geräte, bitte zulassen.</p>
     <p class="simstate" role="status"></p>
     <div class="askbtns"><button type="button" class="primary">Schließen</button></div>`;
@@ -8463,7 +8523,10 @@ function setSimMode(on) {
     state.sim.es = es;
     state.sim.on = true;
     state.sim.gotAt = 0;
+    state.sim.fix = null;
+    state.sim.secAt = 0;
     setFlightMode(true);
+    simLoopStart();
     if (view3d.terrainMesh && !view3d.terrainTexOn) {
       view3d.terrainTexOn = true;
       localStorage.setItem('querschnitt.terrainTex', '1');
@@ -8480,6 +8543,9 @@ function setSimMode(on) {
   } else {
     if (state.sim.es) { state.sim.es.close(); state.sim.es = null; }
     state.sim.on = false;
+    if (state.sim.raf) { cancelAnimationFrame(state.sim.raf); state.sim.raf = 0; }
+    state.sim.fix = null;
+    state.gpsInfo = null;
     state.pos = null;
     state.tilt.active = false;
     setFlightMode(false);
