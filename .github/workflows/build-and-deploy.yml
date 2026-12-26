@@ -50,25 +50,50 @@ jobs:
 
       # DWD-Build mit Zeitlimit; schlägt er fehl oder läuft er in den Timeout, bleibt das Fallback-Paket.
       # Nur ein vollständiges Ergebnis (pack.bin.gz + manifest.json) wird übernommen.
-      - name: Datenpaket aus DWD ICON-D2 erzeugen (Zeitlimit, Fehler nicht fatal)
+      - name: Datenpakete aus DWD ICON-D2 (und ICON-EU) erzeugen (Zeitlimit, Fehler nicht fatal)
         continue-on-error: true
-        timeout-minutes: 25   # sonst rund 2 min, bei langsamem DWD-Server ueber 11
+        # Drei Gebiete in einem Durchlauf. Beim DWD wird jedes Feld nur einmal geladen, der
+        # Zuschlag ist reine Rechenzeit; trotzdem mehr Luft als bei einem Gebiet.
+        timeout-minutes: 50
         run: |
-          python pipeline/build_pack.py --out web/data_new \
-            && [ -s web/data_new/pack.bin.gz ] && [ -s web/data_new/manifest.json ] \
-            && cp -f web/data_new/* web/data/ && echo "Frisches Datenpaket übernommen" \
-            || echo "DWD-Build unvollständig – vorheriges Datenpaket bleibt bestehen"
+          python pipeline/build_pack.py --out web/data_new
+          # Nur uebernehmen, was vollstaendig ist – Gebiet fuer Gebiet, damit ein fehlendes
+          # Gebiet die anderen nicht mit herunterzieht. "alpen" liegt direkt in data_new.
+          ok=0
+          for d in "" dach eu; do
+            src="web/data_new/$d"
+            if [ -s "$src/pack.bin.gz" ] && [ -s "$src/manifest.json" ]; then
+              mkdir -p "web/data/$d"
+              cp -f "$src"/*.gz "$src"/*.json "web/data/$d/" 2>/dev/null || true
+              echo "Gebiet '${d:-alpen}' übernommen"
+              ok=$((ok+1))
+            else
+              echo "Gebiet '${d:-alpen}' unvollständig – voriger Stand bleibt"
+            fi
+          done
+          [ "$ok" -gt 0 ] || echo "Kein Gebiet frisch – vorherige Datenpakete bleiben bestehen"
           rm -rf web/data_new
 
       # Sicherstellen, dass überhaupt ein Datenpaket vorliegt; sonst bricht der Lauf hier bewusst ab.
       - name: Datenpaket vorhanden?
         run: |
+          # Das Alpen-Gebiet muss da sein: ohne das startet keine App-Version.
           p="$(python pipeline/pack_name.py web/data)"
           test -s "web/data/$p" && test -s web/data/manifest.json \
             || { echo "Kein Datenpaket (weder frisch noch Fallback) – Abbruch, damit keine leere App deployt."; exit 1; }
           # Fester Name für ältere App-Versionen, immer passend zum Verzeichnis
           [ "$p" = pack.bin.gz ] || cp -f "web/data/$p" web/data/pack.bin.gz
-          ls -l web/data
+          # Die anderen Gebiete sind freiwillig: fehlt eines, waehlt der Benutzer eben ein anderes.
+          for d in dach eu; do
+            if [ -s "web/data/$d/manifest.json" ]; then
+              q="$(python pipeline/pack_name.py "web/data/$d")"
+              [ "$q" = pack.bin.gz ] || cp -f "web/data/$d/$q" "web/data/$d/pack.bin.gz"
+              echo "Gebiet $d: $q"
+            else
+              echo "Gebiet $d fehlt (die App bietet es dann nicht an)"
+            fi
+          done
+          ls -lR web/data | head -40
 
       - uses: actions/configure-pages@v5
 

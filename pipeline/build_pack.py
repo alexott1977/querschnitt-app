@@ -30,6 +30,7 @@ import gzip
 import html
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -53,6 +54,7 @@ except ImportError:
     pass
 
 BASE = "https://opendata.dwd.de/weather/nwp/v1/m/icon-d2/p"
+BASE_EU = "https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p"
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 FREQ_URL = "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv"
 # Anzeige-Reihenfolge der Sprechfunk-Frequenzen (VFR/GA); Rohtyp -> (Rang, Anzeigekürzel)
@@ -68,6 +70,41 @@ FORMAT = "querschnitt-pack/5"
 # Kartenausschnitt: Alpen plus Rand
 LAT0, LAT1 = 43.0, 49.0
 LON0, LON1 = 4.0, 18.0
+
+# ---------- Gebiete ----------
+# Drei Pakete mit gleichem Aufbau; die App laesst waehlen. Der Zuschnitt ist unsere Wahl,
+# nicht die Grenze des Modells: ICON-D2 reicht ausgemessen von 43,04 bis 58,16 Grad Nord und
+# von -4,16 bis 20,54 Grad Ost (542 040 Punkte, 2,3 km). Das alte Paket nutzte davon nur einen
+# Teil. "alpen" bleibt deshalb unveraendert dort liegen, wo es liegt: aeltere Staende der App
+# holen ihr Paket weiter unter data/, ohne etwas von den anderen zu wissen.
+#
+# "eu" mischt: ICON-D2, wo es das gibt, sonst ICON-EU (6,9 km). Gruberes Gitter, denn ICON-EU
+# feiner abzutasten als seine eigene Maschenweite taeuscht Genauigkeit vor, die es nicht hat.
+GEBIETE = {
+    "alpen": {"name": "Alpen", "lat": (43.0, 49.0), "lon": (4.0, 18.0),
+              "grob": 0.05, "fein": 0.025, "eu": False, "ordner": ""},
+    "dach":  {"name": "D-A-CH", "lat": (43.0, 57.5), "lon": (0.0, 18.0),
+              "grob": 0.05, "fein": 0.025, "eu": False, "ordner": "dach"},
+    "eu":    {"name": "Europa", "lat": (35.0, 60.0), "lon": (-10.0, 30.0),
+              "grob": 0.125, "fein": 0.0625, "eu": True, "ordner": "eu"},
+}
+DEFAULT_GEBIETE = "alpen,dach,eu"
+# Ab dieser Entfernung zum naechsten ICON-D2-Punkt gilt eine Stelle als ausserhalb von ICON-D2.
+# ICON-D2 hat 2,3 km Maschenweite, 4 km liegt also sicher ausserhalb, ohne Loecher zu reissen.
+AUSSERHALB_D2_KM = 4.0
+
+# Modellebenen: ICON-EU hat eine andere Einteilung als ICON-D2. Ausgemessen am 27.12.2026 ueber
+# die mittleren HHL-Hoehen beider Modelle; mittlere Abweichung 73 m, groesste 215 m. Die groesste
+# liegt ganz unten: ICON-D2 reicht bis 262 m hinab, ICON-EU nur bis 477 m. Bodennah ist ICON-EU
+# also vertikal gruber — fuer Hochnebel und tiefe Bewoelkung draussen ist das eine echte Grenze.
+# Die Hoehe jedes Punktes reist im Paket ohnehin als HHL mit, die Zuordnung waehlt nur die Ebene.
+EU_EBENE = {20: 39, 21: 40, 22: 41, 23: 43, 24: 44, 25: 45, 26: 46, 27: 47, 28: 47, 29: 48,
+            30: 49, 31: 50, 32: 51, 33: 52, 34: 52, 35: 53, 36: 54, 37: 54, 38: 55, 39: 56,
+            40: 57, 41: 57, 42: 58, 43: 59, 44: 59, 45: 60, 46: 61, 47: 61, 48: 62, 49: 63,
+            50: 63, 51: 64, 52: 65, 53: 65, 54: 66, 55: 67, 56: 68, 57: 68, 58: 69, 59: 70,
+            60: 70, 61: 71, 62: 71, 63: 71, 64: 71, 65: 71, 66: 71}
+# In ICON-EU gibt es diese Felder nicht; draussen bleiben sie leer, die App rechnet dann ohne sie.
+OHNE_EU = {"HBAS_SC", "HTOP_SC"}
 
 # Motorflug: Felder auf Druckflaechen. (interner Name, Ordnername bei DWD)
 # GH: aus FI (Geopotential, m^2/s^2) -> geopotentielle Hoehe (m); echte Hoehe der Druckflaeche
@@ -144,29 +181,33 @@ def list_links(url: str) -> list[str]:
 RUN_DIR = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/$")
 
 
-def find_latest_run(max_step: int) -> str:
-    """Neuester Lauf, dessen letzter benoetigter Schritt bereits vorliegt."""
+def find_latest_run(max_step: int, base: str = BASE) -> str:
+    """Neuester Lauf, dessen letzter benoetigter Schritt bereits vorliegt.
+
+    ICON-EU laeuft seltener als ICON-D2 (alle 6 statt alle 3 Stunden), sein neuester Lauf ist
+    also in der Regel aelter. Beide Laufzeiten stehen im Manifest, damit man das sieht.
+    """
     runs = sorted(
-        (m.group(1) for h in list_links(f"{BASE}/T_2M/r/") if (m := RUN_DIR.match(h))),
+        (m.group(1) for h in list_links(f"{base}/T_2M/r/") if (m := RUN_DIR.match(h))),
         reverse=True,
     )
     needed = f"PT{max_step:03d}H00M.grib2"
     for run in runs[:6]:
-        if needed in list_links(f"{BASE}/T_2M/r/{run}/s/"):
+        if needed in list_links(f"{base}/T_2M/r/{run}/s/"):
             return run
-    raise RuntimeError("Kein vollstaendiger ICON-D2-Lauf gefunden")
+    raise RuntimeError(f"Kein vollstaendiger Lauf gefunden unter {base}")
 
 
-def surface_url(var: str, run: str, step: int) -> str:
-    return f"{BASE}/{var}/r/{run}/s/PT{step:03d}H00M.grib2"
+def surface_url(var: str, run: str, step: int, base: str = BASE) -> str:
+    return f"{base}/{var}/r/{run}/s/PT{step:03d}H00M.grib2"
 
 
-def level_url(var: str, run: str, level_pa: int, step: int) -> str:
-    return f"{BASE}/{var}/lvt1/100/lv1/{level_pa}/r/{run}/s/PT{step:03d}H00M.grib2"
+def level_url(var: str, run: str, level_pa: int, step: int, base: str = BASE) -> str:
+    return f"{base}/{var}/lvt1/100/lv1/{level_pa}/r/{run}/s/PT{step:03d}H00M.grib2"
 
 
-def model_level_url(var: str, run: str, k: int, step: int) -> str:
-    return f"{BASE}/{var}/lvt1/150/lv1/{k}/r/{run}/s/PT{step:03d}H00M.grib2"
+def model_level_url(var: str, run: str, k: int, step: int, base: str = BASE) -> str:
+    return f"{base}/{var}/lvt1/150/lv1/{k}/r/{run}/s/PT{step:03d}H00M.grib2"
 
 
 def fetch_grib(url: str, retries: int = 3) -> bytes:
@@ -316,7 +357,8 @@ def cloud_on_heights(layers: np.ndarray, z_mid: np.ndarray, hsurf: np.ndarray, h
             hit = (z_dn <= h) & (h < z_up)
             with np.errstate(invalid="ignore", divide="ignore"):
                 w = (h - z_dn) / (z_up - z_dn)
-            val = np.where(hit, layers[k + 1] * (1 - w) + layers[k] * w, val)
+            with np.errstate(invalid="ignore"):   # NaN ist erlaubt: ICON-EU hat nicht jedes Feld
+                val = np.where(hit, layers[k + 1] * (1 - w) + layers[k] * w, val)
         out[hi] = np.where(up <= hsurf, np.nan, np.where(np.isfinite(best), best, val))
     return out
 
@@ -398,140 +440,318 @@ def grid_dict(lat: np.ndarray, lon: np.ndarray, step: float) -> dict:
     }
 
 
+class Gebiet:
+    """Ein Ausschnitt mit eigenem Gitter, eigenen Gewichten und eigenem Paket.
+
+    Alle Gebiete werden in einem Durchlauf gefuellt: beim DWD wird jedes Feld einmal geladen
+    und dann je Gebiet auf dessen Gitter gebracht. Ein zusaetzliches Gebiet kostet also
+    Rechenzeit, aber keinen zusaetzlichen Download.
+    """
+
+    def __init__(self, schluessel: str, cfg: dict, out_basis: str) -> None:
+        self.key = schluessel
+        self.cfg = cfg
+        la0, la1 = cfg["lat"]
+        lo0, lo1 = cfg["lon"]
+        self.lat_c = np.arange(la0, la1 + 1e-9, cfg["grob"])
+        self.lon_c = np.arange(lo0, lo1 + 1e-9, cfg["grob"])
+        self.lat_f = np.arange(la0, la1 + 1e-9, cfg["fein"])
+        self.lon_f = np.arange(lo0, lo1 + 1e-9, cfg["fein"])
+        # "mix" heisst: ICON-D2-Punkte und, wo es keine gibt, ICON-EU-Punkte in einem Satz
+        self.quelle = "mix" if cfg["eu"] else "d2"
+        self.out = os.path.join(out_basis, cfg["ordner"]) if cfg["ordner"] else out_basis
+        os.makedirs(self.out, exist_ok=True)
+        self.fields_meta: list[dict] = []
+        self.blobs: list[np.ndarray] = []
+        self.clouds_ok = True
+
+    def gewichte(self, lat: np.ndarray, lon: np.ndarray) -> None:
+        self.idx_c, self.w_c = make_weights(lat, lon, self.lat_c, self.lon_c)
+        self.idx_f, self.w_f = make_weights(lat, lon, self.lat_f, self.lon_f)
+        self.idx_n, self.w_n = make_weights(lat, lon, self.lat_c, self.lon_c, k=1)
+        log(f"  {self.key}: grob {len(self.lat_c) * len(self.lon_c)}, "
+            f"fein {len(self.lat_f) * len(self.lon_f)} Punkte, Quelle {self.quelle}")
+
+    def werte(self, nat: dict) -> np.ndarray:
+        """Das native Feld in der Fassung, die dieses Gebiet braucht."""
+        return nat[self.quelle]
+
+    def rg(self, nat: dict, grid: str = "coarse", nearest: bool = False) -> np.ndarray:
+        v = self.werte(nat)
+        if grid == "fine":
+            return regrid(v, self.idx_f, self.w_f)
+        if nearest:
+            return regrid(v, self.idx_n, self.w_n)
+        return regrid(v, self.idx_c, self.w_c)
+
+    def add(self, name: str, key: str, step, level, field: np.ndarray,
+            unit: str, grid: str, dtype: str) -> None:
+        q, vmin, vmax = quantize(field, dtype)
+        self.fields_meta.append({
+            "key": key, "name": name, "step": step, "level": level,
+            "unit": unit, "min": vmin, "max": vmax, "grid": grid, "dtype": dtype,
+        })
+        self.blobs.append(q)
+
+
+def eu_ausserhalb_d2(d2_lat: np.ndarray, d2_lon: np.ndarray,
+                     eu_lat: np.ndarray, eu_lon: np.ndarray,
+                     lat: tuple, lon: tuple) -> np.ndarray:
+    """Welche ICON-EU-Punkte im Gebiet liegen und weiter als AUSSERHALB_D2_KM von ICON-D2 weg.
+
+    Nur diese kommen dazu. Innerhalb von ICON-D2 bleibt ICON-D2 die Quelle, so wie gewuenscht.
+    """
+    from scipy.spatial import cKDTree
+
+    rand = 1.0  # Grad Zuschlag, damit die Interpolation am Rand Nachbarn findet
+    drin = ((eu_lat >= lat[0] - rand) & (eu_lat <= lat[1] + rand)
+            & (eu_lon >= lon[0] - rand) & (eu_lon <= lon[1] + rand))
+    kand = np.flatnonzero(drin)
+    if kand.size == 0:
+        return np.zeros(eu_lat.size, dtype=bool)
+    # Abstand in km ueber eine lokale ebene Naeherung um die Mitte des Gebiets
+    mlat = 0.5 * (lat[0] + lat[1])
+    kx = 111.32 * math.cos(math.radians(mlat))
+    baum = cKDTree(np.column_stack([d2_lat * 111.32, d2_lon * kx]))
+    d, _ = baum.query(np.column_stack([eu_lat[kand] * 111.32, eu_lon[kand] * kx]), k=1)
+    raus = np.zeros(eu_lat.size, dtype=bool)
+    raus[kand[d > AUSSERHALB_D2_KM]] = True
+    return raus
+
+
 def build(args: argparse.Namespace) -> None:
     steps = [int(s) for s in args.steps.split(",")]
     hourly = [int(s) for s in args.hourly.split(",")]
     if hourly != list(range(hourly[0], hourly[-1] + 1)) or hourly[0] != 0:
         raise SystemExit("--hourly muss lueckenlos ab 0 sein")
     levels = sorted(set(int(l) for l in args.levels.split(",")) | set(HANG_LEVELS), reverse=True)
-    step_deg = args.step_deg
     os.makedirs(args.out, exist_ok=True)
 
-    run = args.run or find_latest_run(max(hourly))
-    log(f"Lauf: {run} UTC, Schritte {steps} h, Ebenen {levels} Pa, Gitter {step_deg}° / {FINE_STEP_DEG}°")
+    gewollt = [g.strip() for g in args.gebiete.split(",") if g.strip()]
+    unbekannt = [g for g in gewollt if g not in GEBIETE]
+    if unbekannt:
+        raise SystemExit(f"unbekannte Gebiete: {unbekannt}; moeglich: {sorted(GEBIETE)}")
+    gebiete = [Gebiet(k, GEBIETE[k], args.out) for k in gewollt]
+    mit_eu = any(g.quelle == "mix" for g in gebiete)
 
-    lat_c = np.arange(LAT0, LAT1 + 1e-9, step_deg)
-    lon_c = np.arange(LON0, LON1 + 1e-9, step_deg)
-    lat_f = np.arange(LAT0, LAT1 + 1e-9, FINE_STEP_DEG)
-    lon_f = np.arange(LON0, LON1 + 1e-9, FINE_STEP_DEG)
+    run = args.run or find_latest_run(max(hourly))
+    log(f"Lauf: {run} UTC, Schritte {steps} h, Ebenen {levels} Pa")
+    log(f"Gebiete: {', '.join(g.key for g in gebiete)}")
+    run_eu = None
+    if mit_eu:
+        run_eu = find_latest_run(max(hourly), BASE_EU)
+        log(f"ICON-EU-Lauf: {run_eu} UTC (nur ausserhalb von ICON-D2)")
 
     with tempfile.TemporaryDirectory() as tmp:
         src_lat = decode_grib(surface_url("CLAT", run, 0), tmp)
         src_lon = decode_grib(surface_url("CLON", run, 0), tmp)
-        idx_c, w_c = make_weights(src_lat, src_lon, lat_c, lon_c)
-        idx_f, w_f = make_weights(src_lat, src_lon, lat_f, lon_f)
-        idx_n, w_n = make_weights(src_lat, src_lon, lat_c, lon_c, k=1)  # naechster Punkt
-        log(f"ICON-Punkte: {src_lat.size}, grobes Gitter: {len(lat_c) * len(lon_c)}, "
-            f"feines Gitter: {len(lat_f) * len(lon_f)}")
+        punkte = {"d2": (src_lat, src_lon)}
+        draussen = None
+        if mit_eu:
+            eu_lat = decode_grib(surface_url("CLAT", run_eu, 0, BASE_EU), tmp)
+            eu_lon = decode_grib(surface_url("CLON", run_eu, 0, BASE_EU), tmp)
+            eu_lon = np.where(eu_lon > 180.0, eu_lon - 360.0, eu_lon)
+            gr = next(g.cfg for g in gebiete if g.quelle == "mix")
+            draussen = eu_ausserhalb_d2(src_lat, src_lon, eu_lat, eu_lon, gr["lat"], gr["lon"])
+            punkte["mix"] = (np.concatenate([src_lat, eu_lat[draussen]]),
+                             np.concatenate([src_lon, eu_lon[draussen]]))
+            log(f"ICON-D2-Punkte: {src_lat.size}, dazu {int(draussen.sum())} ICON-EU-Punkte "
+                f"weiter als {AUSSERHALB_D2_KM:.0f} km davon entfernt")
+        else:
+            log(f"ICON-D2-Punkte: {src_lat.size}")
+        for g in gebiete:
+            g.gewichte(*punkte[g.quelle])
 
-        fields_meta: list[dict] = []
-        blobs: list[np.ndarray] = []
+        def feld(d2_url: str, eu_url: str | None = None) -> dict:
+            """Ein natives Feld, fuer jede gebrauchte Quelle.
 
-        def add(name: str, key: str, step, level, field: np.ndarray, unit: str, grid: str, dtype: str) -> None:
-            q, vmin, vmax = quantize(field, dtype)
-            fields_meta.append({
-                "key": key, "name": name, "step": step, "level": level,
-                "unit": unit, "min": vmin, "max": vmax, "grid": grid, "dtype": dtype,
-            })
-            blobs.append(q)
+            Ohne eu_url (oder wenn es das Feld in ICON-EU nicht gibt) bleiben die ICON-EU-Punkte
+            leer: lieber eine Luecke, die die App als solche behandelt, als ein erfundener Wert.
+            """
+            a = decode_grib(d2_url, tmp)
+            if not mit_eu:
+                return {"d2": a}
+            teil = None
+            if eu_url is not None:
+                try:
+                    teil = decode_grib(eu_url, tmp)[draussen]
+                except FileNotFoundError:
+                    teil = None
+            if teil is None:
+                teil = np.full(int(draussen.sum()), np.nan, dtype=np.float64)
+            return {"d2": a, "mix": np.concatenate([a, teil])}
 
-        def native(url: str) -> np.ndarray:
-            return decode_grib(url, tmp)
+        def ml_eu(var: str, k: int, step: int) -> str | None:
+            """ICON-EU-Adresse der Modellebene, die auf der Hoehe der ICON-D2-Ebene k liegt."""
+            if not mit_eu or var in OHNE_EU or k not in EU_EBENE:
+                return None
+            return model_level_url(var, run_eu, EU_EBENE[k], step, BASE_EU)
+
+        def sf_eu(var: str, step: int) -> str | None:
+            return None if (not mit_eu or var in OHNE_EU) else surface_url(var, run_eu, step, BASE_EU)
+
+        def lv_eu(var: str, level: int, step: int) -> str | None:
+            return None if (not mit_eu or var in OHNE_EU) else level_url(var, run_eu, level, step, BASE_EU)
 
         # ---- Statisch: Gelaende (grob und fein), Gradienten fuer Hangaufwind ----
-        hs_nat = native(surface_url("HSURF", run, 0))
-        add("HSURF", "HSURF", None, None, regrid(hs_nat, idx_c, w_c), "m", "coarse", "u16")
-        add("TERRAIN", "TERRAIN", None, None, regrid(hs_nat, idx_f, w_f), "m", "fine", "u16")
-        grad_e, grad_n = native_slope(src_lat, src_lon, hs_nat)
+        hs = feld(surface_url("HSURF", run, 0), sf_eu("HSURF", 0))
+        for g in gebiete:
+            g.add("HSURF", "HSURF", None, None, g.rg(hs), "m", "coarse", "u16")
+            g.add("TERRAIN", "TERRAIN", None, None, g.rg(hs, "fine"), "m", "fine", "u16")
+            g.hsurf_c = g.rg(hs)
+        grad = {}
+        for art, (la, lo) in punkte.items():
+            grad[art] = native_slope(la, lo, hs[art])
         log("Gelaende und Hangneigung fertig")
 
         # Gelaende-Hoehen der Modellebenen (Segelflug)
         prefetch(model_level_url("HHL", run, k, 0) for k in HHL_LEVELS)
-        hhl = {k: regrid(native(model_level_url("HHL", run, k, 0)), idx_c, w_c) for k in HHL_LEVELS}
-        hsurf_c = regrid(hs_nat, idx_c, w_c)
-        z_layers = []
-        for k in SOAR_MODEL_LEVELS:
-            lower = hhl[k + 1] if k + 1 in hhl else hsurf_c
-            z_layers.append(0.5 * (hhl[k] + lower))
-        z_layers = np.vstack(z_layers)  # K x N, Mittelpunkte der Modellebenen
-        z_cloud = np.vstack([0.5 * (hhl[k] + hhl[k + 1]) for k in CLOUD_MODEL_LEVELS])
-        log(f"Ebenen-Hoehen: {len(SOAR_MODEL_LEVELS)} fuer Segelflug, {len(CLOUD_MODEL_LEVELS)} fuer Wolken")
+        if mit_eu:
+            prefetch(ml_eu("HHL", k, 0) for k in HHL_LEVELS if ml_eu("HHL", k, 0))
+        hhl = {}
+        for k in HHL_LEVELS:
+            nat = feld(model_level_url("HHL", run, k, 0), ml_eu("HHL", k, 0))
+            hhl[k] = {g.key: g.rg(nat) for g in gebiete}
+        for g in gebiete:
+            zl = []
+            for k in SOAR_MODEL_LEVELS:
+                lower = hhl[k + 1][g.key] if k + 1 in hhl else g.hsurf_c
+                zl.append(0.5 * (hhl[k][g.key] + lower))
+            g.z_layers = np.vstack(zl)
+            g.z_cloud = np.vstack([0.5 * (hhl[k][g.key] + hhl[k + 1][g.key])
+                                   for k in CLOUD_MODEL_LEVELS])
+        del hhl
+        log(f"Ebenen-Hoehen: {len(SOAR_MODEL_LEVELS)} fuer Segelflug, "
+            f"{len(CLOUD_MODEL_LEVELS)} fuer Wolken")
 
         # ---- Motorflug: Druckflaechen, Hangaufwind ----
         total = len(steps) * len(PRESSURE_VARS) * len(levels)
         done = 0
         for step in steps:
             prefetch(level_url(v, run, lv, step) for _, v in PRESSURE_VARS for lv in levels)
-            wind_native: dict[tuple[str, int], np.ndarray] = {}
+            if mit_eu:
+                prefetch(lv_eu(v, lv, step) for _, v in PRESSURE_VARS for lv in levels if lv_eu(v, lv, step))
+            wind_native: dict[tuple[str, int], dict] = {}
             for name, dwd_var in PRESSURE_VARS:
                 for level in levels:
-                    values = native(level_url(dwd_var, run, level, step))
+                    nat = feld(level_url(dwd_var, run, level, step), lv_eu(dwd_var, level, step))
                     if name == "GH":
-                        values = values / G0  # Geopotential (m^2/s^2) -> geopotentielle Hoehe (m)
+                        nat = {a: v / G0 for a, v in nat.items()}   # m^2/s^2 -> geopotentielle Hoehe
                     if name in ("U", "V") and level in HANG_LEVELS:
-                        wind_native[(name, level)] = values
-                    add(name, f"{name}|{step}|{level}", step, level,
-                        regrid(values, idx_c, w_c), PRESSURE_UNITS[name], "coarse", "u16")
+                        wind_native[(name, level)] = nat
+                    for g in gebiete:
+                        g.add(name, f"{name}|{step}|{level}", step, level,
+                              g.rg(nat), PRESSURE_UNITS[name], "coarse", "u16")
                     done += 1
                     if done % 16 == 0 or done == total:
                         log(f"  Druckflaechen {done}/{total}")
             for level in HANG_LEVELS:
                 u, v = wind_native[("U", level)], wind_native[("V", level)]
-                upslope = u * grad_e + v * grad_n  # > 0: Wind weht den Hang hinauf
-                add("HANG", f"HANG|{step}|{level}", step, level,
-                    regrid(upslope, idx_f, w_f), "m/s", "fine", "u8")
+                auf = {}
+                for art in punkte:
+                    ge, gn = grad[art]
+                    auf[art] = u[art] * ge + v[art] * gn   # > 0: Wind weht den Hang hinauf
+                for g in gebiete:
+                    g.add("HANG", f"HANG|{step}|{level}", step, level,
+                          g.rg(auf, "fine"), "m/s", "fine", "u8")
 
         # ---- Segelflug: Vertikalwind auf Hoehen, Wolken ----
-        clouds_ok = True
         for step in steps:
             prefetch(model_level_url("W", run, k, step) for k in SOAR_MODEL_LEVELS)
             prefetch(surface_url(v, run, step) for _, v, _ in SURFACE_VARS)
-            if clouds_ok:
-                prefetch(model_level_url(v, run, k, step) for _, v, _, _ in CLOUD_VARS for k in CLOUD_MODEL_LEVELS)
-            w_layers = np.vstack([regrid(native(model_level_url("W", run, k, step)), idx_c, w_c)
-                                  for k in SOAR_MODEL_LEVELS])
-            w_heights = heights_from_layers(w_layers, z_layers, hsurf_c, HEIGHTS_M)
-            for hi, h in enumerate(HEIGHTS_M):
-                add("W", f"W|{step}|{h}", step, h, w_heights[hi], "m/s", "coarse", "u16")
+            if mit_eu:
+                prefetch(ml_eu("W", k, step) for k in SOAR_MODEL_LEVELS if ml_eu("W", k, step))
+                prefetch(sf_eu(v, step) for _, v, _ in SURFACE_VARS if sf_eu(v, step))
+            if any(g.clouds_ok for g in gebiete):
+                prefetch(model_level_url(v, run, k, step) for _, v, _, _ in CLOUD_VARS
+                         for k in CLOUD_MODEL_LEVELS)
+                if mit_eu:
+                    prefetch(ml_eu(v, k, step) for _, v, _, _ in CLOUD_VARS
+                             for k in CLOUD_MODEL_LEVELS if ml_eu(v, k, step))
+            w_nat = [feld(model_level_url("W", run, k, step), ml_eu("W", k, step))
+                     for k in SOAR_MODEL_LEVELS]
+            for g in gebiete:
+                w_layers = np.vstack([g.rg(n) for n in w_nat])
+                w_heights = heights_from_layers(w_layers, g.z_layers, g.hsurf_c, HEIGHTS_M)
+                for hi, h in enumerate(HEIGHTS_M):
+                    g.add("W", f"W|{step}|{h}", step, h, w_heights[hi], "m/s", "coarse", "u16")
+            del w_nat
             for name, dwd_var, unit in SURFACE_VARS:
-                add(name, f"{name}|{step}|-", step, None,
-                    regrid(native(surface_url(dwd_var, run, step)), idx_c, w_c), unit, "coarse", "u16")
-            for name, dwd_var, unit, factor in CLOUD_VARS if clouds_ok else []:
+                nat = feld(surface_url(dwd_var, run, step), sf_eu(dwd_var, step))
+                for g in gebiete:
+                    g.add(name, f"{name}|{step}|-", step, None, g.rg(nat), unit, "coarse", "u16")
+            for name, dwd_var, unit, factor in CLOUD_VARS:
+                if not any(g.clouds_ok for g in gebiete):
+                    break
                 try:
-                    lay = np.vstack([regrid(native(model_level_url(dwd_var, run, k, step)), idx_c, w_c)
-                                     for k in CLOUD_MODEL_LEVELS]) * factor
+                    lay_nat = [feld(model_level_url(dwd_var, run, k, step), ml_eu(dwd_var, k, step))
+                               for k in CLOUD_MODEL_LEVELS]
                 except FileNotFoundError:  # ohne diese Felder schaetzt die App die Wolken aus der Feuchte
                     log(f"  {name} nicht vorhanden, Wolken je Hoehe ausgelassen")
-                    clouds_ok = False
+                    for g in gebiete:
+                        g.clouds_ok = False
                     break
-                on_h = cloud_on_heights(lay, z_cloud, hsurf_c, CLOUD_HEIGHTS_M)
-                for hi, h in enumerate(CLOUD_HEIGHTS_M):
-                    add(name, f"{name}|{step}|{h}", step, h, on_h[hi], unit, "coarse", "u8")
+                for g in gebiete:
+                    lay = np.vstack([g.rg(n) for n in lay_nat]) * factor
+                    on_h = cloud_on_heights(lay, g.z_cloud, g.hsurf_c, CLOUD_HEIGHTS_M)
+                    for hi, h in enumerate(CLOUD_HEIGHTS_M):
+                        g.add(name, f"{name}|{step}|{h}", step, h, on_h[hi], unit, "coarse", "u8")
+                del lay_nat
             log(f"  Segelflug- und Wolkenfelder Schritt +{step} h fertig")
 
         # ---- Stuendlich: Wolkenschichten und Niederschlagsmenge je Stunde ----
         prev_acc = None
         prefetch(surface_url(v, run, step) for step in hourly for _, v, _ in HOURLY_VARS)
+        if mit_eu:
+            prefetch(sf_eu(v, step) for step in hourly for _, v, _ in HOURLY_VARS if sf_eu(v, step))
         for step in hourly:
             for name, dwd_var, unit in HOURLY_VARS:
                 if name == "RR":
-                    acc = native(surface_url(dwd_var, run, step))
-                    rate = np.zeros_like(acc) if step == 0 else np.maximum(acc - prev_acc, 0.0)
+                    acc = feld(surface_url(dwd_var, run, step), sf_eu(dwd_var, step))
+                    if step == 0:
+                        nat = {a: np.zeros_like(v) for a, v in acc.items()}
+                    else:
+                        nat = {a: np.maximum(v - prev_acc[a], 0.0) for a, v in acc.items()}
                     prev_acc = acc
-                    values = rate
                 else:
                     try:
-                        values = native(surface_url(dwd_var, run, step))
+                        nat = feld(surface_url(dwd_var, run, step), sf_eu(dwd_var, step))
                     except FileNotFoundError:
                         if name not in OPTIONAL_VARS:
                             raise
                         log(f"  {name} fuer +{step} h nicht vorhanden, ausgelassen")
                         continue
-                ii, ww = (idx_n, w_n) if name in NEAREST_VARS else (idx_c, w_c)
-                add(name, f"{name}|{step}|-", step, None, regrid(values, ii, ww), unit, "coarse", "u16")
+                for g in gebiete:
+                    g.add(name, f"{name}|{step}|-", step, None,
+                          g.rg(nat, nearest=name in NEAREST_VARS), unit, "coarse", "u16")
             log(f"  Stündliche Felder +{step} h fertig")
 
-    if not clouds_ok:  # nur vollstaendig mitgeben, sonst wechselt die App zwischen den Zeitpunkten das Verfahren
+    built = datetime.now(timezone.utc)
+    for g in gebiete:
+        schreibe_paket(g, args, run, run_eu, built, steps, hourly, levels)
+
+    if not args.skip_airports:
+        airports = build_airports()
+        for g in gebiete:
+            with open(os.path.join(g.out, "airports.json"), "w", encoding="utf-8") as f:
+                json.dump(airports, f, ensure_ascii=False)
+        log(f"Flugplaetze: {len(airports)}")
+
+    if not getattr(args, "skip_sigmet", False):
+        write_sigmets(args.out)
+        # SIGMET gilt fuer alle Gebiete gleich; einmal holen, in jeden Ordner legen
+        quelle = os.path.join(args.out, "sigmet.json")
+        for g in gebiete:
+            ziel = os.path.join(g.out, "sigmet.json")
+            if os.path.exists(quelle) and os.path.abspath(ziel) != os.path.abspath(quelle):
+                shutil.copyfile(quelle, ziel)
+
+
+def schreibe_paket(g: "Gebiet", args: argparse.Namespace, run: str, run_eu: str | None,
+                   built: datetime, steps: list, hourly: list, levels: list) -> None:
+    """Felder eines Gebiets als Paket und Manifest ablegen."""
+    fields_meta, blobs = g.fields_meta, g.blobs
+    if not g.clouds_ok:  # nur vollstaendig mitgeben, sonst wechselt die App das Verfahren
         keep = [i for i, m in enumerate(fields_meta) if m["name"] not in {v[0] for v in CLOUD_VARS}]
         fields_meta, blobs = [fields_meta[i] for i in keep], [blobs[i] for i in keep]
 
@@ -547,52 +767,55 @@ def build(args: argparse.Namespace) -> None:
         meta["n"] = int(q.size)
         chunks.append(raw)
         offset += len(raw)
-    bin_path = os.path.join(args.out, "pack.bin.gz")
+    bin_path = os.path.join(g.out, "pack.bin.gz")
     with gzip.open(bin_path, "wb", compresslevel=9) as f:
         f.write(b"".join(chunks))
-    # Eigener Name je Paket: GitHub Pages hält jede Datei bis zu 10 min im Zwischenspeicher und beachtet ?v=… nicht.
-    # Unter einem festen Namen träfen neues Verzeichnis und altes Paket aufeinander.
-    built = datetime.now(timezone.utc)
+    # Eigener Name je Paket: GitHub Pages haelt jede Datei bis zu 10 min im Zwischenspeicher
+    # und beachtet ?v=... nicht. Unter festem Namen traefen neues Verzeichnis und altes Paket aufeinander.
     pack_name = built.strftime("pack-%Y%m%dT%H%M%SZ.bin.gz")
-    shutil.copyfile(bin_path, os.path.join(args.out, pack_name))
+    shutil.copyfile(bin_path, os.path.join(g.out, pack_name))
 
+    modell = "DWD ICON-D2 (2,2 km)"
+    if g.quelle == "mix":
+        modell = "DWD ICON-D2 (2,2 km), ausserhalb ICON-EU (6,9 km)"
     manifest = {
         "format": FORMAT,
-        "model": "DWD ICON-D2 (2,2 km)",
+        "model": modell,
+        "region": g.key,
+        "region_name": g.cfg["name"],
         "run": run.replace("T", " ") + " UTC",
         "run_iso": run + "Z",
         "generated": built.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "pack": pack_name,
         "grids": {
-            "coarse": grid_dict(lat_c, lon_c, step_deg),
-            "fine": grid_dict(lat_f, lon_f, FINE_STEP_DEG),
+            "coarse": grid_dict(g.lat_c, g.lon_c, g.cfg["grob"]),
+            "fine": grid_dict(g.lat_f, g.lon_f, g.cfg["fein"]),
         },
         "steps_h": hourly,
         "pressure_steps_h": steps,
         "levels_pa": levels,
         "hang_levels_pa": HANG_LEVELS,
         "heights_m": HEIGHTS_M,
-        "cloud_heights_m": CLOUD_HEIGHTS_M if clouds_ok else None,
+        "cloud_heights_m": CLOUD_HEIGHTS_M if g.clouds_ok else None,
         "encoding": {
             "u16": "value = min + q / 65534 * (max - min); q = 65535 means no value",
             "u8": "value = min + q / 254 * (max - min); q = 255 means no value",
         },
         "compression": "gzip",
         "fields": fields_meta,
-        "bounds": {"lat": [LAT0, LAT1], "lon": [LON0, LON1]},
+        "bounds": {"lat": list(g.cfg["lat"]), "lon": list(g.cfg["lon"])},
     }
-    with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as f:
+    if g.quelle == "mix":
+        manifest["run_eu"] = (run_eu.replace("T", " ") + " UTC") if run_eu else None
+        manifest["eu_hinweis"] = (
+            "Ausserhalb des ICON-D2-Gebiets stammen die Werte aus ICON-EU: 6,9 statt 2,2 km "
+            "Maschenweite, bodennah bis 477 statt 262 m hinab. An der Grenze wechselt die "
+            "Aufloesung. Quellwolken-Unter- und -Obergrenze gibt es dort nicht."
+        )
+    with open(os.path.join(g.out, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
-    log(f"Paket geschrieben: {bin_path} ({os.path.getsize(bin_path) / 1e6:.1f} MB)")
-
-    if not args.skip_airports:
-        airports = build_airports()
-        with open(os.path.join(args.out, "airports.json"), "w", encoding="utf-8") as f:
-            json.dump(airports, f, ensure_ascii=False)
-        log(f"Flugplaetze: {len(airports)}")
-
-    if not getattr(args, "skip_sigmet", False):
-        write_sigmets(args.out)
+    log(f"Paket {g.key}: {bin_path} ({os.path.getsize(bin_path) / 1e6:.1f} MB, "
+        f"{len(fields_meta)} Felder)")
 
 
 # ---------- SIGMET (airportmap.de, serverseitig; im Browser per CORS nicht abrufbar) ----------
@@ -688,7 +911,10 @@ def main() -> int:
     p.add_argument("--steps", default=",".join(map(str, DEFAULT_STEPS)))
     p.add_argument("--hourly", default=",".join(map(str, HOURLY_STEPS)))
     p.add_argument("--levels", default=",".join(map(str, DEFAULT_LEVELS)))
-    p.add_argument("--step-deg", type=float, default=DEFAULT_STEP_DEG)
+    p.add_argument("--step-deg", type=float, default=DEFAULT_STEP_DEG,
+                   help="nicht mehr benutzt; die Maschenweite steht je Gebiet in GEBIETE")
+    p.add_argument("--gebiete", default=DEFAULT_GEBIETE,
+                   help="welche Pakete bauen, mit Komma getrennt: " + ", ".join(sorted(GEBIETE)))
     p.add_argument("--skip-airports", action="store_true")
     p.add_argument("--skip-sigmet", action="store_true")
     args = p.parse_args()
