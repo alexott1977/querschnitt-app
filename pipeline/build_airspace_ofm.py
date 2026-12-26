@@ -59,15 +59,21 @@ def parse_point(line):
 
 
 def parse_limit(s):
-    """OpenAir-Höhe -> (Fuß, über Grund?) . FL = Flugfläche (Standarddruck, hier als MSL), m = Meter."""
+    """OpenAir-Höhe -> (Fuß, über Grund?, Bezug).
+
+    Der Bezug sagt, wie die Zahl zu lesen ist, und wird in die Ausgabe mitgenommen:
+    "g" über Grund, "m" über MSL, "f" Flugfläche (Standarddruck 1013), "u" unbegrenzt.
+    Früher ging das verloren: eine Flugfläche wurde als Fuß über MSL abgelegt und später
+    auch so beschriftet, obwohl FL 245 nur bei QNH 1013 gleich 24 500 ft MSL ist.
+    """
     t = s.strip()
     if re.match(r"^(GND|SFC)$", t, re.I):
-        return 0.0, True
+        return 0.0, True, "g"
     if re.match(r"^UNL", t, re.I):
-        return 60000.0, False
+        return 60000.0, False, "u"
     m = re.match(r"^FL\s*(\d+)$", t, re.I)
     if m:
-        return float(m.group(1)) * 100.0, False
+        return float(m.group(1)) * 100.0, False, "f"
     m = re.match(r"^(\d+(?:\.\d+)?)\s*(m\s+)?(msl|agl|ft|m)?$", t, re.I)
     if not m:
         return None
@@ -76,7 +82,7 @@ def parse_limit(s):
     meters = bool(m.group(2)) or unit == "m"
     ft = value * 3.28084 if meters else value
     agl = unit == "agl"
-    return ft, agl
+    return ft, agl, ("g" if agl else "m")
 
 
 def rdp(points, eps):
@@ -197,8 +203,9 @@ def build():
                 "f": freqs,
                 "t": typ,
                 "c": class_for(r.get("AC", ""), typ),
-                "lo": [round(lo[0]), 1 if lo[1] else 0],
-                "hi": [round(hi[0]), 1 if hi[1] else 0],
+                # Drittes Feld ist neu; aeltere Leser nehmen nur die ersten beiden.
+                "lo": [round(lo[0]), 1 if lo[1] else 0, lo[2]],
+                "hi": [round(hi[0]), 1 if hi[1] else 0, hi[2]],
                 "r": ring,
             })
             kept += 1
