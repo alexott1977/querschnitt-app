@@ -723,7 +723,7 @@
     <p data-for="map" id="mapHint"></p>
     <p data-for="xs">1 Sekunde auf eine Stelle im Querschnitt drücken: Gefahren (Gewitter, Vereisung, Niederschlag, Windscherung, Wolken, Sicht), Wetter auf deiner Flughöhe, Lufträume und amtliche Warnungen. Kurz auf einen Luftraum tippen zeigt seine Kurzinfo. Die Route änderst du unter „Karte“.</p>
     <p data-for="3d">Ein kleines Flugzeug zeigt deine Position in Flugrichtung. Kamera fliegt die Strecke auf Plan-Höhe ab. <b>Flugmodus:</b> Klick oben auf „GPS an“ – dann folgt die Synthetic Vision deiner GPS-Position und deiner <b>echten GPS-Höhe</b> gegenüber dem Gelände (Höhe und AGL im HUD). Gelände: 15 km links und rechts der Strecke hochauflösend (ca. 3 m, nach Klick auf „Wetter“), sonst Höhenmodell. Städte und Flugplätze sind beschriftet. Wolken aus den Wetterdaten – mit „Wolken“ ein-/ausblendbar, so wie man sie im Flug erwartet (Basis/Obergrenze aus dem Modell). Niederschlag wird flächig dort gezeigt, wo er ist: Regen blau, Schnee weiß, Hagel gelb, Gewitter als Blitz, Vereisung als dunkelblaue Schneeflocke (Schätzung); Nebel als Band entlang der Strecke. Lufträume als Wände (mit openAIP-Schlüssel und eingeschalteten Lufträumen). Im Flugmodus kommen Fahrt (GS) und Höhe aus dem GPS; <b>Querneigung, Längsneigung und Kompasskurs</b> aus dem Lagesensor des Geräts (Freigabe beim Einschalten). Beim Einschalten gilt deine Haltung des Geräts als gerade, mit <b>„Horizont 0"</b> stellst du sie neu ein. Der Kurs oben zeigt die Quelle (GPS/MAG/RTE). Je nach Einbaulage kann die Lage abweichen – kein Ersatz für Bordinstrumente. GPS-Höhe ist geometrisch und kann von der barometrischen Höhe abweichen.</p>
-    <p>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Bewölkung je Höhe: ICON-D2 (DWD Open Data), bei älteren Datenpaketen Live-Bewölkung über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus, hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
+    <p>Hilfsmittel für die Planung, kein offizielles Briefing. Vor dem Flug immer das amtliche Briefing und die NOTAM prüfen.<br>Wetter: Deutscher Wetterdienst (DWD), ICON-D2 · Bewölkung je Höhe: ICON-D2 (DWD Open Data), bei älteren Datenpaketen Live-Bewölkung über Open-Meteo (open-meteo.com, CC BY 4.0) · Flugplätze: OurAirports · Gelände: Copernicus DEM GLO-30 © DLR und Airbus &middot; Übersicht 280 m, dazu einmalig speicherbar 110 m in der Fläche und 25 m im Gebirge für DACH und Norditalien; außerhalb davon hochauflösend Mapterhorn (mapterhorn.com/attribution) · Orte: GeoNames (CC BY 4.0) · Karte: OpenTopoMap, OpenStreetMap · Lufträume und Funkfrequenzen: open flightmaps (public license) · GAFOR-Routen: hubair.de (nicht zur Navigation) · Webcam-Links: flyalps.de (AT), jetag.ch (CH) · Luftfahrtkarte: openAIP (eigener Schlüssel, nicht kommerziell lizenziert). Die Karte braucht Internet.<br>Flugkategorie ist eine Schätzung aus der Modell-Wolkenbasis. Nebel, Niederschlag und Gewitter kommen aus dem Wettercode des Modells; die Sichtweite ist eine grobe Schätzung, das Modell liefert keine Sicht.</p>
   </details>
 </main>
 
@@ -1017,10 +1017,19 @@ async function gunzip(data) {
   return new Response(stream).arrayBuffer();
 }
 
-/* ---------- Höhenmodell (Copernicus DEM GLO-30: ca. 110 m im Alpenkern, sonst ca. 280 m) ---------- */
-// Gelände für Profil, 3D und Bodenhöhe. Ohne Höhenmodell wird das Gelände aus dem Datenpaket genommen.
-// {coarse, fine}: je {grid, data: Float32Array} in m, Zeilen Süd -> Nord. fine gilt nur im Alpenkern.
-let DEM = null;
+/* ---------- Höhenmodell (Copernicus DEM GLO-30) ----------
+   Drei Stufen, gebaut von pipeline/build_dem.py für DACH und Norditalien (43,5-55,5 N, 5,5-17,5 E):
+     Übersicht  ca. 280 x 240 m, eine Datei. Liegt immer im Arbeitsspeicher; daraus kommen Geländehöhe,
+                Profil und die 3D-Sicht abseits der Strecke.
+     Fläche     ca. 110 x 95 m, Blöcke von 1°, im ganzen Ausschnitt.
+     Gebirge    ca. 28 x 24 m, Blöcke von 0,25°, wo das Gelände mindestens 500 m Höhenunterschied hat.
+   Fläche und Gebirge lädt der Anwender einmalig („Geländevorrat"). Sie bleiben gepackt in IndexedDB, bis er
+   sie löscht, und werden erst beim Bauen des Geländestreifens ausgepackt: alle zusammen ausgepackt wäre der
+   Arbeitsspeicher zu klein. Führt die Strecke aus dem Ausschnitt heraus, lädt die App das genaue Gelände
+   dort wie bisher von Mapterhorn nach.
+   Ohne Höhenmodell wird das Gelände aus dem Datenpaket genommen. */
+let DEM = null;          // { grid, data: Float32Array } der Übersicht, in m, Zeilen Süd -> Nord
+let DEMBLOCKS = null;    // Manifest: { region, flaeche: [], gebirge: [], bytes_* }
 
 function decodeDem(meta, raw) {
   const d = new Int16Array(raw);
@@ -1037,30 +1046,29 @@ function decodeDem(meta, raw) {
 async function loadDem(net) {
   let remote = null;
   if (net || state.net.on) try {
-    const r = await fetch('dem/manifest.json', { cache: 'no-cache' });
+    const r = await fetch(`${await findeDemBasis()}manifest.json`, { cache: 'no-cache' });
     if (r.ok) remote = await r.json();
   } catch (_) { /* offline */ }
+  if (remote) { DEMBLOCKS = remote; kvSet('demIndex', remote).catch(() => {}); }
+  else if (!DEMBLOCKS) DEMBLOCKS = await kvGet('demIndex').catch(() => null);
+  baueBlockIndex();
   let entry = await kvGet('dem').catch(() => null);
-  if (entry && !entry.fine) entry = null; // altes Format
+  if (entry && !entry.uebersicht) entry = null;   // älteres Format: neu laden
   const old = !entry || (remote && entry.built !== remote.built);
   if (old && !net) { state.net.dem = true; checkNet(); }
-  if (old && net && remote) {
+  if (old && net && remote && remote.uebersicht) {
     const ctl = loadAbort = new AbortController();
-    const get = async (m, k) => gunzip(await fetchParts(`dem/${m.file}`, (p) => loadBar(`Geländehöhen laden, Teil ${k} von 2: ${p} %`, p), ctl.signal));
     try {
-      entry = {
-        built: remote.built,
-        coarse: { meta: remote.coarse, raw: await get(remote.coarse, 1) },
-        fine: { meta: remote.fine, raw: await get(remote.fine, 2) },
-        fetchedAt: Date.now(),
-      };
+      const raw = await gunzip(await fetchParts(`${demBasis}${remote.uebersicht.file}`,
+        (p) => loadBar(`Geländehöhen laden: ${p} %`, p), ctl.signal));
+      entry = { built: remote.built, uebersicht: { meta: remote.uebersicht, raw }, fetchedAt: Date.now() };
     } catch (e) {
       if (ctl.signal.aborted) state.net.no.dem = 1;   // nicht gleich noch einmal fragen
       throw e;
     } finally { loadAbort = null; loadBar(null); }
     await kvSet('dem', entry);
   }
-  DEM = entry ? { coarse: decodeDem(entry.coarse.meta, entry.coarse.raw), fine: decodeDem(entry.fine.meta, entry.fine.raw) } : null;
+  DEM = entry ? decodeDem(entry.uebersicht.meta, entry.uebersicht.raw) : null;
 }
 
 let demPromise = null;
@@ -1078,20 +1086,147 @@ function inGrid(g, lat, lon) {
   return lat >= g.lat0 && lat <= g.lat0 + (g.nlat - 1) * g.dlat && lon >= g.lon0 && lon <= g.lon0 + (g.nlon - 1) * g.dlon;
 }
 
-// Geländehöhe (m) an einem Punkt: feines Höhenmodell im Alpenkern, sonst grobes, sonst Datenpaket
+// Geländehöhe (m) an einem Punkt: Übersicht des Höhenmodells, sonst Datenpaket
 function terrainAt(lat, lon) {
-  if (DEM) {
-    if (inGrid(DEM.fine.grid, lat, lon)) {
-      const hf = sampleGrid(DEM.fine.data, lat, lon, DEM.fine.grid);
-      if (Number.isFinite(hf)) return hf;
-    }
-    const hc = sampleGrid(DEM.coarse.data, lat, lon, DEM.coarse.grid);
-    if (Number.isFinite(hc)) return hc;
+  if (DEM && inGrid(DEM.grid, lat, lon)) {
+    const h = sampleGrid(DEM.data, lat, lon, DEM.grid);
+    if (Number.isFinite(h)) return h;
   }
   if (!hasWx()) return NaN;
   const m = state.manifest;
   if (state.index.has('TERRAIN')) return sampleGrid(field('TERRAIN'), lat, lon, m.grids.fine);
   return sampleGrid(field('HSURF'), lat, lon, m.grids.coarse);
+}
+
+/* ---------- Geländevorrat: Fläche und Gebirge einmalig auf das Gerät ----------
+   Ein Block je Datei, gepackt in IndexedDB unter „dem3:<Datei>". Ausgepackt wird erst beim Gebrauch,
+   höchstens zwölf Blöcke gleichzeitig. Gelöscht wird nur auf Wunsch des Anwenders. */
+/* Woher die Geländedateien kommen. Normalerweise liegen sie neben der Seite. Läuft die App als Kopie in
+   einer anderen Seite (die LSVGZ-App bindet sie unter „cross-section" ein), gibt es sie dort nicht: dann
+   holt sie die App von der veröffentlichten Adresse. So liegen die Daten nur an einer Stelle. GitHub Pages
+   erlaubt das Lesen von fremden Seiten (Access-Control-Allow-Origin: *). */
+const DEM_FERN = 'https://alexott1977.github.io/querschnitt-app/dem/';
+const DEM_FORMAT = 'querschnitt-dem/3';
+let demBasis = 'dem/';
+let demBasisGeprueft = false;
+// Neben der Seite kann noch ein Höhenmodell im alten Format liegen (ältere Kopie der App).
+// Dann zählt es nicht, sonst fehlten Fläche und Gebirge stillschweigend.
+async function findeDemBasis() {
+  if (demBasisGeprueft) return demBasis;
+  demBasisGeprueft = true;
+  try {
+    const r = await fetch('dem/manifest.json', { cache: 'no-cache' });
+    if (r.ok && (await r.json()).format === DEM_FORMAT) return demBasis;
+  } catch (_) { /* offline, nicht da oder kein brauchbares Manifest */ }
+  demBasis = DEM_FERN;
+  return demBasis;
+}
+
+const VORRAT_KEY = (file) => `dem3:${file}`;
+const blockCache = new Map();   // Datei -> { grid, data } oder null, zuletzt gebrauchte zuerst
+let blockIndex = null;          // schnelles Finden: Gitterzelle -> Block
+
+function baueBlockIndex() {
+  if (!DEMBLOCKS) { blockIndex = null; return; }
+  const g = new Map(), f = new Map();
+  // Südwestecke des Blocks aus der Mitte des ersten Gitterpunkts zurückrechnen
+  for (const b of DEMBLOCKS.gebirge || []) g.set(`${Math.floor((b.lat0 - b.dlat / 2) * 4 + 1e-6)}|${Math.floor((b.lon0 - b.dlon / 2) * 4 + 1e-6)}`, b);
+  for (const b of DEMBLOCKS.flaeche || []) f.set(`${Math.floor(b.lat0 - b.dlat / 2 + 1e-6)}|${Math.floor(b.lon0 - b.dlon / 2 + 1e-6)}`, b);
+  blockIndex = { g, f };
+}
+// Liegt der Punkt in diesem Block? Eine Zelle Zugabe, sonst bliebe zwischen zwei Blöcken
+// ein Streifen von der Breite einer Zelle ohne Daten; dort darf der Rand des Nachbarn gelten.
+function imBlock(b, lat, lon) {
+  return lat >= b.lat0 - b.dlat && lat <= b.lat0 + b.nlat * b.dlat
+      && lon >= b.lon0 - b.dlon && lon <= b.lon0 + b.nlon * b.dlon;
+}
+// Feinster Block an einem Punkt: Gebirge, sonst Fläche, sonst nichts
+function blockFuer(lat, lon) {
+  if (!blockIndex) return null;
+  const g = blockIndex.g.get(`${Math.floor(lat * 4)}|${Math.floor(lon * 4)}`);
+  if (g && imBlock(g, lat, lon)) return g;
+  const f = blockIndex.f.get(`${Math.floor(lat)}|${Math.floor(lon)}`);
+  return f && imBlock(f, lat, lon) ? f : null;
+}
+function demBlocks() { return DEMBLOCKS ? [...(DEMBLOCKS.flaeche || []), ...(DEMBLOCKS.gebirge || [])] : []; }
+const vorratMB = () => (DEMBLOCKS ? ((DEMBLOCKS.bytes_flaeche || 0) + (DEMBLOCKS.bytes_gebirge || 0)) / 1e6 : 0);
+
+async function vorratStand() {
+  const alle = demBlocks();
+  if (!alle.length) return { da: 0, alle: 0, mb: 0, offenMb: 0 };
+  const keys = await kvKeys().catch(() => new Set());
+  let da = 0, offen = 0;
+  for (const b of alle) { if (keys.has(VORRAT_KEY(b.file))) da++; else offen += b.bytes; }
+  return { da, alle: alle.length, mb: vorratMB(), offenMb: offen / 1e6 };
+}
+
+async function blockDaten(b) {
+  if (blockCache.has(b.file)) {
+    const v = blockCache.get(b.file);
+    blockCache.delete(b.file);
+    blockCache.set(b.file, v);
+    return v;
+  }
+  let v = null;
+  const blob = await kvGet(VORRAT_KEY(b.file)).catch(() => null);
+  if (blob) { try { v = decodeDem(b, await gunzip(blob)); } catch (_) { v = null; } }
+  blockCache.set(b.file, v);
+  if (blockCache.size > 12) blockCache.delete(blockCache.keys().next().value);
+  return v;
+}
+
+let vorratBusy = false;
+// Alle fehlenden Blöcke laden. Abbrechen ist jederzeit möglich, Geladenes bleibt.
+async function ladeVorrat() {
+  if (vorratBusy || !DEMBLOCKS) return;
+  vorratBusy = true;
+  try {
+    const keys = await kvKeys().catch(() => new Set());
+    const offen = demBlocks().filter((b) => !keys.has(VORRAT_KEY(b.file)));
+    if (!offen.length) { setStatus('Die Geländedaten sind schon vollständig gespeichert.'); return; }
+    const mb = offen.reduce((s, b) => s + b.bytes, 0) / 1e6;
+    const ctl = loadAbort = new AbortController();
+    let fertig = 0, gelesen = 0, next = 0;
+    const zeig = () => loadBar(`Geländedaten laden: ${Math.floor((100 * fertig) / offen.length)} % (${fmtNum(gelesen / 1e6, 0)} von rund ${fmtNum(mb, 0)} MB)`, (100 * fertig) / offen.length);
+    zeig();
+    try {
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (next < offen.length) {
+          const b = offen[next++];
+          const r = await fetch(`${demBasis}${b.file}`, { signal: ctl.signal });
+          if (r.ok) await kvSet(VORRAT_KEY(b.file), await r.blob());
+          fertig++; gelesen += b.bytes;
+          if (fertig % 5 === 0) zeig();
+        }
+      }));
+      localStorage.setItem('querschnitt.vorrat', '1');
+      setStatus(`Geländedaten gespeichert, rund ${fmtNum(mb, 0)} MB. Sie bleiben auf dem Gerät, bis du sie löschst.`);
+    } catch (e) {
+      const stop = ctl.signal.aborted;
+      ctl.abort();   // die anderen Downloads nicht im Hintergrund weiterlaufen lassen
+      setStatus(`${stop ? 'Geländedaten abgebrochen' : 'Geländedaten ließen sich nicht laden, keine Verbindung'}. Schon Geladenes bleibt gespeichert.`, !stop);
+    } finally { loadAbort = null; loadBar(null); }
+  } finally { vorratBusy = false; HIRES = null; showTerr(); }
+}
+
+async function loescheVorrat() {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite');
+    const req = tx.objectStore('kv').openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return;
+      if (String(c.key).startsWith('dem3:')) c.delete();
+      c.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  blockCache.clear();
+  localStorage.removeItem('querschnitt.vorrat');
+  HIRES = null;
+  showTerr();
 }
 
 /* ---------- Genaues Gelände entlang der Strecke (Mapterhorn) ----------
@@ -1102,7 +1237,7 @@ function terrainAt(lat, lon) {
    Gemessen in fünf Alpen- und Vorlandgebieten gegen Zoom 14: Gipfel höchstens 24 m (hoch) und 37 m (mittel) zu niedrig. */
 // Quelle: Mapterhorn, Lizenzen unter mapterhorn.com/attribution
 const TERR = { hoch: { z: 14, pool: 8, low: 25 }, mittel: { z: 12, pool: 2, low: 40 } };   // pool: Bildpunkte je Feld, low: so viel höher kann ein Gipfel sein (m)
-const terrName = (z) => (z === TERR.mittel.z ? 'mittel' : 'hoch');
+const terrName = (z) => (z === 0 ? 'gespeichert' : z === TERR.mittel.z ? 'mittel' : 'hoch');
 const HIRES_STEP_M = 25, HIRES_HALF_M = 15000, HIRES_TILE_PX = 512;
 // Speicherschlüssel je Kachel: mit Zoom, damit alte Kacheln anderer Stufen nicht gelesen werden
 function tileDbKey(z, key) { return `hires${z}:${key}`; }
@@ -1193,7 +1328,9 @@ function showTerr() {
   if (!b) return;
   const q = hiresValid() ? terrName(HIRES.z) : 'grob';
   b.textContent = `Gelände: ${q}`;
-  b.title = q === 'grob' ? 'Normales Höhenmodell, Punkte alle 110 bis 280 m. Antippen für genaueres Gelände.' : `Felder von 25 m, einzelne Gipfel können bis ${TERR[q].low} m höher sein. Antippen zum Ändern.`;
+  b.title = q === 'grob' ? 'Normales Höhenmodell, Punkte alle 110 bis 280 m. Antippen für genaueres Gelände.'
+    : q === 'gespeichert' ? 'Aus den gespeicherten Geländedaten: Raster von 25 m im Gebirge, 110 m sonst. Die Quelle (Copernicus GLO-30) misst rund 30 m, einzelne Gipfel können einige Zehner Meter höher sein. Antippen zum Ändern.'
+    : `Felder von 25 m, einzelne Gipfel können bis ${TERR[q].low} m höher sein. Antippen zum Ändern.`;
 }
 let terrBusy = false;
 // ask: auf jeden Fall fragen (Antippen der Kopfzeile), sonst nur bei größeren Downloads
@@ -1202,7 +1339,137 @@ async function buildHires(ask = false) {
   terrBusy = true;
   try { await buildHiresNow(ask); } finally { terrBusy = false; showTerr(); }
 }
+// Beim ersten Öffnen von Querschnitt oder 3D einmal anbieten, das Gelände dauerhaft zu speichern
+let vorratGefragt = false;
+async function vorratFragen() {
+  if (vorratGefragt || vorratBusy || !navigator.onLine) return;
+  if (localStorage.getItem('querschnitt.vorrat') || localStorage.getItem('querschnitt.vorratNein')) return;
+  vorratGefragt = true;
+  if (!DEMBLOCKS) {
+    try {
+      const r = await fetch(`${await findeDemBasis()}manifest.json`, { cache: 'no-cache' });
+      if (!r.ok) return;
+      DEMBLOCKS = await r.json();
+      baueBlockIndex();
+      kvSet('demIndex', DEMBLOCKS).catch(() => {});
+    } catch (_) { return; }   // offline
+  }
+  const st = await vorratStand();
+  if (!st.alle || st.offenMb < 1) return;
+  const w = await askChoice(
+    `Geländedaten für Deutschland, Österreich, die Schweiz und Norditalien einmal speichern? Rund ${fmtInt(Math.round(st.offenMb))} MB. `
+    + 'Im Gebirge ein Raster von 25 m, sonst 110 m; die Quelle (Copernicus GLO-30) misst rund 30 m. '
+    + 'Danach braucht keine Strecke in diesem Gebiet mehr Gelände aus dem Netz. '
+    + 'Das Gespeicherte bleibt, bis du es löschst – über „Gelände: …" neben der Strecke.',
+    [{ value: 'ja', label: 'Jetzt speichern', hint: 'am besten im WLAN', primary: true }], 'Später');
+  if (w === 'ja') await ladeVorrat();
+  else localStorage.setItem('querschnitt.vorratNein', '1');
+}
+
+// Geländestreifen ganz aus den gespeicherten Blöcken bauen, ohne Netz.
+// false: geht nicht, weil die Strecke aus dem Ausschnitt führt oder Blöcke fehlen. Dann lädt die App wie bisher nach.
+async function hiresAusVorrat() {
+  if (!state.route) return false;
+  if (!DEMBLOCKS) {   // der Streifen wird gebaut, bevor das Höhenmodell geladen wurde
+    DEMBLOCKS = await kvGet('demIndex').catch(() => null);
+    baueBlockIndex();
+  }
+  if (!DEMBLOCKS || !blockIndex) return false;
+  const route = state.route, total = route.length;
+  const { nA, nX } = hiresDims();
+  const keys = await kvKeys().catch(() => new Set());
+  // Deckt der Vorrat den ganzen Streifen? Ein Schritt von 0,1° kann keinen Block von 0,25° überspringen.
+  for (let i = 0; i < nA; i += 40) {        // alle 1 km entlang der Strecke, die letzte Zeile zusätzlich
+    const f = rowFrame(Math.min(total, (Math.min(i, nA - 1) * HIRES_STEP_M) / 1000));
+    const a = hiresPoint(f, -HIRES_HALF_M / 1000), b = hiresPoint(f, HIRES_HALF_M / 1000);
+    const n = Math.max(2, Math.ceil(Math.max(Math.abs(b.lat - a.lat), Math.abs(b.lon - a.lon)) / 0.1));
+    for (let k = 0; k <= n; k++) {
+      const blk = blockFuer(a.lat + ((b.lat - a.lat) * k) / n, a.lon + ((b.lon - a.lon) * k) / n);
+      if (!blk || !keys.has(VORRAT_KEY(blk.file))) return false;
+    }
+    if (i < nA - 1 && i + 40 >= nA) i = nA - 1 - 40;   // die letzte Zeile nicht auslassen
+  }
+  const data = new Float32Array(nA * nX).fill(NaN);
+  let gebirge = 0, fehlend = 0;
+  for (let i = 0; i < nA; i++) {
+    const f = rowFrame(Math.min(total, (i * HIRES_STEP_M) / 1000));
+    const pts = [], reihe = new Map();
+    let letzter = null;   // benachbarte Punkte liegen fast immer im selben Block
+    for (let k = 0; k < nX; k++) {
+      const p = hiresPoint(f, ((k * HIRES_STEP_M) - HIRES_HALF_M) / 1000);
+      const blk = letzter && imBlock(letzter, p.lat, p.lon) ? letzter : blockFuer(p.lat, p.lon);
+      letzter = blk;
+      pts.push({ p, blk });
+      if (blk && !reihe.has(blk.file)) reihe.set(blk.file, await blockDaten(blk));
+    }
+    if (route !== state.route) { loadBar(null); return true; }   // Strecke inzwischen geändert
+    for (let k = 0; k < nX; k++) {
+      const { p, blk } = pts[k];
+      const v = blk && reihe.get(blk.file);
+      if (!v) { fehlend++; continue; }
+      const g = v.grid;
+      if (g.dlat < 0.0005) {
+        // Gebirge: das Raster ist so fein wie der Streifen, der nächste Punkt genügt und ist viel schneller
+        const gi = clamp(Math.round((p.lat - g.lat0) / g.dlat), 0, g.nlat - 1);
+        const gj = clamp(Math.round((p.lon - g.lon0) / g.dlon), 0, g.nlon - 1);
+        data[i * nX + k] = v.data[gi * g.nlon + gj];
+        gebirge++;
+      } else {
+        data[i * nX + k] = sampleGrid(v.data, p.lat, p.lon, g);
+      }
+    }
+    if ((i & 255) === 0) {
+      loadBar(`Gelände berechnen: ${Math.floor((100 * i) / nA)} %`, (100 * i) / nA);
+      await new Promise((r) => setTimeout(r));   // Bild nicht einfrieren
+    }
+  }
+  loadBar(null);
+  if (fehlend) {
+    // Die grobe Vorprüfung hat eine Lücke übersehen (Rand des Gebiets). Lieber nichts Halbes:
+    // die App lädt das Gelände für diese Strecke wie bisher nach.
+    console.warn(`Geländevorrat: ${fehlend} Felder ohne Daten, es wird nachgeladen.`);
+    return false;
+  }
+  const sig = routeSig(route, 0);
+  HIRES = { sig, z: 0, nA, nX, data };
+  await kvSet('hires', { sig, z: 0, nA, nX, buffer: data.buffer });
+  hiresTileCache.clear();
+  state.stepCache.clear();
+  if (typeof view3d !== 'undefined') view3d.routeRef = null;
+  const anteil = Math.round((100 * gebirge) / (nA * nX));
+  setStatus(`Gelände aus den gespeicherten Daten: Raster von 25 m im Gebirge (${anteil} % des Streifens), sonst 110 m. `
+    + 'Die Quelle misst rund 30 m, einzelne Gipfel können darum einige Zehner Meter höher sein.');
+  drawSection();
+  if (typeof update3d === 'function') update3d();
+  return true;
+}
+
 async function buildHiresNow(ask) {
+  if (!ask && await hiresAusVorrat()) return;
+  if (ask && DEMBLOCKS) {
+    const st = await vorratStand();
+    const jetzt = hiresValid() ? terrName(HIRES.z) : 'grob';
+    const wahl = await askChoice(`Gelände für diese Strecke. Jetzt gilt: ${jetzt}.`, [
+      { value: 'vorrat', label: 'Gespeichertes Gelände',
+        hint: st.offenMb < 1 ? `alle ${st.alle} Blöcke da, Raster von 25 m im Gebirge` : `noch rund ${fmtInt(Math.round(st.offenMb))} MB laden, dann 25 m im Gebirge in ganz DACH und Norditalien`,
+        primary: true },
+      { value: 'strecke', label: 'Nur diese Strecke', hint: 'genaues Gelände 15 km links und rechts, von Mapterhorn' },
+      ...(st.da ? [{ value: 'loeschen', label: 'Gespeichertes löschen', hint: `gibt rund ${fmtInt(Math.round(st.mb))} MB frei` }] : []),
+    ], 'Nicht jetzt');
+    if (!wahl) { if (!hiresValid()) setStatus('Genaueres Gelände nicht geladen. Es gilt das normale Höhenmodell.'); return; }
+    if (wahl === 'loeschen') {
+      const sicher = await askChoice(`Die gespeicherten Geländedaten wirklich löschen? Rund ${fmtInt(Math.round(st.mb))} MB. Danach lädt die App das genaue Gelände wieder für jede Strecke einzeln nach.`,
+        [{ value: 'ja', label: 'Löschen' }], 'Behalten');
+      if (sicher === 'ja') { await loescheVorrat(); setStatus('Gespeicherte Geländedaten gelöscht.'); }
+      return;
+    }
+    if (wahl === 'vorrat') {
+      if (st.offenMb >= 1) await ladeVorrat();
+      if (await hiresAusVorrat()) return;
+      setStatus('Für diese Strecke reicht das Gespeicherte nicht, sie führt aus dem Gebiet heraus. Tippe erneut auf „Gelände" und wähle „Nur diese Strecke".', true);
+      return;
+    }
+  }
   const { nA, nX } = hiresDims();
   const total = state.route.length, route = state.route;
   // 1. Kacheln, die der Streifen braucht: feine Stufe zählen, die gröbere ergibt sich daraus
@@ -1307,7 +1574,7 @@ async function purgeOldHiresTiles() {
 async function loadHiresCache() {
   purgeOldHiresTiles().catch((e) => console.warn('Alte Kacheln:', e.message));
   const e = await kvGet('hires').catch(() => null);
-  HIRES = e ? { sig: e.sig, z: e.z || TERR.hoch.z, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
+  HIRES = e ? { sig: e.sig, z: e.z ?? TERR.hoch.z, nA: e.nA, nX: e.nX, data: new Float32Array(e.buffer) } : null;
   showTerr();
 }
 
@@ -8797,6 +9064,8 @@ function setActiveView(name) {
     if (name === '3d' && view3d.renderer) { resize3d(); update3d(); if (view3d.terrainTexOn) applyTerrainTexture(); }
     else if (name === '3d' && state.route && hasWx()) schedule3d();
     checkNet();
+    // Querschnitt oder 3D zum ersten Mal offen: Gelände dauerhaft speichern anbieten
+    if (name !== 'map') vorratFragen().catch((e) => console.warn('Geländevorrat:', e.message));
   });
   // Läuft diese Seite in der LSVGZ-App eingebettet, bekommt deren eigene Karte/Cross-Section/
   // 3D-Sicht-Leiste unter dem X-Section-Reiter mit, welche Ansicht hier gerade aktiv ist.
@@ -9104,7 +9373,7 @@ function ntInit() {
    Ins Netz gehen die Wetter-Lader nur mit net = true, und das übergeben nur loadOnline() und der Start nach „Wetter".
    Ausgenommen: die Hintergrundkarte. */
 const RADAR_OLD_MS = 30 * 60e3;
-const PACK_MB = 33, DEM_MB = 32, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/*.gz, höchstens 80 Kacheln zu 45 KB
+const PACK_MB = 33, DEM_MB = 20, TEX_MB = 4;   // gemessen: pack.bin.gz, dem/uebersicht.bin.gz, höchstens 80 Kacheln zu 45 KB
 const netScope = () => (state.route ? state.tokens.join(' ') : '');
 const show3d = () => !document.getElementById('view3dSection').hidden;
 const secShown = () => show3d() || !document.getElementById('viewXs').hidden;
@@ -9126,7 +9395,7 @@ function netMissing() {
   else {
     // Ist die Route noch in Arbeit, holt „Wetter laden" die 3D-Landkarte mit
     if (state.route && !plan && show3d() && view3d.terrainTexOn && view3d.terrainMesh && !view3d.terrainTex) list.push({ why: '3d', key: 1, text: `Landkarte für die 3D-Sicht nachladen? Höchstens ${TEX_MB} MB.` });
-    if (n.dem && !plan && show3d() && view3d.far) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });
+    if (n.dem && !plan && show3d() && view3d.far) list.push({ why: 'dem', key: 1, text: `Geländehöhen abseits der Strecke nachladen? Einmalig rund ${DEM_MB} MB.` });   // Übersicht; Fläche und Gebirge kommen über den Geländevorrat
     if (state.radarOn && (!plan || n.radarAsked)) {
       const R = radarState(), old = (R.obs || []).length ? Date.now() - R.fetchedAt : 0;
       if (n.radar) list.push({ why: 'radar', key: 1, text: 'Aktuelle Radarbilder laden?' });
