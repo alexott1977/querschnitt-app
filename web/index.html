@@ -151,6 +151,11 @@
     .v3hud svg { display: block; }
     .flytog { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
     .v3labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.v3skala { position: absolute; left: 8px; bottom: 8px; width: 62px; height: 150px; pointer-events: none;
+  font: 10px/1 system-ui, -apple-system, sans-serif; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.v3skala .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 13px; border: 1px solid rgba(255,255,255,.6); border-radius: 2px; }
+.v3skala .m { position: absolute; left: 18px; transform: translateY(50%); white-space: nowrap; }
+.v3skala .m::before { content: ''; position: absolute; left: -6px; top: 50%; width: 5px; height: 1px; background: rgba(255,255,255,.8); }
     .v3lab { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 11px/1 system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; }
     .v3lab.city { font-size: 12px; color: #000; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff, 0 0 1px #fff; }
     .v3lab.ap { color: #ffe082; font-weight: 700; }
@@ -665,6 +670,7 @@
         <label><input id="flyCloud" type="checkbox"> Wolken</label>
         <label><input id="flyAs" type="checkbox"> Lufträume</label>
         <label><input id="flyPlaces" type="checkbox" checked> Orte &amp; Plätze</label>
+        <label title="Färbt das Gelände nach Höhe in Stufen zu 250 m, von Grün über Braun bis Weiß. Braucht keine Daten aus dem Netz."><input id="flyHeight" type="checkbox"> Höhenfarben</label>
         <label><input id="flyMap" type="checkbox"> Karte/Straßen (online)</label>
         <label title="Mit GPS, Simulation und beim Abspielen: Name, Klasse und Frequenz des nächsten Luftraums"><input id="asWarnOn" type="checkbox"> Luftraumwarnung 2 min vorher</label>
         <label title="Position aus dem Microsoft Flight Simulator (MSFS 2024) über fs2ff. Beim Anhaken erscheint die Anleitung."><input id="flySim" type="checkbox"> Simulation (fs2ff)</label>
@@ -1459,6 +1465,18 @@ async function hiresAusVorrat() {
 
 async function buildHiresNow(ask) {
   if (!ask && await hiresAusVorrat()) return;
+  // Das Blockverzeichnis kann noch fehlen, wenn loadDem beim Antippen gerade erst läuft.
+  // Ohne diesen Nachgriff erschiene hier die alte Auswahl ohne den gespeicherten Vorrat.
+  if (ask && !DEMBLOCKS) {
+    DEMBLOCKS = await kvGet('demIndex').catch(() => null);
+    if (!DEMBLOCKS && (state.net.on || navigator.onLine)) {
+      try {
+        const r = await fetch(`${await findeDemBasis()}manifest.json`, { cache: 'no-cache' });
+        if (r.ok) { const j = await r.json(); if (j.format === DEM_FORMAT) DEMBLOCKS = j; }
+      } catch (_) { /* offline: dann eben die Auswahl ohne Vorrat */ }
+    }
+    baueBlockIndex();
+  }
   if (ask && DEMBLOCKS) {
     const st = await vorratStand();
     const jetzt = hiresValid() ? terrName(HIRES.z) : 'grob';
@@ -4764,6 +4782,7 @@ function initZoom() {
 const view3d = {
   THREE: null, loading: null, renderer: null, scene: null, camera: null, host: null,
   routeRef: null, xz: null, sS: null, extent: null, terrainGroup: null,
+  hoehenfarben: false,   // Gelände nach Höhe einfärben statt wie ein Luftbild
   trackKey: '', trackGroup: null, marker: null, raf: 0,
   s: 0, playing: false, last: 0, over: false,
   ovKey: '', overlayGroup: null, posOverride: false,
@@ -4833,6 +4852,12 @@ function init3d(T) {
   const labelBox = document.createElement('div');
   labelBox.className = 'v3labels';
   host.appendChild(labelBox);
+  const skala = document.createElement('div');
+  skala.className = 'v3skala';
+  skala.hidden = true;
+  host.appendChild(skala);
+  view3d.skala = skala;
+  zeichneHoehenskala();
   // Synthetic Vision: Anzeigen (Horizont, Pitch-Leiter, Flugbahn, Kurs, Höhe, Fahrt) über dem Bild
   const hud = document.createElement('div');
   hud.className = 'v3hud';
@@ -5010,7 +5035,43 @@ const T3_ROCK = [0.44, 0.42, 0.39], T3_SNOW = [0.95, 0.96, 0.98];
 function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function smoothstep(e0, e1, x) { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); }
 // m = Höhe (m MSL), ny = Hangnormale nach oben (1 = waagerecht), x/z = Lage (km) für feste Flecken
+// Höhenstufen zu je 250 m, Farben wie auf einer Luftfahrtkarte: Grün, Gelb, Braun, Grau, Weiß.
+// Der letzte Eintrag gilt für alles darüber; unter 0 m wird auf die erste Stufe geklemmt.
+const T3_STUFEN = [
+  [0.38, 0.58, 0.32], [0.48, 0.63, 0.33], [0.59, 0.68, 0.34], [0.71, 0.71, 0.35],
+  [0.81, 0.71, 0.37], [0.83, 0.64, 0.35], [0.81, 0.56, 0.33], [0.76, 0.49, 0.31],
+  [0.71, 0.42, 0.29], [0.65, 0.36, 0.28], [0.58, 0.32, 0.28], [0.54, 0.31, 0.31],
+  [0.56, 0.38, 0.40], [0.64, 0.51, 0.54], [0.75, 0.66, 0.69], [0.86, 0.82, 0.84],
+  [0.96, 0.97, 0.99],
+];
+const T3_STUFE_M = 250;
+// Legende der Höhenstufen im Bild: Farbbalken mit Beschriftung alle 1000 m
+function zeichneHoehenskala() {
+  const sk = view3d.skala;
+  if (!sk) return;
+  sk.hidden = !view3d.hoehenfarben;
+  if (sk.hidden || sk.dataset.fertig) return;
+  const n = T3_STUFEN.length;
+  const stufen = T3_STUFEN.map((c, i) => {
+    const f = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+    return `${f} ${((i / n) * 100).toFixed(2)}%, ${f} ${(((i + 1) / n) * 100).toFixed(2)}%`;
+  }).join(', ');
+  let s = `<div class="bar" style="background:linear-gradient(to top, ${stufen})"></div>`;
+  for (const m of [0, 1000, 2000, 3000, 4000]) {
+    const pos = (m / T3_STUFE_M / n) * 100;
+    s += `<span class="m" style="bottom:${pos.toFixed(2)}%">${fmtInt(m)}${m === 4000 ? '+ m' : ''}</span>`;
+  }
+  sk.innerHTML = s;
+  sk.title = 'Gel\u00e4ndeh\u00f6he \u00fcber Meer, Stufen zu 250 m';
+  sk.dataset.fertig = '1';
+}
 function terrainRGB(m, ny, x, z) {
+  if (view3d.hoehenfarben) {
+    const c0 = T3_STUFEN[clamp(Math.floor(m / T3_STUFE_M), 0, T3_STUFEN.length - 1)];
+    // Steile Hänge abdunkeln, sonst verschwinden Wände und Grate zwischen zwei gleichfarbigen Stufen
+    const steil = smoothstep(0.95, 0.5, ny);
+    return mix3(c0, [c0[0] * 0.62, c0[1] * 0.62, c0[2] * 0.70], steil * 0.7);
+  }
   const n = 0.5 + 0.5 * Math.sin(x * 23.7 + z * 11.1) * Math.cos(z * 17.3 - x * 5.9);
   let c = mix3(T3_MEADOW, T3_FOREST, smoothstep(500, 1100, m + n * 250));   // Tal: Wiese, dann Wald
   c = mix3(c, T3_ALPINE, smoothstep(2100, 2500, m + n * 200));             // oberhalb der Baumgrenze: Alm
@@ -9959,6 +10020,17 @@ function init() {
   flyPlaces.addEventListener('change', () => {
     view3d.places = flyPlaces.checked;
     localStorage.setItem('querschnitt.places', view3d.places ? '1' : '0');
+    if (view3d.THREE) update3d();
+  });
+  // Gelände nach Höhe einfärben; braucht nichts aus dem Netz, die Wahl wird gemerkt
+  const flyHeight = document.getElementById('flyHeight');
+  view3d.hoehenfarben = localStorage.getItem('querschnitt.hoehenfarben') === '1';
+  flyHeight.checked = view3d.hoehenfarben;
+  flyHeight.addEventListener('change', () => {
+    view3d.hoehenfarben = flyHeight.checked;
+    localStorage.setItem('querschnitt.hoehenfarben', view3d.hoehenfarben ? '1' : '0');
+    view3d.routeRef = null;              // erzwingt den Neubau des Geländenetzes mit neuen Farben
+    zeichneHoehenskala();
     if (view3d.THREE) update3d();
   });
   // Flugwetter-Panel (METAR/TAF/SIGMET) auf- und zuklappen
