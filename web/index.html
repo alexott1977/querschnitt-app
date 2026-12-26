@@ -1011,6 +1011,16 @@ async function kvSet(key, value) {
   });
 }
 
+async function kvDel(key) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /* ---------- Datenpaket laden ---------- */
 async function gunzip(data) {
   const stream = new Blob(Array.isArray(data) ? data : [data]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1053,7 +1063,10 @@ async function loadDem(net) {
   else if (!DEMBLOCKS) DEMBLOCKS = await kvGet('demIndex').catch(() => null);
   baueBlockIndex();
   let entry = await kvGet('dem').catch(() => null);
-  if (entry && !entry.uebersicht) entry = null;   // älteres Format: neu laden
+  if (entry && !entry.uebersicht) {   // altes Format mit zwei Rastern: wegwerfen, sonst liegen 32 MB ungenutzt im Speicher
+    entry = null;
+    kvDel('dem').catch(() => {});
+  }
   const old = !entry || (remote && entry.built !== remote.built);
   if (old && !net) { state.net.dem = true; checkNet(); }
   if (old && net && remote && remote.uebersicht) {
