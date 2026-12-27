@@ -54,7 +54,13 @@ jobs:
         continue-on-error: true
         # Drei Gebiete in einem Durchlauf. Beim DWD wird jedes Feld nur einmal geladen, der
         # Zuschlag ist reine Rechenzeit; trotzdem mehr Luft als bei einem Gebiet.
-        timeout-minutes: 50
+        # 50 Minuten reichten nicht mehr. Am 27.12.2026 im Protokoll nachgerechnet: Druckflaechen
+        # 14 Minuten, danach die Segelflug- und Wolkenfelder rund 7 Minuten je Zeitschritt - bei
+        # sieben Schritten also etwa 70 Minuten insgesamt. Der Lauf wurde bei 50 abgeschnitten,
+        # und weil Fehler hier bewusst nicht fatal sind, ging stillschweigend der alte Stand
+        # erneut online: die App meldete tagelang zu Recht "Datenstand alt", und Neuladen half
+        # nicht, weil auf dem Server nichts Neueres lag.
+        timeout-minutes: 170
         run: |
           python pipeline/build_pack.py --out web/data_new
           # Nur uebernehmen, was vollstaendig ist – Gebiet fuer Gebiet, damit ein fehlendes
