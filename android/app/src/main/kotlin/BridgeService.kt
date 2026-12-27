@@ -67,8 +67,17 @@ class BridgeService : Service() {
         @Volatile
         private var attJson: String? = null
 
+        // Je ein Zaehler: vorher teilten Lage und Position sich einen, dadurch
+        // schleppte die haeufige Lage immer die seltene Position mit.
         @Volatile
-        private var seq = 0L
+        private var seqGps = 0L
+
+        @Volatile
+        private var seqAtt = 0L
+
+        // Datagramme, die beim Lesen Aerger machten. Frueher beendete schon eines
+        // davon den Empfang endgueltig.
+        val verworfen = AtomicLong(0)
     }
 
     private val aktiv = AtomicBoolean(false)
@@ -89,6 +98,7 @@ class BridgeService : Service() {
         fehler = null
         pakete.set(0)
         letztesPaketMs = 0L
+        verworfen.set(0)
         starteVordergrund()
         halteGeraetWach()
         thread(name = "udp", isDaemon = true) { udpSchleife() }
@@ -179,11 +189,25 @@ class BridgeService : Service() {
             s.broadcast = true
             s.bind(InetSocketAddress(UDP_PORT))
             udpSocket = s
-            val puffer = ByteArray(2048)
+            // Grosszuegiger Puffer: 2048 Byte schnitten lange Saetze ab.
+            val puffer = ByteArray(65535)
+            var folge = 0
             while (aktiv.get()) {
-                val p = DatagramPacket(puffer, puffer.size)
-                s.receive(p)
-                verarbeite(String(p.data, 0, p.length, Charsets.US_ASCII).trim())
+                // Das Auffangnetz sitzt jetzt INNERHALB der Schleife. Vorher stand es
+                // aussen, und ein einziges krummes Datagramm beendete den Empfang fuer
+                // immer: der HTTP-Teil lief weiter und lieferte eingefrorene Werte,
+                // ohne dass etwas darauf hingewiesen haette.
+                try {
+                    val p = DatagramPacket(puffer, puffer.size)
+                    s.receive(p)
+                    verarbeite(String(p.data, 0, p.length, Charsets.US_ASCII).trim())
+                    folge = 0
+                } catch (e: Exception) {
+                    if (!aktiv.get()) break
+                    verworfen.incrementAndGet()
+                    folge++
+                    if (folge >= 50) throw e   // nicht das Datagramm, der Sockel selbst ist hin
+                }
             }
         } catch (e: Exception) {
             if (aktiv.get()) {
@@ -212,8 +236,7 @@ class BridgeService : Service() {
             else -> return   // XTRAFFIC (andere Flugzeuge) und alles Uebrige ignorieren
         }
         sperre.withLock {
-            if (kopf.startsWith("XGPS")) gpsJson = json else attJson = json
-            seq++
+            if (kopf.startsWith("XGPS")) { gpsJson = json; seqGps++ } else { attJson = json; seqAtt++ }
             neueDaten.signalAll()
         }
         pakete.incrementAndGet()
@@ -264,21 +287,26 @@ class BridgeService : Service() {
                 "Access-Control-Allow-Origin: *\r\n\r\n").toByteArray()
         )
         out.flush()
-        var zuletzt = -1L
+        var zuletztG = -1L
+        var zuletztA = -1L
         while (aktiv.get()) {
-            var s: Long
+            var sg: Long
+            var sa: Long
             var g: String?
             var a: String?
             sperre.withLock {
-                if (seq == zuletzt) neueDaten.await(2, TimeUnit.SECONDS)   // auf das naechste Paket warten
-                s = seq; g = gpsJson; a = attJson
-            }
-            val text = if (s != zuletzt) {
-                zuletzt = s
-                buildString {
-                    if (g != null) append("event: gps\ndata: ").append(g).append("\n\n")
-                    if (a != null) append("event: att\ndata: ").append(a).append("\n\n")
+                if (seqGps == zuletztG && seqAtt == zuletztA) {
+                    neueDaten.await(2, TimeUnit.SECONDS)   // auf das naechste Paket warten
                 }
+                sg = seqGps; sa = seqAtt; g = gpsJson; a = attJson
+            }
+            val neuA = sa != zuletztA && a != null
+            val neuG = sg != zuletztG && g != null
+            zuletztG = sg; zuletztA = sa
+            // Die Lage zuerst: sie kommt haeufiger und bestimmt, wie ruhig das Bild laeuft
+            val text = if (neuA || neuG) buildString {
+                if (neuA) append("event: att\ndata: ").append(a).append("\n\n")
+                if (neuG) append("event: gps\ndata: ").append(g).append("\n\n")
             } else ": ping\n\n"   // Herzschlag, damit der Browser die Verbindung haelt
             out.write(text.toByteArray())
             out.flush()
