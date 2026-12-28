@@ -72,6 +72,14 @@ _latest_att = None   # dict mit heading_deg, pitch_deg, bank_deg
 _seq_gps = 0         # eigener Zaehler je Art, damit die schnelle Lage nicht
 _seq_att = 0         # auf die langsamere Position warten muss
 _zaehler = {"xgps": 0, "xatt": 0, "xtraffic": 0, "unbekannt": 0, "fehler": 0}
+# Eine Probe des zuletzt nicht verstandenen Pakets und des letzten Absenders. Ohne das
+# meldet die Bruecke bei falschem Format dasselbe wie bei gar keinem Empfang - naemlich
+# "0.0 Lage/s ... Fehler 0" -, und man sucht stundenlang an der falschen Stelle.
+_probe_unbekannt = ""
+_letzter_absender = ""
+# Nebenher belauschte Ports: wo kommen Pakete an, wenn auf dem eigenen nichts liegt?
+NEBENPORTS = [49002, 49004, 49005, 49006, 49007, 49008, 49010, 10110, 4353]
+_neben = {}
 _mitschrift = None   # offene Datei, wenn --mitschrift gesetzt ist
 _mit_rest = 0
 
@@ -108,6 +116,7 @@ def _parse_xatt(fields):
 
 def udp_listener():
     global _latest_gps, _latest_att, _seq_gps, _seq_att, _mit_rest
+    global _probe_unbekannt, _letzter_absender
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("0.0.0.0", UDP_PORT))
@@ -117,6 +126,7 @@ def udp_listener():
         # darf diesen Faden nie beenden, sonst friert die Anzeige stumm ein.
         try:
             data, _addr = sock.recvfrom(MAX_DATAGRAMM)
+            _letzter_absender = _addr[0]
             text = data.decode("ascii", errors="ignore").strip()
             parts = text.split(",")
             if not parts or not parts[0]:
@@ -143,6 +153,7 @@ def udp_listener():
                 continue
             else:
                 _zaehler["unbekannt"] += 1
+                _probe_unbekannt = text[:60]
             if _mitschrift is not None and _mit_rest > 0 and not head.startswith("XTRAFFIC"):
                 _mit_rest -= 1
                 _mitschrift.write("%.3f %s\n" % (time.time(), text[:300]))
@@ -346,6 +357,42 @@ class SSEHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
+def nebenhorcher():
+    """Horcht nebenher auf den anderen ueblichen Ports.
+
+    Sendet der Simulator auf einen Port, den die Bruecke nicht abhoert, meldete sie
+    bisher nur "0.0 Lage/s" - dieselbe Zeile wie bei gar keinem Empfang. Hier wird
+    mitgezaehlt, wo wirklich etwas ankommt, damit die Bruecke das selbst sagen kann.
+    Sie sendet nichts und veraendert nichts.
+    """
+    lauscher = []
+    for p in NEBENPORTS:
+        if p == UDP_PORT:
+            continue
+        so = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        so.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            so.bind(("0.0.0.0", p))
+            so.setblocking(False)
+            lauscher.append((p, so))
+        except OSError:
+            so.close()   # belegt - dann eben nicht, das ist kein Fehler
+    while lauscher:
+        ruhig = True
+        for p, so in lauscher:
+            try:
+                while True:
+                    d, woher = so.recvfrom(2048)
+                    ruhig = False
+                    kopf = d[:60].decode("ascii", "replace").strip()
+                    n, _, _ = _neben.get(p, (0, "", ""))
+                    _neben[p] = (n + 1, woher[0], kopf)
+            except (BlockingIOError, OSError):
+                pass
+        if ruhig:
+            time.sleep(0.05)
+
+
 def bericht():
     """Alle 10 s eine Zeile, damit man im Fenster sieht, dass Daten ankommen."""
     letzte = dict(_zaehler)
@@ -362,6 +409,34 @@ def bericht():
                 att["heading_deg"], att["pitch_deg"], att["bank_deg"])
         print("[fs2ff-bridge] %4.1f Lage/s  %4.1f Pos/s  Fehler %d%s"
               % (d_att / 10.0, d_gps / 10.0, jetzt["fehler"], lage))
+
+        # Solange Lagedaten fliessen, ist alles gut und es gibt nichts zu sagen.
+        # Kommt nichts an, soll die Bruecke die Ursache nennen statt nur zu schweigen.
+        if d_att == 0 and d_gps == 0:
+            d_unb = jetzt["unbekannt"] - letzte["unbekannt"]
+            if d_unb > 0:
+                print("[fs2ff-bridge]   Es kommen %d Pakete auf %d an, aber nicht als "
+                      "XGPS/XATT." % (d_unb, UDP_PORT))
+                print("[fs2ff-bridge]   Zuletzt: %s" % (_probe_unbekannt or "(leer)"))
+                print("[fs2ff-bridge]   In FS2EFB bei den Flugzeugdaten XGPS und XATT "
+                      "anhaken - nur die enthalten die Fluglage.")
+            elif _neben:
+                for p, (n, woher, kopf) in sorted(_neben.items()):
+                    art = ("XGPS/XATT - richtiges Format, falscher Port!"
+                           if kopf[:4] in ("XATT", "XGPS") else "anderes Format")
+                    print("[fs2ff-bridge]   Auf %d kommen %d Pakete von %s an [%s]"
+                          % (p, n, woher, art))
+                    print("[fs2ff-bridge]   Zuletzt: %s" % kopf)
+                print("[fs2ff-bridge]   Entweder in FS2EFB auf Port %d senden, oder in "
+                      "'Bruecke starten.bat'" % UDP_PORT)
+                print("[fs2ff-bridge]   FS2FF_UDP_PORT auf den Port oben aendern.")
+            else:
+                print("[fs2ff-bridge]   Auf keinem der ueblichen Ports kommt etwas an. "
+                      "Laeuft der FS2EFB-Client")
+                print("[fs2ff-bridge]   auf dem Handy? Ohne ihn sendet FS2EFB gar nicht. "
+                      "Zieladresse: Rundruf, etwa")
+                print("[fs2ff-bridge]   192.168.x.255 auf Port %d - danach nicht 'Sync IP' "
+                      "druecken." % UDP_PORT)
         letzte = jetzt
 
 
@@ -380,6 +455,7 @@ def main():
         _mit_rest = 400
         print("[fs2ff-bridge] Mitschrift der ersten 400 Saetze nach fs2ff-roh.txt")
     threading.Thread(target=udp_listener, daemon=True).start()
+    threading.Thread(target=nebenhorcher, daemon=True).start()
     threading.Thread(target=bericht, daemon=True).start()
     # An alle Schnittstellen binden, nicht nur an den eigenen Rechner: So kann auch ein
     # anderes Geraet im selben Netz die Seite nutzen - ein iPad etwa, auf dem sich die
