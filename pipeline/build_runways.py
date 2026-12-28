@@ -15,6 +15,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 ZYKLUS = "2613"
+# Aufbau der Ausgabe. Bei jeder Aenderung am Umwandler um eins erhoehen - der Ablauf
+# baut dann neu, auch wenn die vorhandene Datei noch keine 20 Tage alt ist.
+AUFBAU = 2
 # Verzeichnisnamen sind uneinheitlich (ls liegt unter lsas, lo unter lovv) - darum fest.
 GEBIETE = {"ed": "ed", "ls": "lsas", "lo": "lovv", "li": "li", "lf": "lf"}
 URL = "https://snapshots.openflightmaps.org/live/{z}/ofmx/{d}/latest/ofmx_{r}.zip"
@@ -147,6 +150,7 @@ def main():
         return 1
     aus = {
         "zyklus": ZYKLUS,
+        "aufbau": AUFBAU,
         "stand": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "quelle": "open flightmaps (OFMA General Users' License)",
         "hinweis": "Kein amtliches Luftfahrtprodukt. Nicht zur alleinigen Flugplanung.",

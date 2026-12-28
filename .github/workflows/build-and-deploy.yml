@@ -100,17 +100,22 @@ jobs:
           bauen=ja
           if [ -s web/data/bahnen.json ]; then
             alt=$(python - <<'PY'
-          import json, datetime as dt
+          import json, datetime as dt, re, io
           try:
               d = json.load(open('web/data/bahnen.json', encoding='utf-8'))
-              s = dt.datetime.strptime(d['stand'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
-              print((dt.datetime.now(dt.timezone.utc) - s).days)
+              quelle = io.open('pipeline/build_runways.py', encoding='utf-8').read()
+              soll = int(re.search(r'^AUFBAU = (\d+)', quelle, re.M).group(1))
+              if int(d.get('aufbau', 0)) != soll:
+                  print(999)          # Umwandler geaendert: neu bauen, egal wie jung
+              else:
+                  s = dt.datetime.strptime(d['stand'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
+                  print((dt.datetime.now(dt.timezone.utc) - s).days)
           except Exception:
               print(999)
           PY
           )
             [ "$alt" -lt 20 ] && bauen=nein
-            echo "vorhandene Bahnendatei ist $alt Tage alt"
+            echo "vorhandene Bahnendatei: Alterskennzahl $alt (999 heisst neu bauen)"
           fi
           if [ "$bauen" = ja ]; then
             python pipeline/build_runways.py web/data/bahnen_neu.json \
