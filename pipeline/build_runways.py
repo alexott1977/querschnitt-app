@@ -79,23 +79,26 @@ def lies(wurzel):
             "e": round(e) if e is not None else None,
             "b": [],
         }
-    # Rechtweisende Kurse je Bahnrichtung einsammeln: (Platz, Bahn) -> {Richtung: Kurs}
-    kurse = {}
+    # Je Bahnrichtung: rechtweisender Kurs UND die Schwellenkoordinate. Letztere ist der
+    # eigentliche Gewinn - mit beiden Schwellen liegt die Bahn exakt, statt dass alle Baehne
+    # eines Platzes auf dem Platzbezugspunkt uebereinanderliegen (Zuerich hat drei).
+    richt = {}
     for d in wurzel.iter("Rdn"):
         u = d.find("RdnUid")
         ru = u.find("RwyUid") if u is not None else None
         au = ru.find("AhpUid") if ru is not None else None
         if au is None:
             continue
-        brg = d.findtext("valTrueBrg")
-        if brg is None:
-            continue
         try:
-            brg = round(float(brg))
-        except ValueError:
-            continue
+            brg = round(float(d.findtext("valTrueBrg")))
+        except (TypeError, ValueError):
+            brg = None
+        la, lo = grad(d.findtext("geoLat")), grad(d.findtext("geoLong"))
         schl = ((au.findtext("codeId") or "").upper(), (ru.findtext("txtDesig") or "").strip())
-        kurse.setdefault(schl, {})[(u.findtext("txtDesig") or "").strip()] = brg
+        richt.setdefault(schl, {})[(u.findtext("txtDesig") or "").strip()] = {
+            "brg": brg,
+            "s": [round(la, 5), round(lo, 5)] if la is not None and lo is not None else None,
+        }
     for x in wurzel.iter("Rwy"):
         u = x.find("RwyUid")
         au = u.find("AhpUid") if u is not None else None
@@ -109,12 +112,22 @@ def lies(wurzel):
         breite = meter(x.findtext("valWid"), x.findtext("uomDimRwy"))
         if laenge is None or not (MIN_M <= laenge <= MAX_M):
             continue          # ohne brauchbare Laenge wird nicht gezeichnet
-        k = kurse.get((code, kennung), {})
+        k = richt.get((code, kennung), {})
         bahn = {"k": kennung, "l": round(laenge), "s": (x.findtext("codeComposition") or "").upper() or None}
         if breite and 5 <= breite <= 200:
             bahn["w"] = round(breite)
-        if k:
-            bahn["h"] = sorted(k.values())
+        kurse = sorted(v["brg"] for v in k.values() if v["brg"] is not None)
+        if kurse:
+            bahn["h"] = kurse
+        # Beide Schwellen nur, wenn sie wirklich beide da sind und sinnvoll weit
+        # auseinanderliegen - sonst lieber den Platzpunkt nehmen als eine falsche Lage.
+        sch = [v["s"] for v in k.values() if v["s"]]
+        if len(sch) == 2:
+            d_m = ((sch[0][0] - sch[1][0]) * 111200) ** 2 + \
+                  ((sch[0][1] - sch[1][1]) * 111200 * __import__("math").cos(sch[0][0] * 3.14159 / 180)) ** 2
+            d_m = d_m ** 0.5
+            if abs(d_m - laenge) <= max(150, laenge * 0.25):
+                bahn["t"] = sch
         plaetze[code]["b"].append(bahn)
     return {c: p for c, p in plaetze.items() if p["b"]}
 
