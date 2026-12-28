@@ -1,0 +1,70 @@
+# Baut fs2ff 1.8.6 mit angehobener Obergrenze fuer die Lagefrequenz.
+#
+# Warum: fs2ff rechnet die Rate als (1000 / Frequenz) / 10 und nimmt davon jedes n-te Bild des
+# Simulators. Der Regler endet bei 50 Hz, das ergibt n = 2, also jedes ZWEITE Bild. Am 27.12.2026
+# gemessen kamen dadurch 27 Lagepakete je Sekunde an. Mit 100 Hz wird n = 1, also jedes Bild -
+# rund 54 je Sekunde bei derselben Bildrate. Mehr geht nicht: Die Daten haengen am Simulatorbild.
+#
+# Geaendert wird genau eine Zeile in MainViewModel.cs. Der Quelltext bleibt der von
+# jeffdamp-wave/fs2ff (Tag v1.8.6), gemeinfrei unter der Unlicense; er wird hier frisch geholt
+# und nicht in dieses Repository kopiert, damit die Herkunft sichtbar bleibt.
+name: fs2ff mit 100 Hz bauen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Quelltext von jeffdamp-wave holen
+        uses: actions/checkout@v4
+        with:
+          repository: jeffdamp-wave/fs2ff
+          ref: v1.8.6
+          fetch-depth: 1
+
+      - name: Obergrenze von 50 auf 100 Hz
+        shell: pwsh
+        run: |
+          $p = 'MainViewModel.cs'
+          $alt = 'public static uint AttitudeFrequencyMax => 50;'
+          $neu = 'public static uint AttitudeFrequencyMax => 100;'
+          $t = Get-Content $p -Raw
+          $n = ([regex]::Matches($t, [regex]::Escape($alt))).Count
+          if ($n -ne 1) { throw "Erwartet genau eine Fundstelle, gefunden: $n. Der Quelltext hat sich geaendert - Bau abgebrochen." }
+          Set-Content $p ($t -replace [regex]::Escape($alt), $neu) -NoNewline
+          Write-Output "Obergrenze angehoben."
+          Select-String -Path $p -Pattern 'AttitudeFrequency(Max|Min)'
+
+      - name: .NET 8 einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Bauen
+        run: dotnet publish --self-contained -c Release -r win-x64 fs2ff.sln
+
+      - name: Ergebnis einsammeln
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter fs2ff.exe |
+                 Where-Object { $_.FullName -like '*publish*' } |
+                 Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { throw 'Keine fs2ff.exe gefunden.' }
+          New-Item -ItemType Directory -Force ergebnis | Out-Null
+          Copy-Item $exe.FullName ergebnis/fs2ff-100hz.exe
+          $h = (Get-FileHash ergebnis/fs2ff-100hz.exe -Algorithm SHA256).Hash.ToLower()
+          Write-Output ("Groesse: {0} Bytes" -f (Get-Item ergebnis/fs2ff-100hz.exe).Length)
+          Write-Output ("SHA-256: {0}" -f $h)
+          "sha=$h" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Als Datei zum Herunterladen anhaengen
+        uses: actions/upload-artifact@v4
+        with:
+          name: fs2ff-100hz
+          path: ergebnis/fs2ff-100hz.exe
+          retention-days: 30
