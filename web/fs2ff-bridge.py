@@ -49,8 +49,20 @@ import os
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-UDP_PORT = 49002    # von fs2ff vorgegeben (DataSender.cs: private const int Port = 49002)
-HTTP_PORT = 49003   # frei gewaehlt fuer diese Bruecke, im Browser unter /events abonnieren
+# Ports. fs2ff schickt fest auf 49002 (DataSender.cs: private const int Port = 49002),
+# FS2EFB laesst sich aber umstellen - darum ueber Umgebungsvariablen einstellbar, die
+# das Bedienfenster setzt. 49003 ist fuer diese Bruecke frei gewaehlt: Darunter liegen
+# die Seite und die Daten unter /events.
+def _port(name, standard):
+    try:
+        p = int(os.environ.get(name, standard))
+        return p if 1 <= p <= 65535 else standard
+    except ValueError:
+        return standard
+
+
+UDP_PORT = _port("FS2FF_UDP_PORT", 49002)
+HTTP_PORT = _port("FS2FF_HTTP_PORT", 49003)
 MAX_DATAGRAMM = 65535   # groesstmoegliches UDP-Datagramm; kleiner wirft unter Windows 10040
 HERZSCHLAG_S = 5.0      # Lebenszeichen, wenn laengere Zeit nichts Neues kommt
 
