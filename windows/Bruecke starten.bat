@@ -10,18 +10,23 @@ rem dem der Simulator sendet; hinaus ist der Port, den du am Handy oeffnest.
 set FS2FF_UDP_PORT=49002
 set FS2FF_HTTP_PORT=49003
 
-rem Python suchen. Erst der offizielle Starter "py", dann "python".
+rem Python suchen. Zuerst die mitgelieferte Laufzeit im Unterordner "python" -
+rem das ist das unveraenderte Embeddable Package von python.org, signiert von
+rem der Python Software Foundation. Ist sie nicht dabei, nimm ein installiertes
+rem Python: erst den offiziellen Starter "py", dann "python".
 set PY=
-where py >nul 2>&1 && set PY=py -3
+if exist "python\python.exe" set PY="%~dp0python\python.exe"
+if "%PY%"=="" ( where py >nul 2>&1 && set PY=py -3 )
 if "%PY%"=="" ( where python >nul 2>&1 && set PY=python )
 
 if "%PY%"=="" (
   echo.
   echo   Python wurde nicht gefunden.
   echo.
-  echo   Hole es kostenlos von https://www.python.org/downloads/
-  echo   Beim Installieren unbedingt "Add python.exe to PATH" anhaken,
-  echo   danach dieses Fenster schliessen und neu starten.
+  echo   Entweder das Paket mit mitgelieferter Laufzeit verwenden - dann
+  echo   liegt hier ein Unterordner "python" -, oder Python installieren
+  echo   von https://www.python.org/downloads/ und beim Installieren
+  echo   "Add python.exe to PATH" anhaken.
   echo.
   pause
   exit /b 1
