@@ -366,6 +366,14 @@ def bericht():
 
 
 def main():
+    # Ausgaben sofort weiterreichen. Geht die Ausgabe nicht in ein Konsolenfenster,
+    # sondern in eine Leitung - genau so startet das Bedienfenster die Bruecke -, dann
+    # sammelt Python sie sonst blockweise, und das Protokollfenster bliebe minutenlang
+    # leer. Man haelt das Programm dann fuer kaputt, obwohl es laeuft.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except Exception:
+        pass
     global _mitschrift, _mit_rest
     if "--mitschrift" in sys.argv:
         _mitschrift = open("fs2ff-roh.txt", "w", encoding="utf-8")
