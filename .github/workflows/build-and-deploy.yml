@@ -5,11 +5,13 @@ on:
     # ICON-D2 laeuft alle 3 h (00, 03, 06 ... UTC); die vollstaendigen Felder liegen rund
     # zwei Stunden spaeter vor, deshalb jeweils zur vollen Stunde danach.
     #
-    # Frueher alle 6 h. Das reichte nicht, weil GitHub geplante Laeufe nur "best effort"
-    # startet: Am 27./28.12.2026 nachgesehen kamen sie bis zu 3,5 Stunden zu spaet, und die
-    # Laeufe um 01:30 und 07:30 am 28.12. fielen ganz aus. Bei vier Terminen am Tag bleibt das
-    # Paket dann halbe Tage alt. Acht Termine fangen ausgefallene Starts gegenseitig auf.
-    - cron: "40 2,5,8,11,14,17,20,23 * * *"
+    # GitHub startet geplante Laeufe nur "best effort". Am 28.12.2026 nachgezaehlt liefen von
+    # acht Terminen am Tag nur drei, mit bis zu zwei Stunden Verspaetung, und am 28.12. bis
+    # 16:30 UTC gar keiner - das Paket war zehn Stunden alt. Mehr Termine helfen nur, wenn ein
+    # ueberfluessiger Lauf nichts kostet, darum steht davor das Tor "pruefen": Es vergleicht
+    # den veroeffentlichten Modelllauf mit dem, der bei DWD vorliegen muesste, und laesst den
+    # Bau nur durch, wenn es wirklich etwas Neues gibt. Ein Leerlauf dauert so Sekunden.
+    - cron: "25 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +26,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tor vor dem eigentlichen Bau: Gibt es ueberhaupt einen neueren Modelllauf?
+  # Von Hand angestossen wird immer gebaut - dann will jemand genau das.
+  pruefen:
+    runs-on: ubuntu-latest
+    outputs:
+      bauen: ${{ steps.p.outputs.bauen }}
+    steps:
+      - id: p
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Von Hand angestossen - es wird gebaut."
+            echo "bauen=ja" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          live=$(curl -sf --max-time 25 \
+            "https://alexott1977.github.io/querschnitt-app/data/manifest.json?r=$RANDOM" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin).get('run_iso',''))" || true)
+          soll=$(python3 -c "
+          import datetime as dt
+          n = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
+          n = n.replace(hour=(n.hour // 3) * 3, minute=0, second=0, microsecond=0)
+          print(n.strftime('%Y-%m-%dT%H:00Z'))
+          ")
+          echo "veroeffentlicht: '$live'   erwartet: '$soll'"
+          if [ -n "$live" ] && [ "$live" = "$soll" ]; then
+            echo "Schon aktuell - nichts zu tun."
+            echo "bauen=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "Neuer Lauf faellig."
+            echo "bauen=ja" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: pruefen
+    if: needs.pruefen.outputs.bauen == 'ja'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
