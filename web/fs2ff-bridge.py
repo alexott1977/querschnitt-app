@@ -46,6 +46,7 @@ import sys
 import threading
 import time
 import os
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UDP_PORT = 49002    # von fs2ff vorgegeben (DataSender.cs: private const int Port = 49002)
@@ -141,6 +142,68 @@ def udp_listener():
             continue
 
 
+# ---------------------------------------------------------------- Seite ausliefern
+HERKUNFT = "https://alexott1977.github.io/vision3d"
+# Ablageort fuer die geholte Seite. Als fertiges Programm liegt __file__ im
+# Auspackordner, den Windows nach jedem Lauf loescht - der Zwischenspeicher waere
+# dann jedes Mal leer und die Bruecke braeuchte immer wieder Internet. Darum in dem
+# Fall neben das Programm legen.
+if getattr(sys, "frozen", False):
+    _ORT = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    _ORT = os.path.dirname(os.path.abspath(__file__))
+SPEICHER = os.path.join(_ORT, "seite-zwischenspeicher")
+TYPEN = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+         ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
+         ".webmanifest": "application/manifest+json", ".ico": "image/x-icon",
+         ".gz": "application/gzip", ".bin": "application/octet-stream"}
+
+
+def _typ(pfad):
+    for endung, t in TYPEN.items():
+        if pfad.lower().endswith(endung):
+            return t
+    return "application/octet-stream"
+
+
+def _anpassen(roh, pfad):
+    """In der ausgelieferten Seite die fest eingetragene localhost-Adresse der Bruecke
+    durch eine relative ersetzen. Die Seite kommt dann von derselben Adresse wie die
+    Daten, und es ist gleich, ob sie auf dem PC, dem Handy oder einem Tablet geoeffnet
+    wird. In der Fassung von GitHub bleibt alles, wie es ist - geaendert wird nur das,
+    was diese Bruecke ausliefert."""
+    if not pfad.endswith(".html") and not pfad.endswith(".js"):
+        return roh
+    try:
+        text = roh.decode("utf-8")
+    except UnicodeDecodeError:
+        return roh
+    vorher = text
+    text = text.replace("'http://localhost:49003/events'", "'/events'")
+    text = text.replace('"http://localhost:49003/events"', '"/events"')
+    if text != vorher:
+        print("[fs2ff-bridge] Bruecken-Adresse in der Seite auf diese Bruecke gesetzt.")
+    return text.encode("utf-8")
+
+
+def hole_seite(pfad):
+    """Seite aus dem Zwischenspeicher, sonst von GitHub holen und ablegen."""
+    ziel = os.path.join(SPEICHER, pfad.lstrip("/").replace("/", os.sep))
+    if os.path.isfile(ziel):
+        with open(ziel, "rb") as f:
+            return f.read(), _typ(pfad)
+    req = urllib.request.Request(HERKUNFT + pfad, headers={"User-Agent": "fs2ff-bruecke/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        roh = r.read()
+    roh = _anpassen(roh, pfad)
+    os.makedirs(os.path.dirname(ziel), exist_ok=True)
+    with open(ziel, "wb") as f:
+        f.write(roh)
+    print(f"[fs2ff-bridge] {pfad} geholt und abgelegt ({len(roh) // 1024} kB).")
+    return roh, _typ(pfad)
+
+
 class SSEHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -148,10 +211,9 @@ class SSEHandler(BaseHTTPRequestHandler):
         pass  # ruhige Konsole; bei Bedarf fuer Fehlersuche auskommentieren
 
     def do_GET(self):
-        if self.path.split("?")[0] != "/events":
-            self.send_response(404)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+        pfad = self.path.split("?")[0]
+        if pfad != "/events":
+            self.seite_ausliefern(pfad)
             return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -208,6 +270,61 @@ class SSEHandler(BaseHTTPRequestHandler):
             super().handle_one_request()
         except OSError:
             self.close_connection = True
+
+    def seite_ausliefern(self, pfad):
+        """Die Webseite ueber dieselbe Adresse ausliefern wie die Daten.
+
+        Der Grund ist nicht Bequemlichkeit, sondern eine Sperre im Browser: Eine Seite,
+        die ueber https von GitHub kommt, darf keine Verbindung zu einer http-Adresse im
+        Netz aufbauen (Mixed Content). Nur "localhost" ist davon ausgenommen - deshalb
+        geht es auf dem Handy mit der APK, aber nicht auf einem Tablet nebenan. Kommen
+        Seite UND Daten von dieser Bruecke, ist beides dieselbe Herkunft und die Sperre
+        greift nicht.
+
+        Geholt wird die Seite beim ersten Mal von GitHub und daneben abgelegt; danach
+        geht es auch ohne Internet. Mit leerem Zwischenspeicher und ohne Internet kann
+        nichts ausgeliefert werden - dann sagt die Bruecke das auch.
+        """
+        if pfad in ("/", ""):
+            # Weiterleiten statt hier ausliefern: Die Seite verweist relativ auf
+            # "vendor/leaflet/...". Unter "/" ausgeliefert suchte der Browser die Dateien
+            # unter /vendor/... statt unter /cross-section/vendor/... - erst die
+            # Weiterleitung setzt den richtigen Bezugspfad.
+            self.send_response(302)
+            self.send_header("Location", "/cross-section/index.html")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if pfad.endswith("/"):
+            pfad += "index.html"
+        if ".." in pfad or not pfad.startswith("/"):
+            self.kurz(400, b"ungueltiger Pfad")
+            return
+        try:
+            roh, typ = hole_seite(pfad)
+        except Exception as e:
+            self.kurz(502, ("Seite nicht verfuegbar: %s\n\nBeim ersten Start braucht die "
+                            "Bruecke einmal Internet, um die Seite zu holen." % e).encode("utf-8"))
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(roh)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        try:
+            self.wfile.write(roh)
+        except OSError:
+            pass
+
+    def kurz(self, code, text):
+        self.send_response(code)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(text)))
+        self.end_headers()
+        try:
+            self.wfile.write(text)
+        except OSError:
+            pass
 
     def do_OPTIONS(self):
         self.send_response(204)

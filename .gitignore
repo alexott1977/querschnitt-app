@@ -8,3 +8,10 @@ android/build/
 android/app/build/
 android/local.properties
 *.apk
+
+# Bauabfall des Windows-Programms
+windows/build/
+windows/dist/
+windows/*.spec
+windows/seite-zwischenspeicher/
+web/seite-zwischenspeicher/
