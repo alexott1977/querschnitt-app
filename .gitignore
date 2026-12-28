@@ -15,3 +15,4 @@ windows/dist/
 windows/*.spec
 windows/seite-zwischenspeicher/
 web/seite-zwischenspeicher/
+windows/*.log
