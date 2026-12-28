@@ -44,6 +44,7 @@ def main():
     print("")
 
     gezaehlt = {}
+    zuletzt = {}   # je Absender der zuletzt gesehene Inhalt
     start = time.time()
     letzte = start
     while True:
@@ -56,8 +57,9 @@ def main():
                     schluessel = (p, woher[0])
                     neu = schluessel not in gezaehlt
                     gezaehlt[schluessel] = gezaehlt.get(schluessel, 0) + 1
+                    text = daten[:60].decode("ascii", "replace").strip()
+                    zuletzt[schluessel] = (text, len(daten))
                     if neu:
-                        text = daten[:60].decode("ascii", "replace").strip()
                         print("  TREFFER  Port %-6d von %-15s  %s" % (p, woher[0], text))
             except BlockingIOError:
                 pass
@@ -68,9 +70,17 @@ def main():
             letzte = jetzt
             lauf = int(jetzt - start)
             if gezaehlt:
-                teile = ["Port %d von %s: %d" % (k[0], k[1], n)
-                         for k, n in sorted(gezaehlt.items())]
-                print("  nach %3ds  " % lauf + " | ".join(teile))
+                # Den Inhalt bei jeder Zusammenfassung mitschreiben, nicht nur einmal beim
+                # ersten Paket. Die TREFFER-Zeile scrollt sonst weg und man sieht hinterher
+                # nur noch Zahlen - genau daran hing die Fehlersuche am 29.12.2026 fest.
+                for k, n in sorted(gezaehlt.items()):
+                    text, roh = zuletzt.get(k, ("", 0))
+                    kennung = ("XATT/XGPS - die Bruecke versteht das"
+                               if text[:4] in ("XATT", "XGPS")
+                               else "kein XATT/XGPS - anderes Format")
+                    print("  nach %3ds  Port %-6d von %-15s %6d Pakete, %3d Byte  [%s]"
+                          % (lauf, k[0], k[1], n, roh, kennung))
+                    print("             zuletzt: %s" % text)
             else:
                 print("  nach %3ds  noch kein einziges Paket auf irgendeinem Port" % lauf)
         if not etwas:
