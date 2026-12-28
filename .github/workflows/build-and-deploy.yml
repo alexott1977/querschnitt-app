@@ -88,6 +88,38 @@ jobs:
           laden "$(python pipeline/pack_name.py web/data)"
           laden airports.json
           laden sigmet.json
+          laden bahnen.json
+
+      # Start- und Landebahnen aus open flightmaps. Der Ablauf laeuft stuendlich, die Daten
+      # wechseln aber nur alle 28 Tage (AIRAC). Darum ein Tor: neu gebaut wird nur, wenn die
+      # Datei fehlt oder aelter als 20 Tage ist - sonst laedt jeder Lauf 30 MB beim fremden
+      # Server, und das waere unhoeflich und unnoetig.
+      - name: Bahnen aus open flightmaps
+        continue-on-error: true
+        run: |
+          bauen=ja
+          if [ -s web/data/bahnen.json ]; then
+            alt=$(python - <<'PY'
+          import json, datetime as dt
+          try:
+              d = json.load(open('web/data/bahnen.json', encoding='utf-8'))
+              s = dt.datetime.strptime(d['stand'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
+              print((dt.datetime.now(dt.timezone.utc) - s).days)
+          except Exception:
+              print(999)
+          PY
+          )
+            [ "$alt" -lt 20 ] && bauen=nein
+            echo "vorhandene Bahnendatei ist $alt Tage alt"
+          fi
+          if [ "$bauen" = ja ]; then
+            python pipeline/build_runways.py web/data/bahnen_neu.json \
+              && mv -f web/data/bahnen_neu.json web/data/bahnen.json \
+              || echo "Bahnenbau fehlgeschlagen - alte Datei bleibt"
+            rm -f web/data/bahnen_neu.json
+          else
+            echo "Bahnen sind frisch genug, kein Neubau"
+          fi
 
       # DWD-Build mit Zeitlimit; schlägt er fehl oder läuft er in den Timeout, bleibt das Fallback-Paket.
       # Nur ein vollständiges Ergebnis (pack.bin.gz + manifest.json) wird übernommen.
