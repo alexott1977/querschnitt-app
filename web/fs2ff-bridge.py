@@ -45,6 +45,7 @@ import socket
 import sys
 import threading
 import time
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UDP_PORT = 49002    # von fs2ff vorgegeben (DataSender.cs: private const int Port = 49002)
@@ -243,11 +244,25 @@ def main():
         print("[fs2ff-bridge] Mitschrift der ersten 400 Saetze nach fs2ff-roh.txt")
     threading.Thread(target=udp_listener, daemon=True).start()
     threading.Thread(target=bericht, daemon=True).start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), SSEHandler)
+    # An alle Schnittstellen binden, nicht nur an den eigenen Rechner: So kann auch ein
+    # anderes Geraet im selben Netz die Seite nutzen - ein iPad etwa, auf dem sich die
+    # Bruecken-APK nicht installieren laesst. Mit HOST=127.0.0.1 laesst es sich wieder
+    # auf den eigenen Rechner beschraenken.
+    host = os.environ.get("HOST", "0.0.0.0")
+    httpd = ThreadingHTTPServer((host, HTTP_PORT), SSEHandler)
     httpd.daemon_threads = True
     print("[fs2ff-bridge] Bereit: X-Section mit 'Simulation' einschalten,")
     print("[fs2ff-bridge] waehrend MSFS mit fs2ff auf diesem Rechner laeuft.")
     print(f"[fs2ff-bridge] SSE unter http://localhost:{HTTP_PORT}/events - Strg+C zum Beenden.")
+    if host == "0.0.0.0":
+        try:
+            eigene = socket.gethostbyname(socket.gethostname())
+        except Exception:
+            eigene = None
+        if eigene:
+            print(f"[fs2ff-bridge] Von anderen Geraeten im Netz: http://{eigene}:{HTTP_PORT}/events")
+        print("[fs2ff-bridge] Hinweis: Der Port ist im ganzen Netz offen. Im fremden oder")
+        print("[fs2ff-bridge] offenen WLAN besser mit HOST=127.0.0.1 starten.")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
