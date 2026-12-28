@@ -1,17 +1,31 @@
-# Baut fs2ff 1.8.6 mit angehobener Obergrenze fuer die Lagefrequenz.
+# Baut fs2ff 1.8.6 mit angehobener Obergrenze fuer die Lagefrequenz, wahlweise mit einer anderen
+# Quelle fuer Laengs- und Querneigung.
 #
-# Warum: fs2ff rechnet die Rate als (1000 / Frequenz) / 10 und nimmt davon jedes n-te Bild des
-# Simulators. Der Regler endet bei 50 Hz, das ergibt n = 2, also jedes ZWEITE Bild. Am 27.12.2026
-# gemessen kamen dadurch 27 Lagepakete je Sekunde an. Mit 100 Hz wird n = 1, also jedes Bild -
-# rund 54 je Sekunde bei derselben Bildrate. Mehr geht nicht: Die Daten haengen am Simulatorbild.
+# Warum die Frequenz: fs2ff rechnet die Rate als (1000 / Frequenz) / 10 und nimmt davon jedes n-te
+# Bild des Simulators. Der Regler endet bei 50 Hz, das ergibt n = 2, also jedes ZWEITE Bild. Am
+# 27.12.2026 gemessen kamen dadurch 27 Lagepakete je Sekunde an. Mit 100 Hz wird n = 1, also jedes
+# Bild - rund 54 je Sekunde bei derselben Bildrate. Mehr geht nicht: Die Daten haengen am Bild.
 #
-# Geaendert wird genau eine Zeile in MainViewModel.cs. Der Quelltext bleibt der von
-# jeffdamp-wave/fs2ff (Tag v1.8.6), gemeinfrei unter der Unlicense; er wird hier frisch geholt
-# und nicht in dieses Repository kopiert, damit die Herkunft sichtbar bleibt.
+# Warum die Quellenwahl: MSFS 2024 liefert ueber PLANE PITCH DEGREES und PLANE BANK DEGREES teils
+# unbrauchbare Werte (Saegezahn 0..99, Querneigung nahe null in der Kurve). Daneben gibt es
+# ATTITUDE INDICATOR PITCH/BANK DEGREES - das, was der kuenstliche Horizont im Cockpit zeigt. Das
+# ist ein anderer Weg durch den Simulator. Liefert er saubere Werte, ist die Ursache gefunden.
+#
+# Der Quelltext bleibt der von jeffdamp-wave/fs2ff (Tag v1.8.6), gemeinfrei unter der Unlicense;
+# er wird frisch geholt und nicht in dieses Repository kopiert.
 name: fs2ff mit 100 Hz bauen
 
 on:
   workflow_dispatch:
+    inputs:
+      quelle:
+        description: "Woher Laengs- und Querneigung kommen"
+        required: true
+        default: fluglage
+        type: choice
+        options:
+          - fluglage
+          - instrument
 
 permissions:
   contents: write
@@ -38,7 +52,28 @@ jobs:
           if ($n -ne 1) { throw "Erwartet genau eine Fundstelle, gefunden: $n. Der Quelltext hat sich geaendert - Bau abgebrochen." }
           Set-Content $p ($t -replace [regex]::Escape($alt), $neu) -NoNewline
           Write-Output "Obergrenze angehoben."
-          Select-String -Path $p -Pattern 'AttitudeFrequency(Max|Min)'
+          Select-String -Path $p -Pattern 'AttitudeFrequencyMax'
+
+      - name: Lagequelle umstellen
+        if: ${{ inputs.quelle == 'instrument' }}
+        shell: pwsh
+        run: |
+          $p = 'SimConnect/SimConnectAdapter.cs'
+          $t = Get-Content $p -Raw
+          $paare = @(
+            @('AddToDataDefinition(DEFINITION.Attitude, "PLANE PITCH DEGREES", "Degrees");',
+              'AddToDataDefinition(DEFINITION.Attitude, "ATTITUDE INDICATOR PITCH DEGREES", "Degrees");'),
+            @('AddToDataDefinition(DEFINITION.Attitude, "PLANE BANK DEGREES", "Degrees");',
+              'AddToDataDefinition(DEFINITION.Attitude, "ATTITUDE INDICATOR BANK DEGREES", "Degrees");')
+          )
+          foreach ($pa in $paare) {
+            $n = ([regex]::Matches($t, [regex]::Escape($pa[0]))).Count
+            if ($n -ne 1) { throw "Erwartet genau eine Fundstelle fuer '$($pa[0])', gefunden: $n - Bau abgebrochen." }
+            $t = $t -replace [regex]::Escape($pa[0]), $pa[1]
+          }
+          Set-Content $p $t -NoNewline
+          Write-Output "Lage kommt jetzt aus dem Instrument."
+          Select-String -Path $p -Pattern 'DEFINITION.Attitude, "(PLANE|ATTITUDE)'
 
       - name: .NET 8 einrichten
         uses: actions/setup-dotnet@v4
@@ -55,16 +90,16 @@ jobs:
                  Where-Object { $_.FullName -like '*publish*' } |
                  Sort-Object Length -Descending | Select-Object -First 1
           if (-not $exe) { throw 'Keine fs2ff.exe gefunden.' }
+          $name = if ('${{ inputs.quelle }}' -eq 'instrument') { 'fs2ff-100hz-instrument.exe' } else { 'fs2ff-100hz.exe' }
           New-Item -ItemType Directory -Force ergebnis | Out-Null
-          Copy-Item $exe.FullName ergebnis/fs2ff-100hz.exe
-          $h = (Get-FileHash ergebnis/fs2ff-100hz.exe -Algorithm SHA256).Hash.ToLower()
-          Write-Output ("Groesse: {0} Bytes" -f (Get-Item ergebnis/fs2ff-100hz.exe).Length)
-          Write-Output ("SHA-256: {0}" -f $h)
-          "sha=$h" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Copy-Item $exe.FullName "ergebnis/$name"
+          Write-Output ("Datei:   {0}" -f $name)
+          Write-Output ("Groesse: {0} Bytes" -f (Get-Item "ergebnis/$name").Length)
+          Write-Output ("SHA-256: {0}" -f (Get-FileHash "ergebnis/$name" -Algorithm SHA256).Hash.ToLower())
 
       - name: Als Datei zum Herunterladen anhaengen
         uses: actions/upload-artifact@v4
         with:
-          name: fs2ff-100hz
-          path: ergebnis/fs2ff-100hz.exe
+          name: fs2ff-${{ inputs.quelle }}
+          path: ergebnis/*.exe
           retention-days: 30
