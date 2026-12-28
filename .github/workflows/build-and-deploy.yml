@@ -2,9 +2,14 @@ name: Datenpaket bauen und veröffentlichen
 
 on:
   schedule:
-    # ICON-D2 laeuft alle 3 h; neue Laeufe liegen ca. 45 min nach Laufbeginn vor.
-    # Alle 6 h reicht fuer die Motorflug-Planung und schont den DWD-Server.
-    - cron: "30 1,7,13,19 * * *"
+    # ICON-D2 laeuft alle 3 h (00, 03, 06 ... UTC); die vollstaendigen Felder liegen rund
+    # zwei Stunden spaeter vor, deshalb jeweils zur vollen Stunde danach.
+    #
+    # Frueher alle 6 h. Das reichte nicht, weil GitHub geplante Laeufe nur "best effort"
+    # startet: Am 27./28.12.2026 nachgesehen kamen sie bis zu 3,5 Stunden zu spaet, und die
+    # Laeufe um 01:30 und 07:30 am 28.12. fielen ganz aus. Bei vier Terminen am Tag bleibt das
+    # Paket dann halbe Tage alt. Acht Termine fangen ausgefallene Starts gegenseitig auf.
+    - cron: "40 2,5,8,11,14,17,20,23 * * *"
   workflow_dispatch:
 
 permissions:
