@@ -210,6 +210,24 @@ def _anpassen(roh, pfad):
     return text.encode("utf-8")
 
 
+def _vollstaendig(roh, pfad, erwartet):
+    """Ist die geholte Datei ganz? Eine halbe Seite ist schlimmer als gar keine.
+
+    Bricht die Leitung mitten im Laden ab, kam bisher die angefangene Datei in den
+    Zwischenspeicher - und wurde von da an ausgeliefert, weil nur geprueft wurde, OB
+    eine Datei da ist. Oben stand dann noch die Versionsnummer, aber das Ende des
+    Skripts fehlte: Die Seite baute sich auf, und kein einziger Schalter tat etwas.
+    Genau das ist am 29.12.2026 passiert, waehrend GitHub Pages gerade neu baute.
+    """
+    if erwartet and len(roh) != erwartet:
+        return False, "%d von %d Byte angekommen" % (len(roh), erwartet)
+    if pfad.endswith((".html", ".htm")):
+        ende = roh[-600:].lower()
+        if b"</html>" not in ende:
+            return False, "die Seite hat kein Ende (</html> fehlt)"
+    return True, ""
+
+
 def hole_seite(pfad):
     """Seite aus dem Zwischenspeicher, sonst von GitHub holen und ablegen."""
     ziel = os.path.join(SPEICHER, pfad.lstrip("/").replace("/", os.sep))
@@ -218,7 +236,16 @@ def hole_seite(pfad):
             return f.read(), _typ(pfad)
     req = urllib.request.Request(HERKUNFT + pfad, headers={"User-Agent": "fs2ff-bruecke/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
+        laenge = r.headers.get("Content-Length")
+        erwartet = int(laenge) if laenge and laenge.isdigit() else 0
         roh = r.read()
+    ganz, warum = _vollstaendig(roh, pfad, erwartet)
+    if not ganz:
+        # Nicht ablegen! Lieber beim naechsten Aufruf neu holen als dauerhaft
+        # eine kaputte Seite ausliefern.
+        print(f"[fs2ff-bridge] {pfad} kam unvollstaendig an ({warum}) - nicht abgelegt.")
+        print("[fs2ff-bridge]   Seite im Browser neu laden, dann wird sie erneut geholt.")
+        raise OSError(f"unvollstaendig geladen: {warum}")
     roh = _anpassen(roh, pfad)
     os.makedirs(os.path.dirname(ziel), exist_ok=True)
     with open(ziel, "wb") as f:
