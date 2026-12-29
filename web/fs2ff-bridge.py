@@ -46,6 +46,7 @@ import sys
 import threading
 import time
 import os
+import shutil
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -467,6 +468,37 @@ def bericht():
         letzte = jetzt
 
 
+def speicher_leeren():
+    """Beim Start den abgelegten Seitenstand wegwerfen, damit immer die neueste
+    Fassung geholt wird.
+
+    Nach einer Veroeffentlichung lieferte die Bruecke sonst weiter die alte Seite
+    aus, und man suchte den Fehler in der App statt im Zwischenspeicher.
+
+    Geloescht wird nur, wenn die Seite auch wirklich erreichbar ist. Sonst stuende
+    man ohne Netz - im Hangar, im Flugzeug - mit gar keiner Seite da, und das waere
+    schlimmer als eine Fassung zu alt.
+    """
+    if not os.path.isdir(SPEICHER):
+        return
+    try:
+        req = urllib.request.Request(HERKUNFT + "/index.html", method="HEAD",
+                                     headers={"User-Agent": "fs2ff-bruecke/1.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            if r.status != 200:
+                raise OSError("HTTP %s" % r.status)
+    except Exception as e:
+        print("[fs2ff-bridge] Kein Zugriff auf %s (%s)." % (HERKUNFT, e))
+        print("[fs2ff-bridge]   Der abgelegte Seitenstand bleibt - besser alt als gar keiner.")
+        return
+    try:
+        shutil.rmtree(SPEICHER)
+        print("[fs2ff-bridge] Zwischenspeicher geleert, die Seite wird neu geholt.")
+    except Exception as e:
+        print("[fs2ff-bridge] Zwischenspeicher liess sich nicht leeren: %r" % (e,))
+        print("[fs2ff-bridge]   Ordner 'seite-zwischenspeicher' von Hand loeschen.")
+
+
 def main():
     # Ausgaben sofort weiterreichen. Geht die Ausgabe nicht in ein Konsolenfenster,
     # sondern in eine Leitung - genau so startet das Bedienfenster die Bruecke -, dann
@@ -481,6 +513,7 @@ def main():
         _mitschrift = open("fs2ff-roh.txt", "w", encoding="utf-8")
         _mit_rest = 400
         print("[fs2ff-bridge] Mitschrift der ersten 400 Saetze nach fs2ff-roh.txt")
+    speicher_leeren()
     threading.Thread(target=udp_listener, daemon=True).start()
     threading.Thread(target=nebenhorcher, daemon=True).start()
     threading.Thread(target=bericht, daemon=True).start()
