@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Start- und Landebahnen aus open flightmaps (OFMX) in eine kleine Datei fuer die Web-App.
+"""Start- und Landebahnen und Betriebszeiten aus open flightmaps (OFMX) fuer die Web-App.
 
 Warum diese Quelle und nicht openAIP: OFMX nennt die Laengeneinheit ausdruecklich
 ("520 M") und liefert den rechtweisenden Kurs je Bahnrichtung ("163"). Bei openAIP
 sind die Einheitencodes nicht dokumentiert, und ein Wert wie 1706 laesst sich nicht
 zuverlaessig als Meter oder Fuss erkennen - Schaenis haette so eine dreimal zu lange
 Bahn bekommen. Hier wird nichts geraten.
+
+Betriebszeiten: OFMX fuehrt sie nur fuer einen kleinen Teil der Plaetze, und meist als
+Freitext statt als Zeitangabe. Gemessen am Zyklus 2613 ueber alle fuenf Gebiete: von 3361
+Plaetzen haben 16 eine maschinenlesbare Zeittafel (Timsh), 35 eine Zeitangabe im Feld
+txtRmkWorkHr und 314 ueberhaupt eine Betriebsangabe - das sind 9 Prozent. Fuer die
+restlichen 91 Prozent steht in OFMX nichts dazu. Deshalb wird hier nur weitergereicht,
+was wirklich dasteht; erfunden oder aus Nachbarplaetzen geschaetzt wird nichts.
 
 Daten: open flightmaps (OFMA General Users' License) - frei nutzbar, auch gewerblich,
 unter Nennung der Quelle. Kein amtliches Luftfahrtprodukt.
@@ -17,7 +24,7 @@ from datetime import datetime, timezone
 ZYKLUS = "2613"
 # Aufbau der Ausgabe. Bei jeder Aenderung am Umwandler um eins erhoehen - der Ablauf
 # baut dann neu, auch wenn die vorhandene Datei noch keine 20 Tage alt ist.
-AUFBAU = 2
+AUFBAU = 3
 # Verzeichnisnamen sind uneinheitlich (ls liegt unter lsas, lo unter lovv) - darum fest.
 GEBIETE = {"ed": "ed", "ls": "lsas", "lo": "lovv", "li": "li", "lf": "lf"}
 URL = "https://snapshots.openflightmaps.org/live/{z}/ofmx/{d}/latest/ofmx_{r}.zip"
@@ -76,12 +83,38 @@ def lies(wurzel):
         if not re.fullmatch(r"[A-Z]{4}", code) or la is None or lo is None:
             continue
         e = meter(a.findtext("valElev"), a.findtext("uomDistVer"))
-        plaetze[code] = {
+        eintrag = {
             "n": (a.findtext("txtName") or "").strip(),
             "la": round(la, 5), "lo": round(lo, 5),
             "e": round(e) if e is not None else None,
             "b": [],
         }
+        # Betriebszeiten, soweit vorhanden. Drei Quellen, nach Brauchbarkeit geordnet:
+        # zt = Zeittafel (maschinenlesbar), zh = Zeiten als Freitext, hw = sonstiger
+        # Betriebshinweis. Oft steht dort das Wesentliche fuer einen Ausweichplatz:
+        # PPR und wie lange vorher, Sommer- und Winterzeiten, Wochenendregelungen.
+        tafel = []
+        for t in a.iter("Timsh"):
+            z = {k: (t.findtext(q) or "").strip() for k, q in (
+                ("r", "codeTimeRef"), ("d", "codeDay"), ("dt", "codeDayTil"),
+                ("w", "timeWef"), ("t", "timeTil"),
+                ("vw", "dateValidWef"), ("vt", "dateValidTil"))}
+            z = {k: v for k, v in z.items() if v}
+            if z:
+                tafel.append(z)
+        if tafel:
+            eintrag["zt"] = tafel
+        # codeWorkHr und txtRmkWorkHr haengen unter <Aht>, nicht direkt unter <Ahp> -
+        # darum mit .// suchen. txtRmk steht dagegen direkt am Platz.
+        wk = (a.findtext(".//Aht/codeWorkHr") or "").strip().upper()
+        if wk and wk != "TIMSH":        # TIMSH verweist nur auf die Tafel, sagt selbst nichts
+            eintrag["wk"] = wk
+        for pfad, schl in ((".//Aht/txtRmkWorkHr", "zh"), ("txtRmk", "hw")):
+            txt = (a.findtext(pfad) or "").strip()
+            if txt:
+                # Zeilenumbrueche der AIP zu Leerzeichen - in einem Tooltip stoeren sie.
+                eintrag[schl] = " ".join(txt.split())
+        plaetze[code] = eintrag
     # Je Bahnrichtung: rechtweisender Kurs UND die Schwellenkoordinate. Letztere ist der
     # eigentliche Gewinn - mit beiden Schwellen liegt die Bahn exakt, statt dass alle Baehne
     # eines Platzes auf dem Platzbezugspunkt uebereinanderliegen (Zuerich hat drei).
@@ -132,7 +165,11 @@ def lies(wurzel):
             if abs(d_m - laenge) <= max(150, laenge * 0.25):
                 bahn["t"] = sch
         plaetze[code]["b"].append(bahn)
-    return {c: p for c, p in plaetze.items() if p["b"]}
+    # Plaetze ohne Bahn bleiben nur, wenn sie wenigstens eine Betriebsangabe tragen -
+    # dann sind sie als Ausweichziel immer noch etwas wert. Sonst waeren es ueberwiegend
+    # Hubschrauberlandeplaetze ohne jeden Inhalt.
+    return {c: p for c, p in plaetze.items()
+            if p["b"] or p.get("zt") or p.get("zh") or p.get("hw") or p.get("wk")}
 
 
 def main():
@@ -160,7 +197,10 @@ def main():
     ziel = sys.argv[1] if len(sys.argv) > 1 else "web/data/bahnen.json"
     with io.open(ziel, "w", encoding="utf-8", newline="\n") as f:
         json.dump(aus, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{len(alle)} Plaetze, {sum(len(p['b']) for p in alle.values())} Bahnen -> {ziel}", file=sys.stderr)
+    mitZeit = sum(1 for p in alle.values()
+                  if p.get("zt") or p.get("zh") or p.get("hw") or p.get("wk"))
+    print(f"{len(alle)} Plaetze, {sum(len(p['b']) for p in alle.values())} Bahnen, "
+          f"{mitZeit} mit Betriebsangabe -> {ziel}", file=sys.stderr)
     return 0
 
 
